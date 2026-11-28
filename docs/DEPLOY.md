@@ -113,9 +113,13 @@ Tailscale needs no inbound firewall rule; your SSH access is unchanged.
 
 ## Health and alerts
 
-- Telegram: every entry, TP1 and exit; weekly summary on Sunday 20:00 Europe/Warsaw; alerts
-  when data stops for 5 minutes, when disk use passes 70 %, and (from the web service's
-  watchdog) when the engine heartbeat is older than 3 minutes, plus a "running again" message.
+- Telegram (Polish text): one message per setup (all variants that enter on the same
+  symbol / bar), one message per 30m bar of exit events (TP1, TP2, trailing, SL, time stop),
+  each with a 1080 × 1080 chart; weekly summary on Sunday 20:00 Europe/Warsaw with an equity
+  chart. Alerts when data stops for 5 minutes, when disk use passes 70 %, and (from the web
+  service's watchdog) when the engine heartbeat is older than 3 minutes, plus a "running
+  again" message. `flowlevels telegram-preview` sends one sample entry, exit and weekly
+  message built from the newest ledger trade (`--dry-run` only renders them).
 - systemd restarts either service 10–15 s after a crash.
 - Dashboard → Health shows lag per symbol, heartbeat, disk, notification queue and events.
 - Dashboard → Health → *Independent cross-check* (every 15 min): engine values vs a separate

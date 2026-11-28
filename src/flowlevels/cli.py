@@ -733,9 +733,51 @@ def _cmd_telegram_test(args: argparse.Namespace) -> int:
               "FLOWLEVELS_TELEGRAM_CHAT_ID in .env")  # fmt: skip
         return 1
     url = settings.dashboard_url or "(FLOWLEVELS_DASHBOARD_URL not set)"
-    ok, err = asyncio.run(tg.send(f"<b>flowlevels</b>: Telegram test OK. Dashboard: {url}"))
+    ok, err = asyncio.run(tg.send(f"<b>flowlevels</b>: test Telegrama OK. Panel: {url}"))
     print("sent" if ok else f"failed: {err}")
     return 0 if ok else 1
+
+
+def _cmd_telegram_preview(args: argparse.Namespace) -> int:
+    """Render one sample entry, exit and weekly Telegram message from the newest paper trade
+    in the ledger and send them (or only write them with --dry-run). Read-only on the ledger;
+    the samples are marked PODGLĄD (preview) and the exit is hypothetical while open."""
+    import asyncio
+    import time
+    from pathlib import Path
+
+    from flowlevels.paper import notify, preview, verify
+    from flowlevels.paper.store import Store
+
+    settings, cfg = _setup()
+    notify.quiet_http_logs()
+    db = Path(args.db) if args.db else settings.data_dir / "paper" / "paper.sqlite"
+    if not db.exists():
+        print(f"No paper database at {db}")
+        return 2
+    tok = settings.telegram_bot_token.get_secret_value() if settings.telegram_bot_token else None
+    tg = notify.Telegram(tok, settings.telegram_chat_id)
+    if not args.dry_run and not tg.enabled:
+        print("Telegram is not configured: set FLOWLEVELS_TELEGRAM_BOT_TOKEN and "
+              "FLOWLEVELS_TELEGRAM_CHAT_ID in .env (or use --dry-run)")  # fmt: skip
+        return 1
+    out = Path(args.out) if args.out else settings.data_dir / "paper" / "charts" / "preview"
+    store = Store(db, readonly=True)
+    try:
+        msgs = preview.build(cfg, store, settings.data_dir, out, settings.dashboard_url,
+                             args.symbol, verify.rest_fetcher(settings.binance_rest_url))  # fmt: skip
+    finally:
+        store.close()
+    rc = 0
+    for kind, text, photo in msgs:
+        print(f"--- {kind}: {photo}\n{text}\n")
+        if args.dry_run:
+            continue
+        ok, err = asyncio.run(tg.send(text, photo))
+        print(f"{kind}: " + ("sent" if ok else f"failed: {err}"))
+        rc = rc or (0 if ok else 1)
+        time.sleep(1.1)
+    return rc
 
 
 def _cmd_paper_demo_db(args: argparse.Namespace) -> int:
@@ -865,6 +907,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--port", type=int, default=None)
     p.add_argument("--demo", action="store_true", help="label as DEMO data (demo database)")
     add("telegram-test", _cmd_telegram_test, "Send one Telegram test message (.env settings)")
+    p = add("telegram-preview", _cmd_telegram_preview,
+            "Render and send sample entry / exit / weekly Telegram messages")  # fmt: skip
+    p.add_argument("--db", default=None)
+    p.add_argument("--symbol", default=None, help="newest setup of this symbol (default: any)")
+    p.add_argument(
+        "--out", default=None, help="where the PNGs go (default data/paper/charts/preview)"
+    )
+    p.add_argument("--dry-run", action="store_true", help="render and print only, do not send")
     p = add("verify", _cmd_verify, "Independent cross-check of the engine's chart values")
     p.add_argument("--db", default=None)
     p.add_argument("--symbols", nargs="+", default=None)

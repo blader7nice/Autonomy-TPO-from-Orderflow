@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import datetime as dt
+import functools
 import json
 import logging
 import math
@@ -21,6 +22,7 @@ import os
 import shutil
 import time
 import traceback
+import zlib
 import zoneinfo
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -30,7 +32,7 @@ from typing import Any
 import polars as pl
 
 from flowlevels.config import AppConfig, PaperVariant, config_hash, git_commit
-from flowlevels.paper import charts, notify
+from flowlevels.paper import charts, notify, tgcharts
 from flowlevels.paper.feed import MIN, Fetch, KlineFeed
 from flowlevels.paper.stats import iso_week, variant_stats
 from flowlevels.paper.store import Store, now_ms
@@ -98,6 +100,8 @@ class Engine:
             self.pc.backfill_pace_s,
         )
         self.charts_dir = data_dir / "paper" / "charts"
+        self.tg_dir = self.charts_dir / "telegram"
+        self.pending: list[tuple[str, dict[str, Any], Any, m5.Context]] = []
         self.ledgers: list[Ledger] = []
         self.loops = 0
         self.started_ms = now_ms()
@@ -162,6 +166,7 @@ class Engine:
         self.feed.flush()
         self.last_flush = self.wall()
         down = ""
+        gap_min: float | None = None
         if prev is not None:
             gap_min = (now_ms() - prev[1]) / 60_000
             down = f" Previous heartbeat {gap_min:.0f} min ago."
@@ -173,7 +178,9 @@ class Engine:
         self.store.event("info", "engine_start", msg)
         self.store.notify(
             "engine",
-            "<b>Paper engine started</b>\n" + msg,
+            notify.engine_started(
+                self.commit, self.cfg_hash, gap_min, [n.split(" ")[0] for n in notes]
+            ),
             dedupe=f"start:{self.started_ms}",
             enabled=self.tg.enabled,
         )
@@ -228,7 +235,7 @@ class Engine:
         self.store.event("info", "engine_stop", "Paper engine stopped")
         self.store.notify(
             "engine",
-            "<b>Paper engine stopped</b>",
+            notify.ENGINE_STOPPED,
             dedupe=f"stop:{self.started_ms}",
             enabled=self.tg.enabled,
         )
@@ -266,7 +273,7 @@ class Engine:
                 hour = now_ms() // 3_600_000
                 self.store.notify(
                     "health",
-                    f"<b>Engine error</b> on {s}: {type(exc).__name__}",
+                    notify.engine_error(s, type(exc).__name__),
                     dedupe=f"err:{s}:{hour}",
                     enabled=self.tg.enabled,
                 )
@@ -279,6 +286,17 @@ class Engine:
         groups: dict[tuple[int, int], list[Ledger]] = {}
         for lg in self.ledgers:
             groups.setdefault((lg.anchor, lg.run_start), []).append(lg)
+        bias = None
+        self.pending = []
+        try:
+            bias = self._compute_groups(s, f, end, groups)
+        finally:
+            self.emit(s)
+        return bias
+
+    def _compute_groups(
+        self, s: str, f: Any, end: int, groups: dict[tuple[int, int], list[Ledger]]
+    ) -> dict[str, Any] | None:
         bias = None
         for (anchor, run_start), lgs in groups.items():
             m = f.df.filter(pl.col("minute_ts") >= anchor)
@@ -396,8 +414,6 @@ class Engine:
             elif old is not None:
                 rec["chart_png"] = old["chart_png"]
             rec["id"] = self.store.upsert_trade(rec)
-            en = self.tg.enabled
-            dk = f"{lg.variant.id}:{lg.version}:{s}:{rec['entry_ts']}"
             if old is None:
                 self.store.event(
                     "info",
@@ -406,15 +422,9 @@ class Engine:
                     f"{'LONG' if rec['direction'] > 0 else 'SHORT'} @ {rec['entry']}",
                     s,
                 )
-                self.store.notify(
-                    "entry",
-                    notify.entry_text(rec, self.link),
-                    rec["chart_png"],
-                    dedupe=f"entry:{dk}",
-                    enabled=en,
-                )
-            if rec["tp1_hit"] and (old is None or not old["tp1_hit"]) and rec["status"] == "open":
-                self.store.notify("tp1", notify.tp1_text(rec), dedupe=f"tp1:{dk}", enabled=en)
+                self.pending.append(("entry", rec, None, ctx))
+            for ev in notify.exit_events(old, rec):
+                self.pending.append(("exit", rec, ev, ctx))
             if newly_closed:
                 self.store.event(
                     "info",
@@ -422,21 +432,105 @@ class Engine:
                     f"{lg.variant.id} {lg.key} {s} {rec['exit_kind']} net {rec['net_r']:+.2f}R",
                     s,
                 )
-                self.store.notify(
-                    "exit",
-                    notify.exit_text(rec, self.link),
-                    rec["chart_png"],
-                    dedupe=f"exit:{dk}",
-                    enabled=en,
-                )
         for old in existing.values():
             self.divergence(lg, s, old, "stored trade no longer produced by the rules")
 
+    def emit(self, s: str) -> None:
+        """Telegram for this minute's events of one symbol, grouped: one message per setup
+        (variants entering on the same bar and side) and one per 30m bar of exit events. In
+        time order (several only after a data gap); an entry before exits of the same bar."""
+        ev, self.pending = self.pending, []
+        entries: dict[tuple[int, int, str], list[tuple[dict[str, Any], m5.Context]]] = {}
+        exits: dict[int, list[tuple[notify.ExitEvent, m5.Context]]] = {}
+        for kind, rec, e, ctx in ev:
+            if kind == "entry":
+                key = (int(rec["entry_ts"]), int(rec["direction"]), str(rec["trigger"]))
+                entries.setdefault(key, []).append((rec, ctx))
+            else:
+                exits.setdefault(e.ts // notify.M30, []).append((e, ctx))
+        jobs: list[tuple[int, int, Callable[[], None]]] = []
+        for k, items in entries.items():
+            jobs.append((k[0] // notify.M30, 0, functools.partial(self._emit_entry, s, k, items)))
+        for bar, xs in exits.items():
+            jobs.append((bar, 1, functools.partial(self._emit_exit, s, bar, xs)))
+        for _, _, job in sorted(jobs, key=lambda j: (j[0], j[1])):
+            job()
+
+    def _emit_entry(
+        self,
+        s: str,
+        key: tuple[int, int, str],
+        items: list[tuple[dict[str, Any], m5.Context]],
+    ) -> None:
+        ets, d, trig = key
+        recs = [r for r, _ in items]
+        ids = ",".join(sorted(f"{r['variant']}:{r['version']}" for r in recs))
+        png = self.tg_chart(f"entry-{s}-{ets}-{d}-{trig}", items[0][1], recs, None)
+        self.store.notify(
+            "entry",
+            notify.entry_text(recs, self.link),
+            png,
+            dedupe=f"entry:{s}:{ets}:{d}:{trig}:{ids}",
+            enabled=self.tg.enabled,
+        )
+
+    def _emit_exit(
+        self, s: str, bar: int, items: list[tuple[notify.ExitEvent, m5.Context]]
+    ) -> None:
+        evs = [e for e, _ in items]
+        # the chart shows the setup with the most events in this bar
+        setups: dict[tuple[int, int], list[tuple[notify.ExitEvent, m5.Context]]] = {}
+        for e, c in items:
+            setups.setdefault((int(e.trade["entry_ts"]), int(e.trade["direction"])), []).append(
+                (e, c)
+            )
+        main = max(setups.values(), key=len)
+        ids = ",".join(
+            sorted(
+                f"{e.trade['variant']}:{e.trade['version']}:{e.trade['entry_ts']}:{e.kind}"
+                for e in evs
+            )
+        )
+        recs = list({str(e.trade["variant"]): e.trade for e, _ in main}.values())
+        png = self.tg_chart(
+            f"exit-{s}-{bar}-{zlib.crc32(ids.encode()):08x}",
+            main[0][1],
+            recs,
+            [e for e, _ in main],
+        )
+        self.store.notify(
+            "exit",
+            notify.exit_text(evs, self.link),
+            png,
+            dedupe=f"exit:{s}:{bar}:{ids}",
+            enabled=self.tg.enabled,
+        )
+
+    def tg_chart(
+        self,
+        name: str,
+        ctx: m5.Context,
+        recs: list[dict[str, Any]],
+        events: list[notify.ExitEvent] | None,
+    ) -> str | None:
+        if not self.tg.enabled:
+            return None  # queued as 'disabled', never sent: no chart needed
+        try:
+            return tgcharts.render_setup(self.tg_dir / f"{name}.png", ctx, recs, events)
+        except Exception as exc:  # a chart must never block the message
+            log.warning("telegram chart failed: %s", exc)
+            return None
+
     def divergence(self, lg: Ledger, s: str, t: dict[str, Any], why: str) -> None:
+        why_pl = (
+            why.replace("fields changed", "zmienione pola")
+            if why.startswith("fields changed")
+            else "reguły nie generują już tej transakcji"
+        )
         dk = f"div:{lg.variant.id}:{lg.version}:{s}:{t['entry_ts']}"
         if self.store.notify(
             "health",
-            f"<b>DIVERGENCE</b> {lg.variant.id} {s} entry {t['entry_ts']}: {why}",
+            notify.divergence(lg.variant.id, s, int(t["entry_ts"]), why_pl),
             dedupe=dk,
             enabled=self.tg.enabled,
         ):
@@ -488,7 +582,7 @@ class Engine:
                     )
                     self.store.notify(
                         "health",
-                        f"<b>Data stall</b> {s}: no new 1m candle for {lag / MIN:.0f} min",
+                        notify.stall(s, lag / MIN),
                         dedupe=f"stall:{s}:{last}",
                         enabled=self.tg.enabled,
                     )
@@ -497,7 +591,7 @@ class Engine:
                 self.store.event("info", "stall_recovered", "data flowing again", s)
                 self.store.notify(
                     "health",
-                    f"<b>Data recovered</b> {s}",
+                    notify.stall_recovered(s),
                     dedupe=f"rec:{s}:{since}",
                     enabled=self.tg.enabled,
                 )
@@ -510,7 +604,7 @@ class Engine:
             day = dt.datetime.now(dt.UTC).date().isoformat()
             self.store.notify(
                 "health",
-                f"<b>Disk usage {pct:.0f}%</b> (limit {self.pc.disk_alert_pct:.0f}%)",
+                notify.disk(pct, self.pc.disk_alert_pct),
                 dedupe=f"disk:{day}",
                 enabled=self.tg.enabled,
             )
@@ -525,9 +619,18 @@ class Engine:
         if self.store.get_kv("weekly_sent") and self.store.get_kv("weekly_sent")[0] == week:  # type: ignore[index]
             return
         rows = ledger_stats(self.store, self.cfg)
+        png = None
+        if self.tg.enabled:
+            try:
+                png = tgcharts.render_weekly(
+                    self.tg_dir / f"weekly-{week}.png", rows, int(self.wall() * 1000), week
+                )
+            except Exception as exc:
+                log.warning("weekly chart failed: %s", exc)
         self.store.notify(
             "weekly",
             notify.weekly_text(week, rows, self.link),
+            png,
             dedupe=f"weekly:{week}",
             enabled=self.tg.enabled,
         )

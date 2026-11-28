@@ -126,12 +126,26 @@ def test_engine_matches_research_and_survives_restart(tmp_path: Path) -> None:
             )
         assert t["detected_late"] == 1  # 6-hour jumps
         assert json.loads(t["chart_json"])["bars"]
-    # one entry and at most one exit notification per trade, despite the restart
+    # every trade in exactly one entry message and its close in exactly one exit message,
+    # despite the restart (messages group the variants of one setup / one bar)
     nots = eng.store.rows("SELECT kind, dedupe, status FROM notifications")
-    n_entry = sum(1 for n in nots if n["kind"] == "entry")
-    n_exit = sum(1 for n in nots if n["kind"] == "exit")
-    assert n_entry == len(got)
-    assert n_exit == sum(1 for t in got if t["status"] == "closed")
+    in_entry = [
+        (v.split(":")[0], int(n["dedupe"].split(":")[2]))
+        for n in nots
+        if n["kind"] == "entry"
+        for v in n["dedupe"].split(":", 5)[5].split(",")
+    ]
+    assert sorted(in_entry) == sorted((t["variant"], int(t["entry_ts"])) for t in got)
+    closes = [
+        tuple(x.split(":")[i] for i in (0, 2))
+        for n in nots
+        if n["kind"] == "exit"
+        for x in n["dedupe"].split(":", 3)[3].split(",")
+        if x.split(":")[3] != "tp1"
+    ]
+    assert sorted(closes) == sorted(
+        (t["variant"], str(t["entry_ts"])) for t in got if t["status"] == "closed"
+    )
     assert all(n["status"] == "disabled" for n in nots)
     assert not eng.store.rows("SELECT * FROM events WHERE kind='divergence'")
     assert eng.store.rows("SELECT count(*) AS n FROM signals")[0]["n"] >= len(got)

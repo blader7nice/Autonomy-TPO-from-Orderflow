@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import datetime as dt
+import html
 import json
 import logging
 import shutil
@@ -514,10 +515,11 @@ async def _verify_alert(tg: notify.Telegram, prev: dict[str, Any] | None,
             + (f" ({x['note']})" if x.get("note") and not x["checks"] else "")
             for x in res["symbols"] if x["ok"] is False
         ]  # fmt: skip
-        await tg.send("<b>Cross-check FAILED</b> (engine vs independent recomputation): "
-                      + "; ".join(bad)[:600] + ". See Health → Cross-check.")  # fmt: skip
+        detail = html.escape("; ".join(bad)[:600])
+        await tg.send("<b>⚠️ Kontrola krzyżowa: BŁĄD</b> (silnik vs niezależne przeliczenie): "
+                      + detail + ". Szczegóły: Health → Cross-check.")  # fmt: skip
     elif res["ok"] is True and was is False:
-        await tg.send("<b>Cross-check passes again</b>.")
+        await tg.send("<b>✅ Kontrola krzyżowa znowu zgodna</b>")
 
 
 def _trade_row(t: dict[str, Any]) -> dict[str, Any]:
@@ -542,16 +544,17 @@ async def _watchdog(db: Db, cfg: AppConfig, tg: notify.Telegram) -> None:
             st = _engine_state(s, cfg)
             if st["status"] in ("stale", "stopped") and down_since is None:
                 down_since = now_ms()
+                what = "zatrzymany" if st["status"] == "stopped" else "nie odpowiada"
                 ok, err = await tg.send(
-                    f"<b>Paper engine {st['status'].upper()}</b>: no heartbeat for "
-                    f"{st.get('heartbeat_age_s', 0) / 60:.0f} min (systemd should restart it; "
-                    "check `journalctl -u flowlevels-paper`)."
+                    f"<b>⚠️ Silnik paper {what}</b>: brak sygnału życia od "
+                    f"{st.get('heartbeat_age_s', 0) / 60:.0f} min (systemd powinien go "
+                    "zrestartować; sprawdź <code>journalctl -u flowlevels-paper</code>)."
                 )
                 if not ok:
                     log.warning("watchdog alert failed: %s", err)
             elif st["status"] == "running" and down_since is not None:
                 await tg.send(
-                    "<b>Paper engine running again</b> after "
+                    "<b>✅ Silnik paper znowu działa</b> po "
                     f"{(now_ms() - down_since) / 60000:.0f} min."
                 )
                 down_since = None

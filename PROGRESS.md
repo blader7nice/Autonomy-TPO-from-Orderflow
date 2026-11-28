@@ -1,6 +1,6 @@
 # PROGRESS
 
-Current phase: **LIVE PAPER FORWARD TEST running** (installed by the owner on 2026-11-28; ledgers start at the first systemd start). Dashboard fixes + verification layer done 2026-11-28 (D-048, deploy = restart `flowlevels-web`). FINAL-KILL stands. Hold-out runs: 0.
+Current phase: **LIVE PAPER FORWARD TEST running** (installed by the owner on 2026-11-28; ledgers start at the first systemd start). Dashboard fixes + verification layer (D-048) and Telegram redesign (D-049) done 2026-11-28; deploy = restart `flowlevels-paper` and `flowlevels-web`. FINAL-KILL stands. Hold-out runs: 0.
 
 ## Phase 0 — Repo skeleton ✅ (2026-11-25)
 - Done: uv project (Python 3.12, `uv.lock`), package layout `src/flowlevels/*`, typed settings
@@ -393,3 +393,19 @@ Web only: no strategy, engine or ledger change, rule versions unchanged.
     `flowlevels verify` CLI.
   - First live run: PASS on all 6 symbols, max relative difference 1.8e-15.
 - 205 tests (12 new). The `docs/screens/` screenshots were refreshed.
+
+### Telegram redesign for the phone (owner, 2026-11-28) — ✅ (D-049)
+Presentation only: no rule, ledger or rule-version change (rule hashes checked against the live
+`versions` table).
+- Polish user-facing text, with no internal codes.
+- One message per setup: the variants that enter on the same bar are in one message, with a
+  `<pre>` table of SL / TP1 / TP2 or trailing.
+- One message per 30m bar of exits: icon lines with the R of each leg, "połowa pozycji" for
+  half legs, and the trade's net R when it closes.
+- 1080 × 1080 dark chart per message: 48 h of 30m candles, zoomed to the setup, off-range EMAs
+  as edge labels, labels on the right.
+- Weekly `<pre>` table plus an equity chart.
+- Long captions fall back to text followed by the chart.
+- `flowlevels telegram-preview` added.
+- Tests: 8 new; the engine test now checks that every trade is in exactly one entry message and
+  every close in exactly one exit message.

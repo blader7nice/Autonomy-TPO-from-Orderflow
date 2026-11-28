@@ -102,7 +102,8 @@ the trade ended (stop, TP1 + trail, TP1 + TP2, time stop, …). LATE = detected 
 downtime from backfilled data (counts like any other trade). Tap a trade for its chart with
 every rule element (POI band, amber squares = touch and confirmation candle, entry arrow,
 exits x1 / x2, stop and targets) and the **"Why it was taken"** list: each rule with the
-values it saw at the decision time. The PNG link is the same chart as sent to Telegram.
+values it saw at the decision time. The PNG link is the detailed research chart of that one
+trade (Telegram gets a phone-sized chart per setup, see below).
 
 **Performance.** One tile per variant: cumulative net R, closed trades (+ open), win rate,
 expectancy per trade, max drawdown, 90 % CI (from 10 closed trades on), and the progress bar
@@ -111,6 +112,32 @@ badge reads FROZEN n/30, REVIEW OK (30–49), RULE MET or RULE NOT MET (≥ 50).
 turns green / red once it is binding (≥ 50). *Paper vs backtest* compares each variant with its
 A+B in-sample backtest (`configs/default.yaml` `paper.backtest`); remember all four were
 negative in the backtest. The weekly table groups closed trades by ISO entry week.
+
+**Telegram.** The texts are in Polish and contain no internal codes.
+- **Entry: one message per setup.** All variants that enter on the same symbol, bar and side
+  are in one message, with:
+  - the side and pair;
+  - the setup (zone or level + trigger);
+  - the trend (4H and D1 EMA50 with arrows);
+  - the entry price;
+  - a `<pre>` table with one row per variant: SL with its distance in %, TP1 with its R, and
+    TP2 or "reszta: trailing".
+- **Exits: one message per symbol and 30m bar,** one line per event:
+  - ✅ TP1, 🎯 TP2, 🔁 trailing, ❌ SL, ⏱ czas (time stop);
+  - each line has the variant, the symbol and side, and the R of that leg (gross);
+  - "połowa pozycji" marks a half-position leg;
+  - when the event closes the trade, an extra line gives "wynik transakcji" = the trade's net R
+    after costs.
+- **Chart:** both kinds come with a 1080 × 1080 chart:
+  - the last ~48 h of 30m candles, ending at the message's bar;
+  - zoomed to the candles, POI zone, entry, stops and targets;
+  - an EMA outside that range is an edge label with ↑ / ↓ and its value;
+  - labels on the right.
+- **Weekly summary (Sunday 20:00):** a table per variant: N closed, trafność (win rate), wynik
+  (mean R per trade), suma R, max DD. Also this week's R per variant, plus an equity chart of
+  all variants.
+- **Preview:** `flowlevels telegram-preview` sends a sample of each, marked 🧪 PODGLĄD. While
+  the position is still open, its exit is hypothetical.
 
 **Health.** Engine heartbeat, uptime, commit and config hash, Telegram on / off; disk use
 (alert at 70 %); notification queue (sent / pending / failed); per-symbol feed lag and the time
