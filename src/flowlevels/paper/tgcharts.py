@@ -14,12 +14,12 @@ closed bars), so the image shows what the rules saw.
 
 from __future__ import annotations
 
-import datetime as dt
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
+from flowlevels.paper import notify
 from flowlevels.paper.notify import ExitEvent, exit2, pair, poi_text, px, side
 from flowlevels.strategies import method4 as m4
 from flowlevels.strategies import method5 as m5
@@ -55,8 +55,8 @@ def _plt() -> Any:
     return plt
 
 
-def _utc(ms: int) -> str:
-    return dt.datetime.fromtimestamp(ms / 1000, dt.UTC).strftime("%d.%m %H:%M UTC")
+def _when(ms: int) -> str:
+    return notify.when(ms)  # display time zone (paper.display_timezone)
 
 
 def _spread(ys: list[float], h: float, lo: float, hi: float) -> list[float]:
@@ -172,7 +172,7 @@ def render_setup(
     ax.tick_params(colors=MUTED, labelsize=_pt(22), length=0, pad=8)
     ticks, labels = [], []
     for k, t in enumerate(ts):
-        u = dt.datetime.fromtimestamp(int(t) / 1000, dt.UTC)
+        u = notify.local(int(t))
         if u.minute == 0 and u.hour in (0, 12):
             ticks.append(k - 0.5)
             labels.append(u.strftime("%d.%m") if u.hour == 0 else "12:00")
@@ -277,7 +277,7 @@ def render_setup(
     # ---- last price
     lc = GREEN if up[-1] else RED
     ax.axhline(float(c[-1]), color=lc, alpha=0.6, lw=1.2, ls=(0, (1, 3)), zorder=2)
-    pills.append({"y": float(c[-1]), "text": px(float(c[-1])), "fc": SURF2, "fg": lc,
+    pills.append({"y": float(c[-1]), "text": f"cena {px(float(c[-1]))}", "fc": SURF2, "fg": lc,
                   "ec": lc, "lc": lc})  # fmt: skip
 
     # ---- right-side labels, moved apart with leaders
@@ -319,7 +319,7 @@ def render_setup(
     # ---- title strip + subtitle + legend
     head = "Wyjścia" if events else None
     when = until // M30 * M30 if events else entry_ts
-    title = f"{pair(str(t0['symbol']))} · {side(d)} · 30m · {_utc(when)}"
+    title = f"{pair(str(t0['symbol']))} · {side(d)} · 30m · {_when(when)}"
     fig.add_artist(Rectangle((0, 0.925), 1, 0.075, transform=fig.transFigure, fc=SURF, lw=0))
     fig.add_artist(Rectangle((0, 0.925), 0.012, 0.075, transform=fig.transFigure,
                              fc=RED if d < 0 else GREEN, lw=0))  # fmt: skip
@@ -360,13 +360,13 @@ def render_equity(
     for s in ax.spines.values():
         s.set_visible(False)
     ax.axhline(0, color=TEXT, alpha=0.35, lw=1.5, zorder=1)
-    x0 = dt.datetime.fromtimestamp(min(start_ms, end_ms - 7 * DAY) / 1000, dt.UTC)
-    x1 = dt.datetime.fromtimestamp(end_ms / 1000, dt.UTC)
-    xs0 = dt.datetime.fromtimestamp(start_ms / 1000, dt.UTC)  # lines start at the paper start
+    x0 = notify.local(min(start_ms, end_ms - 7 * DAY))
+    x1 = notify.local(end_ms)
+    xs0 = notify.local(start_ms)  # lines start at the paper start
     ends: list[tuple[float, str, str]] = []
     for v, pts in sorted(series.items()):
         col = VARIANT.get(v, TEXT)
-        xs = [xs0] + [dt.datetime.fromtimestamp(t / 1000, dt.UTC) for t, _ in pts] + [x1]
+        xs = [xs0] + [notify.local(t) for t, _ in pts] + [x1]
         ys = [0.0] + [y for _, y in pts] + [pts[-1][1] if pts else 0.0]
         ax.step(xs, ys, where="post", color=col, lw=4, zorder=3, label=v)
         ax.plot([x1], [ys[-1]], marker="o", ms=12, color=col, mec=BG, mew=2, zorder=4)
@@ -381,8 +381,8 @@ def render_equity(
     ax.yaxis.set_major_locator(plt.MaxNLocator(5, integer=True))
     import matplotlib.dates as mdates
 
-    ax.xaxis.set_major_locator(mdates.AutoDateLocator(minticks=3, maxticks=7))  # type: ignore[no-untyped-call]
-    ax.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m"))  # type: ignore[no-untyped-call]
+    ax.xaxis.set_major_locator(mdates.AutoDateLocator(minticks=3, maxticks=7, tz=notify.TZ))  # type: ignore[no-untyped-call]
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m", tz=notify.TZ))  # type: ignore[no-untyped-call]
     ax.tick_params(colors=MUTED, labelsize=_pt(22), length=0, pad=8)
     # direct labels at the line ends (moved apart), text in text ink, a dot carries identity
     fig.canvas.draw()

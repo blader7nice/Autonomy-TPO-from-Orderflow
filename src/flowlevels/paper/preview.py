@@ -10,7 +10,6 @@ the text, and their net R uses the trade's current cost estimate.
 
 from __future__ import annotations
 
-import datetime as dt
 from pathlib import Path
 from typing import Any
 
@@ -91,9 +90,9 @@ def build(
     )
     assert anchor is not None and ver is not None
     df, _ = Candles(data_dir, fetch).get(s, anchor)
-    et = dt.datetime.fromtimestamp(int(t0["entry_ts"]) / 1000, dt.UTC)
-    when = f"{notify.pair(s)} {et:%d.%m %H:%M}"
-    note = f"🧪 <b>PODGLĄD</b> · przykład z transakcji {when} UTC, nie nowy sygnał"
+    notify.set_timezone(cfg.paper.display_timezone)
+    when = f"{notify.pair(s)} {notify.when(int(t0['entry_ts']))}"
+    note = f"🧪 <b>PODGLĄD</b> · przykład z transakcji {when}, nie nowy sygnał"
     out: list[tuple[str, str, str | None]] = []
 
     # entry: exactly what the engine sends (candles up to the detection minute)

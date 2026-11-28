@@ -11,6 +11,7 @@ import html
 import logging
 import math
 import re
+import zoneinfo
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -149,12 +150,25 @@ EXIT_ICONS = {
 }
 
 
-def _utc(ms: int) -> str:
-    return dt.datetime.fromtimestamp(ms / 1000, dt.UTC).strftime("%d.%m %H:%M UTC")
+TZ = zoneinfo.ZoneInfo("Europe/Warsaw")  # display only; set from `paper.display_timezone`
+
+
+def set_timezone(name: str) -> None:
+    global TZ
+    TZ = zoneinfo.ZoneInfo(name)
+
+
+def local(ms: int) -> dt.datetime:
+    """Exchange time (UTC ms) as display-time-zone datetime (presentation only)."""
+    return dt.datetime.fromtimestamp(ms / 1000, TZ)
+
+
+def when(ms: int) -> str:
+    return local(ms).strftime("%d.%m %H:%M")
 
 
 def _hm(ms: int) -> str:
-    return dt.datetime.fromtimestamp(ms / 1000, dt.UTC).strftime("%H:%M")
+    return local(ms).strftime("%H:%M")
 
 
 def px(x: float | None) -> str:
@@ -228,20 +242,26 @@ def entry_text(group: list[dict[str, Any]], link: str | None, note: str | None =
         + f" + {TRIGGERS.get(str(t0['trigger']), str(t0['trigger']))}",
         f"Trend: 4H {_arrow(entry > float(t0['ema4']))} (EMA50 {px(t0['ema4'])}) · "
         f"D1 {_arrow(float(t0['close_d']) > float(t0['emad']))} (EMA50 {px(t0['emad'])})",
-        f"Wejście: <b>{px(entry)}</b> · {_utc(int(t0['entry_ts']))}",
+        f"Wejście: <b>{px(entry)}</b> · {when(int(t0['entry_ts']))}",
     ]
     if any(t.get("detected_late") for t in group):
         lines.append("⚠️ wykryte z opóźnieniem (dane uzupełnione po przerwie)")
+    # one short line per variant (phone width); the TP1 price is listed once above the table
+    tp1s = {px(t["tp1"]) for t in group}
+    if len(tp1s) == 1:
+        tp1_line = f"TP1: {tp1s.pop()}" + (" (wszystkie)" if len(group) > 1 else "")
+    else:
+        tp1_line = "TP1: " + " · ".join(f"{t['variant']} {px(t['tp1'])}" for t in group)
     rows = []
     for t in group:
-        sl = f"SL {px(t['stop'])} ({abs(float(t['stop']) - entry) / entry * 100:.2f}%)"
-        tp1 = f"TP1 {px(t['tp1'])} ({float(t['tp1_r']):.1f}R)"
-        rest = "reszta: trailing" if exit2(t) == "trail" else f"TP2 {px(t.get('tp2'))}"
+        sl = f"SL {px(t['stop'])} ({abs(float(t['stop']) - entry) / entry * 100:.1f}%)"
+        tp1 = f"TP1 {float(t['tp1_r']):.1f}R"
+        rest = "trail" if exit2(t) == "trail" else f"TP2 {px(t.get('tp2'))}"
         rows.append((str(t["variant"]), sl, tp1, rest))
     w1 = max(len(r[1]) for r in rows)
     w2 = max(len(r[2]) for r in rows)
     table = "\n".join(f"{v}  {sl:<{w1}}  {tp:<{w2}}  {rest}" for v, sl, tp, rest in rows)
-    lines += ["Warianty:", f"<pre>{html.escape(table)}</pre>"]
+    lines += [tp1_line, "Warianty:", f"<pre>{html.escape(table)}</pre>"]
     a = _link(link, f"trades/{t0['id']}") if t0.get("id") is not None else None
     if a:
         lines.append(a)
@@ -299,15 +319,17 @@ def exit_text(events: list[ExitEvent], link: str | None, note: str | None = None
     t0 = ev[0].trade
     bar = ev[0].ts // M30 * M30
     lines = [note] if note else []
-    lines.append(
-        f"<b>{pair(t0['symbol'])}</b> · wyjścia {_utc(bar)[:5]} {_hm(bar)}–{_hm(bar + M30)} UTC"
-    )
+    sides = {int(e.trade["direction"]) for e in ev}
+    one_side = len(sides) == 1
+    head = pair(t0["symbol"]) + (f" · {side(sides.pop())}" if one_side else "")
+    lines.append(f"<b>{head}</b> · wyjścia {when(bar)[:5]} {_hm(bar)}–{_hm(bar + M30)}")
     for e in ev:
         t = e.trade
-        half = " (połowa pozycji)" if e.half else ""
+        half = " (½ poz.)" if e.half else ""
+        sd = "" if one_side else f" {side(int(t['direction']))}"
         lines.append(
-            f"{EXIT_ICONS.get(e.kind, e.kind)} · {html.escape(str(t['variant']))} · "
-            f"{base(t['symbol'])} {side(int(t['direction']))} · <b>{e.r:+.2f}R</b>{half}"
+            f"{EXIT_ICONS.get(e.kind, e.kind)} · {html.escape(str(t['variant']))}{sd} · "
+            f"<b>{e.r:+.2f}R</b>{half}"
         )
         if e.total_r is not None:
             lines.append(f"      wynik transakcji {t['variant']}: <b>{e.total_r:+.2f}R</b> netto")
@@ -373,7 +395,7 @@ def engine_error(symbol: str, exc: str) -> str:
 def divergence(variant: str, symbol: str, entry_ts: int, why: str) -> str:
     return (
         f"<b>⚠️ ROZBIEŻNOŚĆ</b> · wariant {html.escape(variant)} · {pair(symbol)}, wejście "
-        f"{_utc(entry_ts)}: {html.escape(why)}. Zapisana transakcja pozostaje bez zmian."
+        f"{when(entry_ts)}: {html.escape(why)}. Zapisana transakcja pozostaje bez zmian."
     )
 
 

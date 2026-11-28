@@ -67,14 +67,19 @@ def test_entry_message_matches_the_template() -> None:
         "<b>🔴 SHORT · SOL/USDT</b>",
         "Setup: strefa podaży 30m 70.98–71.14 + świeca potwierdzająca",
         "Trend: 4H ↓ (EMA50 71.61) · D1 ↓ (EMA50 86.31)",
-        "Wejście: <b>70.84</b> · 28.11 12:30 UTC",
+        "Wejście: <b>70.84</b> · 28.11 13:30",  # Europe/Warsaw (12:30 UTC)
+        "TP1: 69.96 (wszystkie)",
         "Warianty:",
-        "<pre>a  SL 71.39 (0.77%)  TP1 69.96 (1.6R)  reszta: trailing",
-        "b  SL 71.39 (0.77%)  TP1 69.96 (1.6R)  TP2 68.64",
-        "c  SL 71.23 (0.55%)  TP1 69.96 (2.2R)  reszta: trailing</pre>",
+        "<pre>a  SL 71.39 (0.8%)  TP1 1.6R  trail",
+        "b  SL 71.39 (0.8%)  TP1 1.6R  TP2 68.64",
+        "c  SL 71.23 (0.6%)  TP1 2.2R  trail</pre>",
         '<a href="https://x.ts.net#/trades/1">Otwórz w panelu</a>',
     ]
     assert "T2|" not in txt and "zone_30m" not in txt  # no internal codes
+    pre = txt.split("<pre>")[1].split("</pre>")[0].splitlines()
+    assert max(map(len, pre)) <= 40  # one line per variant on a phone
+    mixed = notify.entry_text([GROUP[0], GROUP[1] | {"tp1": 70.1}], None)
+    assert "TP1: a 69.96 · b 70.10" in mixed and "wszystkie" not in mixed
     lng = notify.entry_text([_sol("a", 70.0, 1.2, "trail", direction=1, close_d=60.0,
                                   pois="day_val:70.5/70.5", detected_late=1)], None)  # fmt: skip
     assert lng.startswith("<b>🟢 LONG · SOL/USDT</b>")
@@ -101,6 +106,12 @@ def test_exit_events_from_ledger_transitions() -> None:
     tm = a | {"status": "closed", "exit_kind": "time", "exit_ts": T, "exit_px": 70.0,
               "x2_px": 70.0, "net_r": 0.1}  # fmt: skip
     assert notify.exit_events(None, tm)[0].kind == "time"
+    # both sides in one bar: the side moves from the header to the lines
+    long = ExitEvent("time", GROUP[0] | {"direction": 1}, T, 70.0, 0.2, False, 0.1)
+    short = ExitEvent("stop", GROUP[1], T + MIN, 71.39, -1.0, False, -1.1)
+    lines = notify.exit_text([long, short], None).splitlines()
+    assert lines[0].startswith("<b>SOL/USDT</b> · wyjścia")
+    assert lines[1] == "⏱ czas · a LONG · <b>+0.20R</b>"
 
 
 def test_exit_message_groups_one_bar() -> None:
@@ -112,13 +123,13 @@ def test_exit_message_groups_one_bar() -> None:
         ExitEvent("stop", GROUP[2], T + 92 * MIN, 71.23, -1.0, False, -1.07),
     ]
     lines = notify.exit_text(evs, "https://x.ts.net").splitlines()
-    assert lines[0] == "<b>SOL/USDT</b> · wyjścia 28.11 14:00–14:30 UTC"
+    assert lines[0] == "<b>SOL/USDT · SHORT</b> · wyjścia 28.11 15:00–15:30"  # Warsaw
     assert lines[1:6] == [
-        "✅ TP1 · a · SOL SHORT · <b>+1.61R</b> (połowa pozycji)",
-        "✅ TP1 · b · SOL SHORT · <b>+1.61R</b> (połowa pozycji)",
-        "❌ SL · c · SOL SHORT · <b>-1.00R</b>",
+        "✅ TP1 · a · <b>+1.61R</b> (½ poz.)",
+        "✅ TP1 · b · <b>+1.61R</b> (½ poz.)",
+        "❌ SL · c · <b>-1.00R</b>",
         "      wynik transakcji c: <b>-1.07R</b> netto",
-        "🎯 TP2 · b · SOL SHORT · <b>+4.02R</b> (połowa pozycji)",
+        "🎯 TP2 · b · <b>+4.02R</b> (½ poz.)",
     ]
     assert lines[6] == "      wynik transakcji b: <b>+2.57R</b> netto"
 

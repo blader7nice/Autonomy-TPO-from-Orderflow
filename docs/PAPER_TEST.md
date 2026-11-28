@@ -120,19 +120,23 @@ negative in the backtest. The weekly table groups closed trades by ISO entry wee
   - the setup (zone or level + trigger);
   - the trend (4H and D1 EMA50 with arrows);
   - the entry price;
-  - a `<pre>` table with one row per variant: SL with its distance in %, TP1 with its R, and
-    TP2 or "reszta: trailing".
+  - the TP1 price, once ("TP1: 69.96 (wszystkie)") or per variant if they differ;
+  - a `<pre>` table with one short row per variant: SL with its distance in %, TP1's R, and
+    TP2 or "trail".
 - **Exits: one message per symbol and 30m bar,** one line per event:
   - ✅ TP1, 🎯 TP2, 🔁 trailing, ❌ SL, ⏱ czas (time stop);
-  - each line has the variant, the symbol and side, and the R of that leg (gross);
-  - "połowa pozycji" marks a half-position leg;
+  - the header holds the pair and side; each line has the variant and the R of that leg
+    (gross);
+  - "½ poz." marks a half-position leg;
   - when the event closes the trade, an extra line gives "wynik transakcji" = the trade's net R
     after costs.
 - **Chart:** both kinds come with a 1080 × 1080 chart:
   - the last ~48 h of 30m candles, ending at the message's bar;
   - zoomed to the candles, POI zone, entry, stops and targets;
   - an EMA outside that range is an edge label with ↑ / ↓ and its value;
-  - labels on the right.
+  - labels on the right (the "cena" pill = last price).
+- **Times** in messages and charts are Europe/Warsaw (`paper.display_timezone`); the database,
+  logs and the dashboard stay UTC.
 - **Weekly summary (Sunday 20:00):** a table per variant: N closed, trafność (win rate), wynik
   (mean R per trade), suma R, max DD. Also this week's R per variant, plus an equity chart of
   all variants.

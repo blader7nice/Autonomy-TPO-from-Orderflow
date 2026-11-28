@@ -100,6 +100,7 @@ class Engine:
             self.pc.backfill_pace_s,
         )
         self.charts_dir = data_dir / "paper" / "charts"
+        notify.set_timezone(self.pc.display_timezone)  # Telegram display only
         self.tg_dir = self.charts_dir / "telegram"
         self.pending: list[tuple[str, dict[str, Any], Any, m5.Context]] = []
         self.ledgers: list[Ledger] = []

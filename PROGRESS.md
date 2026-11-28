@@ -409,3 +409,9 @@ Presentation only: no rule, ledger or rule-version change (rule hashes checked a
 - `flowlevels telegram-preview` added.
 - Tests: 8 new; the engine test now checks that every trade is in exactly one entry message and
   every close in exactly one exit message.
+- Polish pass (D-050):
+  - one-line variant rows, with the TP1 price once above the table;
+  - "cena" on the last-price pill;
+  - exit lines without the repeated symbol and side;
+  - Europe/Warsaw times in Telegram (`paper.display_timezone`);
+  - preview sent to Telegram.

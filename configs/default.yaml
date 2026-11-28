@@ -383,6 +383,7 @@ paper:
   verify_rel_tol: 1.0e-9     # max relative difference engine vs reference (EMA float rounding)
   verify_history_days: 14    # TPO levels of the last N days, rule code vs reference
   summary_timezone: Europe/Warsaw
+  display_timezone: Europe/Warsaw   # times shown in Telegram messages and charts (logs / DB: UTC)
   summary_weekday: 6         # Sunday
   summary_time: "20:00"
   ci_min_trades: 10          # show the 90 % CI from this many closed trades

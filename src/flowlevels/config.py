@@ -479,6 +479,7 @@ class PaperConfig(_Strict):
     verify_rel_tol: float = Field(default=1e-9, gt=0, le=1e-3)
     verify_history_days: int = Field(default=14, ge=0, le=120)
     summary_timezone: str = "Europe/Warsaw"
+    display_timezone: str = "Europe/Warsaw"  # times in Telegram texts / charts (DB stays UTC)
     summary_weekday: int = Field(default=6, ge=0, le=6)  # Monday = 0, Sunday = 6
     summary_time: str = Field(default="20:00", pattern=r"^\d{2}:\d{2}$")
     ci_min_trades: int = 10
