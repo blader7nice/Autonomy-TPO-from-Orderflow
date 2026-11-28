@@ -743,7 +743,6 @@ def _cmd_telegram_preview(args: argparse.Namespace) -> int:
     in the ledger and send them (or only write them with --dry-run). Read-only on the ledger;
     the samples are marked PODGLĄD (preview) and the exit is hypothetical while open."""
     import asyncio
-    import time
     from pathlib import Path
 
     from flowlevels.paper import notify, preview, verify
@@ -768,16 +767,25 @@ def _cmd_telegram_preview(args: argparse.Namespace) -> int:
                              args.symbol, verify.rest_fetcher(settings.binance_rest_url))  # fmt: skip
     finally:
         store.close()
-    rc = 0
+    msgs = [m for m in msgs if not args.only or m[0] in args.only]
     for kind, text, photo in msgs:
         print(f"--- {kind}: {photo}\n{text}\n")
-        if args.dry_run:
-            continue
-        ok, err = asyncio.run(tg.send(text, photo))
-        print(f"{kind}: " + ("sent" if ok else f"failed: {err}"))
-        rc = rc or (0 if ok else 1)
-        time.sleep(1.1)
-    return rc
+    if args.dry_run:
+        return 0
+
+    async def send_all() -> int:  # one event loop for the shared HTTP client
+        rc = 0
+        try:
+            for kind, text, photo in msgs:
+                ok, err = await tg.send(text, photo)
+                print(f"{kind}: " + ("sent" if ok else f"failed: {err}"))
+                rc = rc or (0 if ok else 1)
+                await asyncio.sleep(1.1)
+        finally:
+            await tg.aclose()
+        return rc
+
+    return asyncio.run(send_all())
 
 
 def _cmd_paper_demo_db(args: argparse.Namespace) -> int:
@@ -915,6 +923,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--out", default=None, help="where the PNGs go (default data/paper/charts/preview)"
     )
     p.add_argument("--dry-run", action="store_true", help="render and print only, do not send")
+    p.add_argument("--only", nargs="+", choices=["entry", "exit", "weekly"], default=None)
     p = add("verify", _cmd_verify, "Independent cross-check of the engine's chart values")
     p.add_argument("--db", default=None)
     p.add_argument("--symbols", nargs="+", default=None)

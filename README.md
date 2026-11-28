@@ -54,7 +54,7 @@ Rules and decision rules: `docs/PAPER_TEST.md`. Install, Tailscale and `.env`: `
 | `flowlevels paper-run` | Paper engine (systemd unit `flowlevels-paper`): 1m REST klines every minute → research code → SQLite ledger, Telegram alerts |
 | `flowlevels web` | Read-only dashboard on 127.0.0.1:8080 (unit `flowlevels-web`), opened through `tailscale serve` |
 | `flowlevels telegram-test` | Sends one test message with the `.env` Telegram settings |
-| `flowlevels telegram-preview [--dry-run] [--symbol SOLUSDT]` | Renders and sends one sample entry, exit and weekly Telegram message (marked PODGLĄD) from the newest ledger trade |
+| `flowlevels telegram-preview [--dry-run] [--symbol SOLUSDT] [--only entry exit weekly]` | Renders and sends one sample entry, exit and weekly Telegram message (marked PODGLĄD) from the newest ledger trade |
 | `flowlevels verify [--no-rest] [--json]` | Independent cross-check of the engine's chart values (bars, EMA50s, TPO levels, bias) and of the stored candles vs Binance REST; exit 1 on a mismatch |
 | `flowlevels paper-ref-run` | The one-time reference backtest of the four variants on A and B (D-046) |
 | `flowlevels paper-demo-db` + `flowlevels web --db data/paper/demo/paper/paper.sqlite --port 8090 --demo` | DEMO dashboard (window B replayed) for screenshots |
