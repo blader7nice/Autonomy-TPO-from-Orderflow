@@ -121,8 +121,9 @@ negative in the backtest. The weekly table groups closed trades by ISO entry wee
   - the trend (4H and D1 EMA50 with arrows);
   - the entry price;
   - the TP1 price, once ("TP1: 69.96 (wszystkie)") or per variant if they differ;
-  - a `<pre>` table with one short row per variant: SL with its distance in %, TP1's R, and
-    TP2 or "trail".
+  - a `<pre>` table with a header row (`SL  ryz.  TP1  reszta`) and one row per variant of
+    about 28 characters: stop price, risk in % of the entry, TP1 in R, and the TP2 price or
+    "trail".
 - **Exits: one message per symbol and 30m bar,** one line per event:
   - ✅ TP1, 🎯 TP2, 🔁 trailing, ❌ SL, ⏱ czas (time stop);
   - the header holds the pair and side; each line has the variant and the R of that leg

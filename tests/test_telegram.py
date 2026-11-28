@@ -70,14 +70,19 @@ def test_entry_message_matches_the_template() -> None:
         "Wejście: <b>70.84</b> · 28.11 13:30",  # Europe/Warsaw (12:30 UTC)
         "TP1: 69.96 (wszystkie)",
         "Warianty:",
-        "<pre>a  SL 71.39 (0.8%)  TP1 1.6R  trail",
-        "b  SL 71.39 (0.8%)  TP1 1.6R  TP2 68.64",
-        "c  SL 71.23 (0.6%)  TP1 2.2R  trail</pre>",
+        "<pre>   SL     ryz.  TP1   reszta",
+        "a  71.39  0.8%  1.6R  trail",
+        "b  71.39  0.8%  1.6R  68.64",
+        "c  71.23  0.6%  2.2R  trail</pre>",
         '<a href="https://x.ts.net#/trades/1">Otwórz w panelu</a>',
     ]
     assert "T2|" not in txt and "zone_30m" not in txt  # no internal codes
     pre = txt.split("<pre>")[1].split("</pre>")[0].splitlines()
-    assert max(map(len, pre)) <= 40  # one line per variant on a phone
+    assert max(map(len, pre)) <= 28  # one line per variant on a phone
+    btc = notify.entry_text([GROUP[1] | {"entry": 86434.7, "stop": 86754.0, "tp1": 86165.3,
+                                         "tp2": 86100.1, "symbol": "BTCUSDT"}], None)  # fmt: skip
+    rows = btc.split("<pre>")[1].split("</pre>")[0].splitlines()
+    assert rows[1] == "b  86,754.0  0.4%  1.6R  86,100.1" and len(rows[1]) <= 34
     mixed = notify.entry_text([GROUP[0], GROUP[1] | {"tp1": 70.1}], None)
     assert "TP1: a 69.96 · b 70.10" in mixed and "wszystkie" not in mixed
     lng = notify.entry_text([_sol("a", 70.0, 1.2, "trail", direction=1, close_d=60.0,

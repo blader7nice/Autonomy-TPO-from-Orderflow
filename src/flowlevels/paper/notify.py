@@ -252,15 +252,18 @@ def entry_text(group: list[dict[str, Any]], link: str | None, note: str | None =
         tp1_line = f"TP1: {tp1s.pop()}" + (" (wszystkie)" if len(group) > 1 else "")
     else:
         tp1_line = "TP1: " + " · ".join(f"{t['variant']} {px(t['tp1'])}" for t in group)
-    rows = []
+    # header row + bare values: about 28 characters a line, so it never wraps on a phone
+    rows = [("", "SL", "ryz.", "TP1", "reszta")]
     for t in group:
-        sl = f"SL {px(t['stop'])} ({abs(float(t['stop']) - entry) / entry * 100:.1f}%)"
-        tp1 = f"TP1 {float(t['tp1_r']):.1f}R"
-        rest = "trail" if exit2(t) == "trail" else f"TP2 {px(t.get('tp2'))}"
-        rows.append((str(t["variant"]), sl, tp1, rest))
-    w1 = max(len(r[1]) for r in rows)
-    w2 = max(len(r[2]) for r in rows)
-    table = "\n".join(f"{v}  {sl:<{w1}}  {tp:<{w2}}  {rest}" for v, sl, tp, rest in rows)
+        risk = abs(float(t["stop"]) - entry) / entry * 100
+        rest = "trail" if exit2(t) == "trail" else px(t.get("tp2"))
+        rows.append(
+            (str(t["variant"]), px(t["stop"]), f"{risk:.1f}%", f"{float(t['tp1_r']):.1f}R", rest)
+        )
+    w = [max(len(r[i]) for r in rows) for i in range(5)]
+    table = "\n".join(
+        "  ".join(c.ljust(w[i]) for i, c in enumerate(r[:4])) + "  " + r[4] for r in rows
+    )
     lines += [tp1_line, "Warianty:", f"<pre>{html.escape(table)}</pre>"]
     a = _link(link, f"trades/{t0['id']}") if t0.get("id") is not None else None
     if a:
