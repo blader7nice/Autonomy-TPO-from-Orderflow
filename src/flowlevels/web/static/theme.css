@@ -41,6 +41,10 @@
   --zone-short-edge: rgba(246, 70, 93, 0.45);
   --zone-testing: rgba(240, 185, 11, 0.16);
   --zone-testing-edge: rgba(240, 185, 11, 0.6);
+  --zone-long-used: rgba(46, 189, 133, 0.045);   /* tested / invalidated zones (toggle) */
+  --zone-long-used-edge: rgba(46, 189, 133, 0.3);
+  --zone-short-used: rgba(246, 70, 93, 0.045);
+  --zone-short-used-edge: rgba(246, 70, 93, 0.3);
   /* variant identity (validated: worst CVD dE 13.4, normal 20.3; always direct-labeled) */
   --v-a: #9887ef;
   --v-b: #22d3ee;
@@ -307,6 +311,13 @@ tbody tr:last-child td { border-bottom: 0; }
 .legend i { width: 14px; height: 0; border-top: 2px solid; display: inline-block; }
 .legend i.dash { border-top-style: dashed; }
 .legend i.box { height: 10px; border: 1px solid; border-radius: 2px; }
+.legend i.box.used { border-style: dashed; }
+.chip.toggle { display: inline-flex; align-items: center; gap: 6px; }
+.chip.toggle .tick { width: 12px; height: 12px; border: 1px solid var(--muted); border-radius: 3px; display: inline-grid; place-items: center; font-size: 10px; line-height: 1; }
+.chip.toggle.active .tick { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.zone-tip { position: absolute; z-index: 5; pointer-events: none; max-width: min(300px, calc(100% - 16px)); padding: 8px 10px; border-radius: var(--r2); background: var(--surface-3); border: 1px solid var(--border-strong); color: var(--text-2); font-size: var(--fs-xs); line-height: 1.45; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
+.zone-tip b { color: var(--text); }
+.zone-tip .st { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); }
 .bias { display: inline-flex; align-items: center; gap: var(--s1); height: 36px; padding: 0 12px; border-radius: var(--r2); font-weight: 700; font-size: var(--fs-sm); letter-spacing: 0.03em; background: var(--surface-3); color: var(--text-2); }
 .bias.long { background: var(--green-bg); color: var(--green); }
 .bias.short { background: var(--red-bg); color: var(--red); }

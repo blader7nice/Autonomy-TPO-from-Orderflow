@@ -5,6 +5,8 @@
   engine uses.
 - **Session VWAP:** UTC day, typical price (H+L+C)/3 weighted by 1m volume, as of the bar's
   close. It is display only and not a rule input.
+- **Zone history:** the H1/M30 demand/supply zones of the last N days with their life cycle
+  (`rule_zones`), built with the rule code (`method4.zones`, `method5.first_touch`).
 
 The 4H/daily EMA50 readout comes from the engine's own chart payload (in the browser). The
 independent cross-check of all of these is `flowlevels.paper.verify`.
@@ -20,11 +22,14 @@ import polars as pl
 
 from flowlevels.config import AppConfig
 from flowlevels.strategies import method4 as m4
+from flowlevels.strategies import method5 as m5
 
 DAY = m4.DAY
+NEVER = 2**62
 NAMES = ("pdVAH", "pdPOC", "pdVAL", "pwVAH", "pwPOC", "pwVAL")
 _lock = threading.Lock()
 _levels: dict[tuple[str, int], dict[str, float]] = {}  # completed inputs only, never change
+_zones: dict[str, tuple[tuple[int, int, int], list[dict[str, Any]]]] = {}  # newest per symbol
 
 
 def rule_levels(
@@ -102,3 +107,84 @@ def for_chart(
         "names": list(NAMES),
         "coverage": cov // 1000,
     }
+
+
+def zone_life(p: m4.POI, b30: m4.Bars, end: int) -> dict[str, Any]:
+    """Life cycle of one zone as of `end` (display; the rules only use "fresh" and the
+    first touch):
+
+    - fresh: not touched yet and younger than its life (168 h): an active POI;
+    - tested: the first 15m bar reaching the near edge (`first_touch_ts`). The rules take only
+      this first test (T2: the touch bar + 2 bars; T1: a sweep after it), so it is no longer a
+      fresh POI;
+    - invalidated: broken (the first closed 30m bar from the touch bar on that closes beyond
+      the far edge) or expired (life over). "Broken" is information only: no rule uses it.
+    """
+    touch = p.first_touch_ts if p.first_touch_ts < NEVER else None
+    broken = None
+    if touch is not None:
+        i0 = int(np.searchsorted(b30.ts, touch // m4.M30 * m4.M30))
+        i1 = int(np.searchsorted(b30.close_ts, min(end, p.end), side="right"))
+        c = b30.c[i0:i1]
+        hit = c < p.far if p.direction > 0 else c > p.far
+        if hit.any():
+            broken = int(b30.close_ts[i0 + int(np.argmax(hit))])
+    if broken is not None:
+        status, reason, changed = "invalidated", "broken", broken
+    elif p.end <= end:
+        status, reason, changed = "invalidated", "expired", p.end
+    elif touch is not None:
+        status, reason, changed = "tested", "first_test", touch
+    else:
+        status, reason, changed = "fresh", "", None
+    return {
+        "tf": p.kind.removeprefix("zone_"),
+        "dir": p.direction,
+        "near": p.near,
+        "far": p.far,
+        "created": p.start,
+        "expires": p.end,
+        "touch": touch,
+        "broken": broken,
+        "status": status,
+        "reason": reason,
+        "changed": changed,
+    }
+
+
+def rule_zones(
+    cfg: AppConfig, symbol: str, df: pl.DataFrame, end: int, days: int
+) -> list[dict[str, Any]]:
+    """Zones created in [end - days, end) with their life cycle as of `end` (1m candles
+    before `end` only), oldest first. Same functions the engine runs in `method5.prepare`;
+    a zone depends on three bars only, so a tail of the candles gives the same zones."""
+    i5 = cfg.iteration5
+    since = end - days * DAY
+    lo = since // m4.H1 * m4.H1 - 4 * m4.H4  # >= 3 bars of every zone timeframe before `since`
+    m = df.filter((pl.col("minute_ts") >= lo) & (pl.col("minute_ts") < end))
+    if not m.height:
+        return []
+    b15, b30 = m4.make_bars(m, m4.M15), m4.make_bars(m, m4.M30)
+    out = []
+    for tf in i5.zone_timeframes:
+        for p in m4.zones(m4.make_bars(m, m4.TF_MS[tf]), i5.zone_max_age_h * m4.H1, f"zone_{tf}"):
+            if since <= p.start < end:
+                m5.first_touch(p, b15)
+                out.append(zone_life(p, b30, end))
+    out.sort(key=lambda z: (z["created"], z["tf"] != "1h", z["dir"]))
+    return out
+
+
+def zones_cached(
+    cfg: AppConfig, symbol: str, df: pl.DataFrame, end: int, days: int
+) -> list[dict[str, Any]]:
+    """`rule_zones`, cached per symbol until the end time or the candles change."""
+    key = (end, days, int(df["minute_ts"][-1]) if df.height else 0)
+    with _lock:
+        hit = _zones.get(symbol)
+    if hit and hit[0] == key:
+        return hit[1]
+    z = rule_zones(cfg, symbol, df, end, days)
+    with _lock:
+        _zones[symbol] = (key, z)
+    return z

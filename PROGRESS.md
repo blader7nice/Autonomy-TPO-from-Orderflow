@@ -415,3 +415,16 @@ Presentation only: no rule, ledger or rule-version change (rule hashes checked a
   - exit lines without the repeated symbol and side;
   - Europe/Warsaw times in Telegram (`paper.display_timezone`);
   - preview sent to Telegram.
+
+### Zone audit + used zones + zone cross-check (owner, 2026-11-29) — ✅ (D-051)
+Presentation and verification only; rule hashes unchanged (a 5f187deaebad, b 4212db816bd3,
+c 8d6c2744357c, d b4d08eeff602).
+- Audit: `docs/research/ZONE-AUDIT-2026-11-29.md`. The missing BTC demand zones follow the
+  rules: every BTC demand zone of the last 7 days had had its first test.
+- `flowlevels zones`: per-zone list with creation, bounds, state, and the time and reason of
+  the last change.
+- Chart toggle "pokaż zużyte strefy": faded tested / invalidated zones, tooltips with the
+  reason, side card.
+- Health: independent zone checks `zones_now` (engine overlay) and `zones_history` (rule code).
+  Live run: PASS for all six symbols.
+- Tests: 2 new, 2 new tampering cases (217 total). Deploy: restart `flowlevels-web` only.

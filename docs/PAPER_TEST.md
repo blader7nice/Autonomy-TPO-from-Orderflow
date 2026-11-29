@@ -155,6 +155,10 @@ code, recomputes these from the stored 1m candles:
 - every 4H / daily EMA50 point;
 - the current prior-day / week TPO levels;
 - the last 14 days of TPO levels the readout shows;
+- the H1/M30 demand/supply zones (D-051): **Zones now** compares the zones the engine marks as
+  active POIs (fresh or testing) with the reference; **Zone history** compares, zone by zone,
+  the life cycle of every zone created in the last `paper.zone_history_days` (7) days:
+  creation, bounds, first test, break, expiry and state;
 - the bias.
 
 It compares them with what the engine computed and the dashboard draws. It also compares the
@@ -169,3 +173,16 @@ It runs every 15 minutes and on "Run now". A pass → fail change sends a Telegr
 "passes again" message follows when it recovers. The same check runs from the shell:
 `.venv/bin/flowlevels verify` (exit code 0 = pass, 1 = mismatch; `--json` prints every number).
 Neither of them writes the ledger.
+
+**Zones (Chart page and `flowlevels zones`).** A zone is an active POI from its creation until
+its first test (the first 15m bar that reaches its near edge) or the end of its 168 h life:
+the rules use the first test only. The toggle **"pokaż zużyte strefy"** on the Chart page
+draws the zones of the last 7 days that are no longer active, faded with a dashed near edge,
+from creation to their last status change, and lists them in a side card. Hover or tap a zone
+for its state and the reason:
+- **przetestowana** (tested): the first test, with its time;
+- **unieważniona (przebita)** (invalidated, broken): a closed 30m bar closed beyond the far
+  edge. This is information only; no rule uses it;
+- **unieważniona (wygasła)** (invalidated, expired): the 168 h life is over.
+Shell: `.venv/bin/flowlevels zones [--symbols BTCUSDT BNBUSDT] [--days 7]` prints the same
+list (UTC) and checks it against the independent reference (exit 1 on a mismatch).

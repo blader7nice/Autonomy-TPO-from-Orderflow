@@ -340,7 +340,12 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
         if anchor is not None:
             try:
                 df, _ = candles.get(symbol, anchor)
-                rd = readout.for_chart(cfg, symbol, step, p["bars"], int(overlay["end"]) * 1000, df)
+                end = int(overlay["end"]) * 1000
+                rd = readout.for_chart(cfg, symbol, step, p["bars"], end, df)
+                rd["zones"] = readout.zones_cached(
+                    cfg, symbol, df, end, cfg.paper.zone_history_days
+                )
+                rd["zones_days"] = cfg.paper.zone_history_days
             except Exception as exc:
                 log.warning("readout %s: %s", symbol, exc)
                 rd = {"error": type(exc).__name__}

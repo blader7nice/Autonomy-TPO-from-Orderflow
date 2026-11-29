@@ -1,6 +1,6 @@
 // Paper Terminal: single-page dashboard (no build step). Data from the read-only API; live
 // refresh when the WebSocket reports a database change.
-import { token, precision, baseChart, candles, emaSeries, Bands, poiBand, priceLine, sparkline, PaneLabels, stepTo, valueAt } from "./charts.js";
+import { token, precision, baseChart, candles, emaSeries, Bands, poiBand, usedBand, priceLine, sparkline, PaneLabels, stepTo, valueAt } from "./charts.js";
 
 // ------------------------------------------------------------------ icons
 const I = {
@@ -172,23 +172,54 @@ async function loadSummary() {
   statusbar();
 }
 
+// ------------------------------------------------------------------ zones (toggle + tooltip)
+// Zone life cycle from /api/chart readout.zones (rule code; cross-checked on the Health page).
+// Texts in Polish, like the toggle label. Times UTC, like the rest of the dashboard.
+const ZST = { fresh: "świeża", tested: "przetestowana", invalidated: "unieważniona" };
+const zName = (dir, tf) => `Strefa ${dir > 0 ? "popytu" : "podaży"} ${tf}`;
+function zoneWhy(z) {
+  const t = (ms) => `${fTime(ms)} UTC`;
+  const test = z.touch ? `pierwszy test ${t(z.touch)}` : "";
+  if (z.reason === "broken") return `Przebita ${t(z.broken)}: świeca 30m zamknęła się ${z.dir > 0 ? "poniżej" : "powyżej"} dalszej krawędzi (${test}). Informacyjnie: reguły już wcześniej jej nie używały, bo liczy się tylko pierwszy test.`;
+  if (z.reason === "expired") return `Wygasła ${t(z.expires)}: minęło 168 h${test ? ` (${test})` : " bez testu"}.`;
+  if (z.reason === "first_test") return `Pierwszy test ${t(z.touch)}: cena dotknęła bliższej krawędzi. Reguły biorą tylko pierwszy test, więc nie jest to już świeży POI.`;
+  return `Aktywny POI do ${t(z.expires)}.`;
+}
+function zoneTip(sym, b) {
+  if (b.zone) {
+    const z = b.zone;
+    return `<b>${zName(z.dir, z.tf)}</b><span class="st">${ZST[z.status] || z.status}</span><br>
+      <span class="num">${fPx(sym, z.near)} – ${fPx(sym, z.far)}</span> · utworzona ${fTime(z.created)} UTC<br>${esc(zoneWhy(z))}`;
+  }
+  const p = b.poi, zone = p.kind.startsWith("zone_");
+  const name = zone ? zName(p.dir, p.kind.slice(5)) : `${p.kind.replace("_", " ")} (${p.dir > 0 ? "popyt" : "podaż"})`;
+  const st = p.state === "testing" ? "w teście" : "świeża";
+  const px = `${fPx(sym, p.near)}${p.near !== p.far ? " – " + fPx(sym, p.far) : ""}`;
+  const why = p.state === "testing"
+    ? "Pierwszy test w ostatnich 3 świecach 30m: okno potwierdzenia T2 trwa."
+    : `Aktywny POI do ${fTime(p.to * 1000)} UTC.`;
+  return `<b>${esc(name)}</b><span class="st">${st}</span><br><span class="num">${px}</span>${zone ? ` · utworzona ${fTime(p.from * 1000)} UTC` : ""}<br>${why}`;
+}
+
 // ------------------------------------------------------------------ chart page
 const ChartPage = {
   async mount(el) {
     this.el = el;
     this.symbol = LS.get("symbol", "BTCUSDT");
     this.tf = LS.get("tf", "30m");
+    this.used = LS.get("usedZones", "0") === "1";
     const syms = S.summary?.symbols || ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT"];
     if (!syms.includes(this.symbol)) this.symbol = syms[0];
     el.innerHTML = `<div class="page">${demoBanner()}
       <div class="page-head"><h1>Chart</h1>
         <div class="chips sym" id="syms">${syms.map((s) => `<button class="chip${s === this.symbol ? " active" : ""}" data-s="${s}">${short(s)}</button>`).join("")}</div>
         <div class="seg" id="tfs">${["15m", "30m", "1h", "4h"].map((t) => `<button class="${t === this.tf ? "active" : ""}" data-t="${t}">${t}</button>`).join("")}</div>
+        <button class="chip toggle${this.used ? " active" : ""}" id="used" aria-pressed="${this.used}" title="Przetestowane i unieważnione strefy z ostatnich dni, wyblakłe; najedź lub dotknij, by zobaczyć powód"><span class="tick">${this.used ? "✓" : ""}</span>pokaż zużyte strefy</button>
         <div id="bias-badge">${skel(36, "132px")}</div>
       </div>
       <div class="split">
-        <div style="min-width:0"><div class="readout" id="ohlc"></div><div class="chart-wrap"><div class="chart-el" id="chart"></div></div>
-          <div class="legend"><span><i style="border-color:${token("--green")}"></i>▲▼ entry (variant)</span><span><i style="border-color:${token("--ema4")}"></i>4H EMA50</span><span><i class="dash" style="border-color:${token("--emad")}"></i>Daily EMA50</span><span><i class="box" style="border-color:${token("--zone-long-edge")};background:${token("--zone-long")}"></i>Demand POI</span><span><i class="box" style="border-color:${token("--zone-short-edge")};background:${token("--zone-short")}"></i>Supply POI</span><span><i class="dash" style="border-color:${token("--level")}"></i>TPO level</span><span>↑↓ value off-scale</span><span><i class="box" style="border-color:${token("--muted")};border-radius:50%;width:10px"></i>skipped setup</span></div>
+        <div style="min-width:0"><div class="readout" id="ohlc"></div><div class="chart-wrap"><div class="chart-el" id="chart"></div><div class="zone-tip" id="ztip" hidden></div></div>
+          <div class="legend"><span><i style="border-color:${token("--green")}"></i>▲▼ entry (variant)</span><span><i style="border-color:${token("--ema4")}"></i>4H EMA50</span><span><i class="dash" style="border-color:${token("--emad")}"></i>Daily EMA50</span><span><i class="box" style="border-color:${token("--zone-long-edge")};background:${token("--zone-long")}"></i>Demand POI</span><span><i class="box" style="border-color:${token("--zone-short-edge")};background:${token("--zone-short")}"></i>Supply POI</span><span><i class="dash" style="border-color:${token("--level")}"></i>TPO level</span><span id="lg-used"${this.used ? "" : " hidden"}><i class="box used" style="border-color:${token("--zone-long-used-edge")};background:${token("--zone-long-used")}"></i>zużyta strefa</span><span>↑↓ value off-scale</span><span><i class="box" style="border-color:${token("--muted")};border-radius:50%;width:10px"></i>skipped setup</span></div>
         </div>
         <div class="grid" id="side">${skel(180)}${skel(120)}</div>
       </div></div>`;
@@ -206,14 +237,49 @@ const ChartPage = {
       el.querySelectorAll("#tfs button").forEach((c) => c.classList.toggle("active", c === b));
       this.fit = true; this.refresh();
     });
+    el.querySelector("#used").addEventListener("click", (e) => {
+      this.used = !this.used; LS.set("usedZones", this.used ? "1" : "0");
+      const b = e.currentTarget;
+      b.classList.toggle("active", this.used); b.setAttribute("aria-pressed", String(this.used));
+      b.querySelector(".tick").textContent = this.used ? "✓" : "";
+      el.querySelector("#lg-used").hidden = !this.used;
+      if (this.data) { this.drawBands(); this.side(this.data); }
+    });
     this.chart = baseChart(el.querySelector("#chart"));
     this.fit = true;
     this.lines = [];
     this.bands = new Bands();
     this.labels = new PaneLabels();
     this.idx = new Map();
-    this.chart.subscribeCrosshairMove((p) => this.ohlc(p));
+    this.chart.subscribeCrosshairMove((p) => { this.ohlc(p); this.tip(p); });
     await this.refresh();
+  },
+  usedZones() {
+    const z = (this.data?.readout || {}).zones || [];
+    return z.filter((x) => x.status !== "fresh");
+  },
+  drawBands() {
+    const d = this.data, times = d.bars.map((b) => b[0]);
+    const used = this.used ? this.usedZones().map(usedBand) : [];
+    const live = d.overlay.pois.map((p) => ({ ...poiBand(p), tip: true }));
+    for (const b of used) b.tip = true;
+    this.bands.set([...used, ...live], times, () => this.labels.drawnWidth ?? this.labels.maxWidth());
+  },
+  // Zone tooltip under the crosshair (mouse hover or tap).
+  tip(param) {
+    const box = this.el.querySelector("#ztip");
+    if (!box) return;
+    const pt = param && param.point;
+    const b = pt ? this.bands.hit(pt.x, pt.y) : null;
+    if (!b) { box.hidden = true; return; }
+    box.innerHTML = zoneTip(this.symbol, b);
+    box.hidden = false;
+    const wrap = box.parentElement, W = wrap.clientWidth, H = wrap.clientHeight;
+    const bw = box.offsetWidth, bh = box.offsetHeight;
+    let x = pt.x + 14, y = pt.y + 14;
+    if (x + bw > W - 8) x = Math.max(8, pt.x - bw - 14);
+    if (y + bh > H - 8) y = Math.max(8, pt.y - bh - 14);
+    box.style.left = `${x}px`; box.style.top = `${y}px`;
   },
   paneH() {
     const el = this.el.querySelector("#chart");
@@ -341,7 +407,7 @@ const ChartPage = {
     const lb = d.bars[d.bars.length - 1];
     if (lb) items.push({ price: lb[4], name: "", text: fPx(sym, lb[4]), bg: lb[4] >= lb[1] ? token("--green") : token("--red"), fg: token("--bg"), prio: 9, price_always: true });
     this.labels.set(items, this.el.querySelector("#chart").clientWidth < 560);
-    this.bands.set(d.overlay.pois.map(poiBand), times, () => this.labels.drawnWidth ?? this.labels.maxWidth());
+    this.drawBands();
     const t0 = times[0] || 0;
     const seenSig = new Set();
     const mk = d.markers.filter((m) => m.time >= t0).filter((m) => {
@@ -382,10 +448,17 @@ const ChartPage = {
     const pois = ov.pois.length
       ? ov.pois.slice(0, 8).map((p) => `<div class="row poi-row"><span class="badge ${p.dir > 0 ? "long" : "short"}">${p.dir > 0 ? "DEMAND" : "SUPPLY"}</span><div class="grow"><div class="text-2">${esc(p.kind.replace("_", " "))}${p.state === "testing" ? ' <span class="badge pending testing">TESTING</span>' : ""}</div><div class="num muted px">${fPx(this.symbol, p.near)}${p.near !== p.far ? " – " + fPx(this.symbol, p.far) : ""}</div></div></div>`).join("")
       : empty("No fresh POI", "All POIs in range have had their first test.", true);
+    let usedCard = "";
+    if (this.used) {
+      const uz = this.usedZones().slice().sort((a, b2) => b2.changed - a.changed);
+      const days = Math.round(((d.readout || {}).zones_days) || 7);
+      const rows = uz.slice(0, 12).map((z) => `<div class="row poi-row" title="${esc(zoneWhy(z))}"><span class="badge ${z.dir > 0 ? "long" : "short"}">${z.dir > 0 ? "POPYT" : "PODAŻ"}</span><div class="grow"><div class="text-2">${z.tf} · ${z.reason === "broken" ? "przebita" : z.reason === "expired" ? "wygasła" : "przetestowana"} ${fTime(z.changed)}</div><div class="num muted px">${fPx(this.symbol, z.near)} – ${fPx(this.symbol, z.far)} · od ${fTime(z.created)}</div></div></div>`).join("");
+      usedCard = `<div class="card"><div class="card-head"><h3>Zużyte strefy</h3><span class="spacer muted" style="font-size:12px">${uz.length} z ostatnich ${days} dni · UTC</span></div><div class="rows">${rows || empty("", "Brak przetestowanych ani unieważnionych stref.", true)}</div>${uz.length > 12 ? `<div class="muted" style="font-size:12px;padding-top:8px">+${uz.length - 12} starszych: na wykresie lub <code>flowlevels zones</code></div>` : ""}</div>`;
+    }
     this.el.querySelector("#side").innerHTML = `
       <div class="card"><div class="card-head"><h3>Bias at the last close</h3></div><div class="rows">${checks || empty("Not enough data", "", true)}</div>${vals}</div>
       <div class="card"><div class="card-head"><h3>Open positions</h3><span class="spacer badge">${d.positions.length}</span></div><div class="rows">${pos}</div></div>
-      <div class="card"><div class="card-head"><h3>Fresh POIs</h3><span class="spacer muted" style="font-size:12px">nearest first</span></div><div class="rows">${pois}</div></div>`;
+      <div class="card"><div class="card-head"><h3>Fresh POIs</h3><span class="spacer muted" style="font-size:12px">nearest first</span></div><div class="rows">${pois}</div></div>${usedCard}`;
     flash(this.el);
   },
   destroy() { this.chart?.remove(); this.chart = null; this.cs = null; },
@@ -721,7 +794,8 @@ const PerformancePage = {
 // Independent cross-check (flowlevels.paper.verify): engine values vs a separate implementation.
 const CHECK_COLS = [
   ["candles_vs_rest", "Candles vs REST"], ["bars", "Bars"], ["ema50_4h", "4H EMA50"], ["ema50_1d", "D EMA50"],
-  ["tpo_now", "TPO now"], ["tpo_history", "TPO history"], ["bias", "Bias"],
+  ["tpo_now", "TPO now"], ["tpo_history", "TPO history"], ["zones_now", "Zones now"],
+  ["zones_history", "Zone history"], ["bias", "Bias"],
 ];
 function verifyCard(v) {
   v = v || {};
@@ -745,7 +819,7 @@ function verifyCard(v) {
   const mx = r ? Math.max(0, ...r.symbols.flatMap((x) => (x.checks || []).map((c) => c.max_rel))) : null;
   const ago = r ? fAgo((Date.now() - r.ts) / 1000) + " ago" : "–";
   return `<div class="card" id="verify"><div class="card-head"><h3>Independent cross-check</h3>${badge}<span class="spacer muted" style="font-size:12px">${r ? ago : ""}</span><button class="btn small" id="verify-run"${v.running ? " disabled" : ""}>Run now</button></div>
-    <p class="muted note">Bars, 4H/daily EMA50, prior-day/week TPO levels and the bias are recomputed from the stored candles by a separate implementation (not the strategy code) and compared with what the engine computed and this dashboard shows; the newest stored candles are compared with Binance REST. Runs every ${v.every_min || 15} min; CLI: <code>flowlevels verify</code>.</p>
+    <p class="muted note">Bars, 4H/daily EMA50, prior-day/week TPO levels, the H1/M30 zones (creation, bounds, first test, break, expiry) and the bias are recomputed from the stored candles by a separate implementation (not the strategy code) and compared with what the engine computed and this dashboard shows; the newest stored candles are compared with Binance REST. Runs every ${v.every_min || 15} min; CLI: <code>flowlevels verify</code>, zone list: <code>flowlevels zones</code>.</p>
     ${r ? `<div class="table-wrap"><table class="verify"><thead><tr><th>Symbol</th>${CHECK_COLS.map(([, n]) => `<th class="c">${n}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
     <div class="kv" style="margin-top:12px"><div><span class="label">Last run (UTC)</span><span class="v">${fTime(r.ts)}</span></div>
       <div><span class="label">Max rel. difference</span><span class="v num">${mx.toExponential(1)}</span></div>

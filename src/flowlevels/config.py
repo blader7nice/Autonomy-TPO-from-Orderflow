@@ -478,6 +478,7 @@ class PaperConfig(_Strict):
     verify_minutes: int = Field(default=15, ge=1, le=1440)
     verify_rel_tol: float = Field(default=1e-9, gt=0, le=1e-3)
     verify_history_days: int = Field(default=14, ge=0, le=120)
+    zone_history_days: int = Field(default=7, ge=1, le=30)  # zone audit / "used zones" view
     summary_timezone: str = "Europe/Warsaw"
     display_timezone: str = "Europe/Warsaw"  # times in Telegram texts / charts (DB stays UTC)
     summary_weekday: int = Field(default=6, ge=0, le=6)  # Monday = 0, Sunday = 6

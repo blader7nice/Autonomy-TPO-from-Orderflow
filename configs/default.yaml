@@ -382,6 +382,7 @@ paper:
   verify_minutes: 15         # dashboard: independent cross-check every N minutes (flowlevels verify)
   verify_rel_tol: 1.0e-9     # max relative difference engine vs reference (EMA float rounding)
   verify_history_days: 14    # TPO levels of the last N days, rule code vs reference
+  zone_history_days: 7       # zones created in the last N days: audit, used-zone view, cross-check
   summary_timezone: Europe/Warsaw
   display_timezone: Europe/Warsaw   # times shown in Telegram messages and charts (logs / DB: UTC)
   summary_weekday: 6         # Sunday

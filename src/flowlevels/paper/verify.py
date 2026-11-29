@@ -6,6 +6,7 @@ implementation, written from the definitions (DECISIONS D-016, ITERATION-5-PRERE
 - 4H and daily EMA50 (alpha = 2/(n+1), seeded with the first close)
 - prior-day and prior-week TPO VAH/POC/VAL (30-min periods, 70 % value area)
 - the bias
+- H1/M30 demand/supply zones: creation, bounds, first test, break, expiry (ITERATION-4 step 2)
 
 This module deliberately imports nothing from `flowlevels.strategies` or `flowlevels.levels`.
 The stored 1m candles are checked against Binance REST.
@@ -16,6 +17,7 @@ never writes the ledger or the live kline store.
 
 from __future__ import annotations
 
+import bisect
 import datetime as dt
 import threading
 import time
@@ -266,6 +268,74 @@ def ref_levels(df: pl.DataFrame, d0: int, cfg: AppConfig, symbol: str) -> dict[s
     return out
 
 
+def ref_zones(
+    ts: np.ndarray,
+    o: np.ndarray,
+    h: np.ndarray,
+    lo: np.ndarray,
+    c: np.ndarray,
+    end: int,
+    tfs: dict[str, int],
+    life_ms: int,
+    since: int,
+) -> list[dict[str, Any]]:
+    """Demand/supply zones created in [since, end), with their state at `end`, from 1m rows
+    before `end`. Definition (ITERATION-4-PREREG step 2):
+
+    - Three bars in a row on the zone timeframe: base A, impulse B, next C (no bar missing).
+      - Demand: B closes up and C's low is above A's high (a gap). Zone = A's low to the top of
+        A's body.
+      - Supply: B closes down and C's high is below A's low. Zone = the bottom of A's body to
+        A's high.
+      - An empty zone (zero height) does not count.
+    - It exists from C's close for `life_ms`.
+    - First test: the first 15m bar from creation that reaches the near edge (demand: its low
+      <= the body top; supply: its high >= the body bottom).
+    - Broken: the first closed 30m bar, from the bar holding the test, that closes beyond the
+      far edge.
+    - State: invalidated (broken, else expired), else tested, else fresh.
+    """
+    b15 = agg_bars(ts, o, h, lo, c, 15 * MIN)
+    b30 = agg_bars(ts, o, h, lo, c, 30 * MIN)
+    k15, k30 = sorted(b15), sorted(b30)
+    out: list[dict[str, Any]] = []
+    for tf, step in tfs.items():
+        bars = agg_bars(ts, o, h, lo, c, step)
+        for k, (bo, _bh, _bl, bc) in bars.items():
+            a, nx = bars.get(k - step), bars.get(k + step)
+            born = k + 2 * step
+            if a is None or nx is None or not since <= born < end:
+                continue
+            body_top, body_bot = max(a[0], a[3]), min(a[0], a[3])
+            if bc > bo and nx[2] > a[1] and body_top > a[2]:
+                out.append({"tf": tf, "dir": 1, "near": body_top, "far": a[2], "created": born})
+            if bc < bo and nx[1] < a[2] and a[1] > body_bot:
+                out.append({"tf": tf, "dir": -1, "near": body_bot, "far": a[1], "created": born})
+    for z in out:
+        d, near, far = z["dir"], z["near"], z["far"]
+        z["expires"] = z["created"] + life_ms
+        z["touch"] = z["broken"] = None
+        for k in k15[bisect.bisect_left(k15, z["created"]) :]:
+            if k >= z["expires"]:
+                break
+            if (b15[k][2] <= near) if d > 0 else (b15[k][1] >= near):
+                z["touch"] = k
+                break
+        if z["touch"] is not None:
+            for k in k30[bisect.bisect_left(k30, z["touch"] - z["touch"] % (30 * MIN)) :]:
+                if k + 30 * MIN > min(end, z["expires"]):
+                    break
+                if (b30[k][3] < far) if d > 0 else (b30[k][3] > far):
+                    z["broken"] = k + 30 * MIN
+                    break
+        if z["broken"] is not None or z["expires"] <= end:
+            z["status"] = "invalidated"
+        else:
+            z["status"] = "tested" if z["touch"] is not None else "fresh"
+    out.sort(key=lambda z: (z["created"], z["tf"] != "1h", z["dir"]))
+    return out
+
+
 # ---------------------------------------------------------------------------- checks
 
 
@@ -287,6 +357,7 @@ def check_symbol(
     disk: pl.DataFrame,
     rest: pl.DataFrame | None,
     rule_levels: dict[int, dict[str, float]] | None = None,
+    rule_zones: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Compare the engine's chart payloads for one symbol with the reference values.
 
@@ -295,6 +366,7 @@ def check_symbol(
     - rest: fresh REST candles that overlap `disk`.
     - rule_levels: TPO levels computed by the rule code (e.g. the dashboard readout), keyed by
       UTC day.
+    - rule_zones: the zone history computed by the rule code (`readout.rule_zones`).
     """
     tol = cfg.paper.verify_rel_tol
     i5 = cfg.iteration5
@@ -404,7 +476,19 @@ def check_symbol(
                     bad.append(f"{_utc(day)[:10]} {name} {xv} != {yv}")
         checks.append(_check("tpo_history", n, bad, mx))
 
-    # 6. bias at the engine's last computation
+    # 6. zones: the engine's active zones now, and the rule code's zone history
+    if len(ts):
+        days = cfg.paper.zone_history_days
+        tfs = {tf: TF_MS[tf] for tf in i5.zone_timeframes}
+        life = i5.zone_max_age_h * HOUR
+        ref_z = ref_zones(ts, o, h, lo, c, end, tfs, life, end - max(days * DAY, life))
+        checks.append(_zones_now(ov, ref_z, end, tol))
+        if rule_zones is not None:
+            since = end - days * DAY
+            recent = [z for z in ref_z if z["created"] >= since]
+            checks.append(_zones_history(rule_zones, recent, tol))
+
+    # 7. bias at the engine's last computation
     b = ov.get("bias") or {}
     if b.get("ready") and cov >= end and len(ts):
         c4, e4 = closed_close["ema4"]
@@ -445,6 +529,82 @@ def check_symbol(
         "ok": (all(oks) if oks else None),
         "checks": checks,
     }
+
+
+def _zkey(tf: str, d: int, created: int) -> str:
+    return f"{tf} {'demand' if d > 0 else 'supply'} {_utc(created)}"
+
+
+def _zones_now(
+    ov: dict[str, Any], ref_z: list[dict[str, Any]], end: int, tol: float
+) -> dict[str, Any]:
+    """The engine's active zone POIs (overlay) vs the reference zones active at `end`: created,
+    not expired, and untested or first tested within the T2 window (3 x 30m bars, shown as
+    "testing"). The overlay keeps the 40 POIs nearest the last close, so reference zones
+    farther than the farthest shown POI are not required."""
+    shown = {
+        _zkey(p["kind"].removeprefix("zone_"), int(p["dir"]), int(p["from"]) * 1000): p
+        for p in ov.get("pois", [])
+        if str(p["kind"]).startswith("zone_")
+    }
+    pois = ov.get("pois", [])
+    last = float(ov.get("last_close") or 0.0)
+    reach = None  # the overlay is capped at 40 POIs: farther zones are not required
+    if len(pois) >= 40:
+        reach = max(abs(float(p["near"]) - last) for p in pois)
+    want = {}
+    for z in ref_z:
+        if not (z["created"] <= end - 1 < z["expires"]):
+            continue
+        if z["touch"] is not None and end - z["touch"] > 3 * 30 * MIN:
+            continue
+        if reach is not None and abs(z["near"] - last) > reach:
+            continue
+        want[_zkey(z["tf"], z["dir"], z["created"])] = z
+    bad, mx = [], 0.0
+    for k in sorted(set(shown) | set(want)):
+        e, r = shown.get(k), want.get(k)
+        if e is None:
+            bad.append(f"{k}: active in the reference, missing on the dashboard")
+            continue
+        if r is None:
+            bad.append(f"{k}: on the dashboard, not active in the reference")
+            continue
+        for name in ("near", "far"):
+            d = _rel(float(e[name]), r[name])
+            mx = max(mx, d)
+            if d > tol:
+                bad.append(f"{k} {name} {e[name]} != {r[name]}")
+        if int(e["to"]) * 1000 != r["expires"]:
+            bad.append(f"{k} expires {_utc(int(e['to']) * 1000)} != {_utc(r['expires'])}")
+        st = "testing" if r["touch"] is not None else "fresh"
+        if e.get("state") != st:
+            bad.append(f"{k} state {e.get('state')} != {st}")
+    return _check("zones_now", len(set(shown) | set(want)), bad, mx)
+
+
+def _zones_history(
+    rule: list[dict[str, Any]], ref: list[dict[str, Any]], tol: float
+) -> dict[str, Any]:
+    """The rule code's zone history (creation, bounds, first test, break, expiry, state) vs
+    the reference, zone by zone."""
+    a = {_zkey(z["tf"], z["dir"], z["created"]): z for z in rule}
+    b = {_zkey(z["tf"], z["dir"], z["created"]): z for z in ref}
+    bad, mx = [], 0.0
+    for k in sorted(set(a) | set(b)):
+        x, y = a.get(k), b.get(k)
+        if x is None or y is None:
+            bad.append(f"{k}: {'reference' if x is None else 'rule code'} only")
+            continue
+        for name in ("near", "far"):
+            d = _rel(float(x[name]), float(y[name]))
+            mx = max(mx, d)
+            if d > tol:
+                bad.append(f"{k} {name} {x[name]} != {y[name]}")
+        for name in ("expires", "touch", "broken", "status"):
+            if x[name] != y[name]:
+                bad.append(f"{k} {name} {x[name]} != {y[name]}")
+    return _check("zones_history", len(set(a) | set(b)), bad, mx)
 
 
 def _utc(ms: int) -> str:
@@ -493,12 +653,16 @@ def run(
             if rest and candles.fetch is not None and disk.height:
                 rest_df = candles.fetch(s, disk_last - 59 * MIN, 60)  # REST weight 1
             ov = payloads.get("overlay")
-            rule = None
+            rule = rz = None
             if ov is not None and hd > 0:
                 d_end = (int(ov["end"]) * 1000 - 1) // DAY * DAY
                 days = [d_end - i * DAY for i in range(hd)]
                 rule = readout.rule_levels(cfg, s, df, days)
-            res = check_symbol(cfg, s, payloads, df, disk, rest_df, rule)
+            if ov is not None:
+                rz = readout.rule_zones(
+                    cfg, s, df, int(ov["end"]) * 1000, cfg.paper.zone_history_days
+                )
+            res = check_symbol(cfg, s, payloads, df, disk, rest_df, rule, rz)
             if s in candles.tail_error:
                 res["note"] = f"REST tail: {candles.tail_error[s]}"
             out.append(res)

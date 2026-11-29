@@ -81,6 +81,15 @@ export class Bands {
   constructor() {
     this.bands = [];
     this.times = [];
+    this.hits = [];
+  }
+  // The band under a pane point (the last drawn wins: active POIs are drawn over used zones).
+  hit(x, y) {
+    for (let i = this.hits.length - 1; i >= 0; i--) {
+      const r = this.hits[i];
+      if (x >= r.x1 && x <= r.x2 && y >= r.top && y <= r.bottom) return r.band;
+    }
+    return null;
   }
   attached({ chart, series, requestUpdate }) {
     this.chart = chart;
@@ -118,18 +127,33 @@ export class Bands {
             const ctx = scope.context, hr = scope.horizontalPixelRatio, vr = scope.verticalPixelRatio;
             const width = scope.mediaSize.width;
             const labels = [];
+            self.hits = []; // media-space rectangles of bands with a tooltip (hit test)
             for (const b of self.bands) {
               const y1 = self.series.priceToCoordinate(b.top), y2 = self.series.priceToCoordinate(b.bottom);
               if (y1 == null || y2 == null) continue;
               const x1 = self._x(b.from, width, false);
-              const x2 = self._x(b.to, width, true);
-              if (x1 == null || x2 == null || x2 <= x1) continue;
+              let x2 = self._x(b.to, width, true);
+              if (x1 == null || x2 == null) continue;
+              if (b.minPx && x2 - x1 < b.minPx) x2 = Math.min(width, x1 + b.minPx);
+              if (x2 <= x1) continue;
               const top = Math.min(y1, y2), h = Math.max(Math.abs(y2 - y1), 1.5);
+              if (b.tip) self.hits.push({ x1, x2, top: top - 2, bottom: top + h + 2, band: b });
               ctx.fillStyle = b.fill;
               ctx.fillRect(Math.round(x1 * hr), Math.round(top * vr), Math.round((x2 - x1) * hr), Math.round(h * vr));
               ctx.fillStyle = b.edge;
               const ny = b.dir > 0 ? top : top + h; // near edge line (where price arrives)
-              ctx.fillRect(Math.round(x1 * hr), Math.round(ny * vr) - Math.round(hr / 2), Math.round((x2 - x1) * hr), Math.max(1, Math.round(vr)));
+              if (b.dash) {
+                ctx.strokeStyle = b.edge;
+                ctx.lineWidth = Math.max(1, Math.round(vr));
+                ctx.setLineDash([4 * hr, 3 * hr]);
+                ctx.beginPath();
+                ctx.moveTo(Math.round(x1 * hr), Math.round(ny * vr) + 0.5);
+                ctx.lineTo(Math.round(x2 * hr), Math.round(ny * vr) + 0.5);
+                ctx.stroke();
+                ctx.setLineDash([]);
+              } else {
+                ctx.fillRect(Math.round(x1 * hr), Math.round(ny * vr) - Math.round(hr / 2), Math.round((x2 - x1) * hr), Math.max(1, Math.round(vr)));
+              }
               const ly = top + h / 2;
               ctx.font = `${Math.round(10 * vr)}px ${token("--font")}`;
               const tw = b.label ? ctx.measureText(b.label).width / hr : 0;
@@ -154,11 +178,24 @@ export function poiBand(p) {
   const long = p.dir > 0;
   const top = Math.max(p.near, p.far), bottom = Math.min(p.near, p.far);
   return {
-    top, bottom, from: p.from, to: p.to, dir: p.dir,
+    top, bottom, from: p.from, to: p.to, dir: p.dir, poi: p,
     fill: testing ? token("--zone-testing") : long ? token("--zone-long") : token("--zone-short"),
     edge: testing ? token("--zone-testing-edge") : long ? token("--zone-long-edge") : token("--zone-short-edge"),
     text: token("--text-2"),
     label: `${p.kind.replace("zone_", "zone ").replace("_", " ")}${testing ? " · testing" : ""}`,
+  };
+}
+
+// A zone that is no longer an active POI (tested / invalidated): faded fill, dashed near
+// edge, no label; drawn from its creation to its last status change.
+export function usedBand(z) {
+  const long = z.dir > 0;
+  return {
+    top: Math.max(z.near, z.far), bottom: Math.min(z.near, z.far),
+    from: Math.floor(z.created / 1000), to: Math.floor(z.changed / 1000), dir: z.dir,
+    fill: token(long ? "--zone-long-used" : "--zone-short-used"),
+    edge: token(long ? "--zone-long-used-edge" : "--zone-short-used-edge"),
+    text: token("--muted"), label: "", dash: true, minPx: 4, zone: z,
   };
 }
 

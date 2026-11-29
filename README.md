@@ -55,7 +55,8 @@ Rules and decision rules: `docs/PAPER_TEST.md`. Install, Tailscale and `.env`: `
 | `flowlevels web` | Read-only dashboard on 127.0.0.1:8080 (unit `flowlevels-web`), opened through `tailscale serve` |
 | `flowlevels telegram-test` | Sends one test message with the `.env` Telegram settings |
 | `flowlevels telegram-preview [--dry-run] [--symbol SOLUSDT] [--only entry exit weekly]` | Renders and sends one sample entry, exit and weekly Telegram message (marked PODGLĄD) from the newest ledger trade |
-| `flowlevels verify [--no-rest] [--json]` | Independent cross-check of the engine's chart values (bars, EMA50s, TPO levels, bias) and of the stored candles vs Binance REST; exit 1 on a mismatch |
+| `flowlevels verify [--no-rest] [--json]` | Independent cross-check of the engine's chart values (bars, EMA50s, TPO levels, zones, bias) and of the stored candles vs Binance REST; exit 1 on a mismatch |
+| `flowlevels zones [--symbols ...] [--days N] [--json]` | Zone audit: every H1/M30 demand/supply zone of the last N days (default `paper.zone_history_days`) with creation, bounds, state and the time and reason of its last change, checked against the independent reference; exit 1 on a mismatch |
 | `flowlevels paper-ref-run` | The one-time reference backtest of the four variants on A and B (D-046) |
 | `flowlevels paper-demo-db` + `flowlevels web --db data/paper/demo/paper/paper.sqlite --port 8090 --demo` | DEMO dashboard (window B replayed) for screenshots |
 | `PLAYWRIGHT_BROWSERS_PATH=.cache/playwright uv run python -m flowlevels.web.screens --url http://127.0.0.1:8090` | Design QA screenshots (desktop 1440 px, mobile 390 px) to `docs/screens/` |

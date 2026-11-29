@@ -718,6 +718,82 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     return {True: 0, False: 1, None: 2}[res["ok"]]
 
 
+def _cmd_zones(args: argparse.Namespace) -> int:
+    """Zone audit (read-only): every H1/M30 demand/supply zone created in the last N days, as
+    of the engine's last computation, with its life cycle. Computed by the rule code and
+    compared with the independent reference (`verify.ref_zones`). Exit 1 on a mismatch."""
+    import datetime as dt
+    import json
+    from pathlib import Path
+
+    from flowlevels.paper import notify, verify
+    from flowlevels.paper.store import Store
+    from flowlevels.web import readout
+
+    settings, cfg = _setup()
+    notify.quiet_http_logs()
+    db = Path(args.db) if args.db else settings.data_dir / "paper" / "paper.sqlite"
+    if not db.exists():
+        print(f"No paper database at {db}")
+        return 2
+    store = Store(db, readonly=True)
+    anchor = verify.anchor_of(store)
+    if anchor is None:
+        print("No active ledger yet")
+        return 2
+    fetch = None if args.no_rest else verify.rest_fetcher(settings.binance_rest_url)
+    candles = verify.Candles(settings.data_dir, fetch)
+    days = args.days or cfg.paper.zone_history_days
+    i5 = cfg.iteration5
+    tfs = {tf: verify.TF_MS[tf] for tf in i5.zone_timeframes}
+
+    def u(ms: int | None) -> str:
+        if ms is None:
+            return "-"
+        return dt.datetime.fromtimestamp(ms / 1000, dt.UTC).strftime("%m-%d %H:%M")
+
+    why = {"broken": "30m close beyond the far edge", "expired": "168 h life over",
+           "first_test": "first touch of the near edge", "": ""}  # fmt: skip
+    bad = 0
+    dump = {}
+    for s in args.symbols or list(i5.symbols):
+        ov = verify.load_payloads(store, s).get("overlay")
+        if ov is None:
+            print(f"{s}: no chart payload yet")
+            continue
+        end = int(ov["end"]) * 1000
+        df, _ = candles.get(s, anchor, fresh=True)
+        rule = readout.rule_zones(cfg, s, df, end, days)
+        up = df.filter(df["minute_ts"] < end)
+        ts, o, h, lo, c = (up[k].to_numpy() for k in ("minute_ts", "open", "high", "low", "close"))
+        life = i5.zone_max_age_h * verify.HOUR
+        ref = verify.ref_zones(ts, o, h, lo, c, end, tfs, life, end - days * verify.DAY)
+        chk = verify._zones_history(rule, ref, cfg.paper.verify_rel_tol)
+        bad += chk["ok"] is False
+        dump[s] = {"end": end, "zones": rule, "check": chk}
+        if args.json:
+            continue
+        last = float(ov["last_close"])
+        n = {k: sum(z["status"] == k for z in rule) for k in ("fresh", "tested", "invalidated")}
+        print(f"\n{s}: zones created {u(end - days * verify.DAY)} .. {u(end)} UTC, last close "
+              f"{last:g}: {len(rule)} zones ({n['fresh']} fresh, {n['tested']} tested, "
+              f"{n['invalidated']} invalidated)")  # fmt: skip
+        print(f"{'tf':<4}{'side':<7}{'created':>12}{'near':>12}{'far':>12}  {'status':<12}"
+              f"{'changed':>12}  reason (first test / break)")  # fmt: skip
+        for z in rule:
+            extra = f"touch {u(z['touch'])}" if z["touch"] and z["reason"] == "broken" else ""
+            print(f"{z['tf']:<4}{'demand' if z['dir'] > 0 else 'supply':<7}{u(z['created']):>12}"
+                  f"{z['near']:>12g}{z['far']:>12g}  {z['status']:<12}{u(z['changed']):>12}  "
+                  f"{why[z['reason']]}{'; ' + extra if extra else ''}")  # fmt: skip
+        ok = {True: "PASS", False: "FAIL", None: "-"}[chk["ok"]]
+        detail = f": {chk['detail']}" if chk["detail"] else ""
+        print(f"independent reference: {ok} ({chk['n']} zones){detail}")
+    if args.json:
+        print(json.dumps(dump, indent=1, default=str))
+    store.close()
+    return 1 if bad else 0
+
+
 def _cmd_telegram_test(args: argparse.Namespace) -> int:
     """Send one test message with the .env Telegram settings (token never printed)."""
     import asyncio
@@ -929,6 +1005,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--symbols", nargs="+", default=None)
     p.add_argument("--no-rest", action="store_true", help="skip the Binance REST candle check")
     p.add_argument("--history-days", type=int, default=None)
+    p.add_argument("--json", action="store_true")
+    p = add("zones", _cmd_zones, "Zone audit: H1/M30 zones of the last days with their state")
+    p.add_argument("--db", default=None)
+    p.add_argument("--symbols", nargs="+", default=None)
+    p.add_argument("--days", type=int, default=None, help="default paper.zone_history_days")
+    p.add_argument("--no-rest", action="store_true", help="no REST tail (stored candles only)")
     p.add_argument("--json", action="store_true")
     p = add("paper-demo-db", _cmd_paper_demo_db, "DEMO dashboard database from window B")
     p.add_argument("--out", default="data/paper/demo")

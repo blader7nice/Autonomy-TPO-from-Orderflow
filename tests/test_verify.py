@@ -115,6 +115,76 @@ def test_tpo_ties_follow_the_definition() -> None:
     assert got[1] == 102.5  # rows 100..104 -> middle row 102
 
 
+# ----------------------------------------------------------------------- zones
+
+
+def _bars30(rows: list[tuple[float, float, float, float]], flat_minutes: int = 0) -> pl.DataFrame:
+    """1m candles from 30m OHLC rows (the first minute carries the range, the rest sit at the
+    close), then `flat_minutes` flat minutes at the last close."""
+    out = []
+    t = T0
+    for o, h, lo, c in ((float(v) for v in r) for r in rows):
+        out.append((t, o, h, lo, c))
+        out += [(t + k * MIN, c, c, c, c) for k in range(1, 30)]
+        t += 30 * MIN
+    last = float(rows[-1][3])
+    out += [(t + k * MIN, last, last, last, last) for k in range(flat_minutes)]
+    ts, o, h, lo, c = (list(x) for x in zip(*out, strict=True))
+    return pl.DataFrame({"minute_ts": ts, "open": o, "high": h, "low": lo, "close": c,
+                         "volume": [1.0] * len(ts)})  # fmt: skip
+
+
+def _both(df: pl.DataFrame, end: int, days: int = 8) -> tuple[list[Any], list[Any]]:
+    i5 = CFG0.iteration5
+    rule = readout.rule_zones(CFG0, "BTCUSDT", df, end, days)
+    up = df.filter(pl.col("minute_ts") < end)
+    cols = [up[k].to_numpy() for k in ("minute_ts", "open", "high", "low", "close")]
+    tfs = {tf: verify.TF_MS[tf] for tf in i5.zone_timeframes}
+    ref = verify.ref_zones(*cols, end, tfs, i5.zone_max_age_h * verify.HOUR, end - days * DAY)
+    return rule, ref
+
+
+def test_zone_life_cycle_by_hand() -> None:
+    # A = base, B = up impulse, C gaps above A's high -> demand zone 99 .. 100.5 (A's low to
+    # its body top) from C's close (T0 + 90 min). Bar 4 touches 100.2, bar 5 closes at 98.5.
+    rows = [(100.5, 101, 99, 100), (100, 105, 100, 104.5), (104.5, 106, 102, 105),
+            (105, 105.5, 104, 105), (105, 105, 100.2, 101), (101, 101.5, 98, 98.5),
+            (98.5, 99, 98, 98.5)]  # fmt: skip
+    df = _bars30(rows)
+    born, touch, broke = T0 + 90 * MIN, T0 + 4 * 30 * MIN, T0 + 6 * 30 * MIN
+    for end, status, changed in ((T0 + 100 * MIN, "fresh", None),
+                                 (touch + 20 * MIN, "tested", touch),
+                                 (T0 + 7 * 30 * MIN, "invalidated", broke)):  # fmt: skip
+        rule, ref = _both(df, end)
+        z = next(x for x in rule if x["tf"] == "30m" and x["dir"] == 1 and x["created"] == born)
+        assert (z["near"], z["far"]) == (100.5, 99.0)
+        assert z["status"] == status and z["changed"] == changed, z
+        assert verify._zones_history(rule, ref, 1e-9)["ok"] is True
+    assert z["reason"] == "broken" and z["touch"] == touch
+    # untouched for its whole life: expired at creation + 168 h
+    df = _bars30(rows[:4], flat_minutes=170 * 60)
+    end = born + 168 * 60 * MIN + MIN
+    rule, ref = _both(df, end)
+    z = next(x for x in rule if x["tf"] == "30m" and x["created"] == born)
+    assert (z["status"], z["reason"], z["changed"]) == ("invalidated", "expired", z["expires"])
+    assert verify._zones_history(rule, ref, 1e-9)["ok"] is True
+
+
+def test_zone_reference_matches_rule_code() -> None:
+    df = _klines(12, seed=11)
+    seen: set[str] = set()
+    for k in range(6):
+        end = T0 + 9 * DAY + k * 7 * 60 * MIN + 13 * MIN  # also mid-bar ends
+        rule, ref = _both(df, end, days=7)
+        res = verify._zones_history(rule, ref, 1e-12)
+        assert res["ok"] is True and res["n"] > 20, res
+        seen |= {z["status"] for z in rule}
+    assert seen == {"fresh", "tested", "invalidated"}
+    # a wrong touch time is caught
+    rule[0] = {**rule[0], "touch": (rule[0]["touch"] or 0) + 15 * MIN}
+    assert verify._zones_history(rule, ref, 1e-12)["ok"] is False
+
+
 # ----------------------------------------------------------------------- end to end
 
 
@@ -130,6 +200,8 @@ def test_cross_check_passes_on_engine_ledger(tmp_path: Path) -> None:
         "ema50_1d",
         "tpo_now",
         "tpo_history",
+        "zones_now",
+        "zones_history",
         "bias",
     }
     assert all(c["ok"] is True and c["n"] > 0 for c in ch.values()), ch
@@ -145,6 +217,8 @@ def test_cross_check_passes_on_engine_ledger(tmp_path: Path) -> None:
         ("level", "tpo_now"),
         ("bias", "bias"),
         ("rest", "candles_vs_rest"),
+        ("zone", "zones_now"),
+        ("zone_gone", "zones_now"),
     ],
 )
 def test_cross_check_catches_tampering(tmp_path: Path, what: str, check: str) -> None:
@@ -162,6 +236,13 @@ def test_cross_check_catches_tampering(tmp_path: Path, what: str, check: str) ->
         rows["overlay"]["levels"][1]["price"] += 10.0
     elif what == "bias":
         rows["overlay"]["bias"]["dir"] = 1 - abs(int(rows["overlay"]["bias"]["dir"]))
+    elif what in ("zone", "zone_gone"):
+        pois = rows["overlay"]["pois"]
+        k = next(i for i, p in enumerate(pois) if p["kind"].startswith("zone_"))
+        if what == "zone":
+            pois[k]["far"] += 1.0
+        else:
+            del pois[k]
     with db.tx() as con:
         for tf, p in rows.items():
             con.execute(
@@ -250,5 +331,8 @@ def test_web_readout_and_verify_endpoints(tmp_path: Path) -> None:
     res = c.post("/api/verify/run").json()["result"]
     assert res["ok"] is True and res["rest"] is False
     names = {x["name"] for x in res["symbols"][0]["checks"]}
-    assert "candles_vs_rest" not in names and "bias" in names
+    assert "candles_vs_rest" not in names and {"bias", "zones_now", "zones_history"} <= names
+    zs = rd["zones"]
+    assert zs and rd["zones_days"] == cfg.paper.zone_history_days
+    assert {z["status"] for z in zs} <= {"fresh", "tested", "invalidated"}
     assert c.get("/api/health").json()["verify"]["result"]["ok"] is True
