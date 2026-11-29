@@ -89,8 +89,10 @@ def tag_symbol(
         va, wv = lv.day.get(d0), lv.week.get(m4.week_start(d0))
         sd, sw = state_of(p, va), state_of(p, wv)
         d = int(t["direction"])
-        # self-check: a prior-day / prior-week level POI equals the tagged level of its day
-        a_day = int(t["a_ts"]) // DAY * DAY
+        # self-check: a prior-day / prior-week level POI equals the rule code's level of a day
+        # from the first touch bar's day to the decision day (a merged T2 setup can start
+        # before midnight and hold a POI of the decision day)
+        span = range(int(t["a_ts"]) // DAY * DAY, d0 + 1, DAY)
         for poi in str(t["pois"]).split(";"):
             kind, rest = poi.split(":")
             src = {
@@ -103,8 +105,11 @@ def tag_symbol(
             if src is None:
                 continue
             chk["level_pois"] += 1
-            ref = lv.day.get(a_day) if src[0] == "day" else lv.week.get(m4.week_start(a_day))
-            if ref is None or f"{getattr(ref, src[1]):g}" != rest.split("/")[0]:
+            refs = [
+                lv.day.get(x) if src[0] == "day" else lv.week.get(m4.week_start(x)) for x in span
+            ]
+            vals = {f"{getattr(r, src[1]):g}" for r in refs if r is not None}
+            if rest.split("/")[0] not in vals:
                 chk["level_mismatch"] += 1
         out.append(
             {

@@ -83,6 +83,12 @@ def test_level_poi_self_check() -> None:
     assert iter6.tag_symbol(good, m, start, end, CFG0, "BTCUSDT")[1]["level_mismatch"] == 0
     c = iter6.tag_symbol(bad, m, start, end, CFG0, "BTCUSDT")[1]
     assert c == {"level_pois": 1, "level_mismatch": 1, "price_not_prev_minute": 0}
+    # a merged setup whose first touch bar opened before midnight may hold a decision-day level
+    t2 = t // DAY * DAY + DAY + 30 * MIN
+    va2 = lv.day[t2 // DAY * DAY]
+    cross = {**_trade(t2, 1, f"day_val:{va2.val:g}/{va2.val:g}"), "a_ts": t2 - 60 * MIN}
+    c2 = iter6.tag_symbol(pl.DataFrame([cross]), m, start, end, CFG0, "BTCUSDT")[1]
+    assert c2["level_mismatch"] == 0
 
 
 def _frame(r: list[float], keep: list[bool], sess: list[int]) -> pl.DataFrame:
