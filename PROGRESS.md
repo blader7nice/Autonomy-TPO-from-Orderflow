@@ -1,6 +1,6 @@
 # PROGRESS
 
-Current phase: **LIVE PAPER FORWARD TEST running** (installed by the owner on 2026-11-28; ledgers start at the first systemd start). Dashboard fixes + verification layer (D-048) and Telegram redesign (D-049) done 2026-11-28; deploy = restart `flowlevels-paper` and `flowlevels-web`. FINAL-KILL stands. Hold-out runs: 0.
+Current phase: **LIVE PAPER FORWARD TEST running** (installed by the owner on 2026-11-28; ledgers start at the first systemd start). Dashboard fixes + verification layer (D-048) and Telegram redesign (D-049) done 2026-11-28; deploy = restart `flowlevels-paper` and `flowlevels-web`. FINAL-KILL stands; ITERATION-6 (imbalance filter, research only) rejected 2026-11-29. Cumulative in-sample configurations 82. Hold-out runs: 0.
 
 ## Phase 0 — Repo skeleton ✅ (2026-11-25)
 - Done: uv project (Python 3.12, `uv.lock`), package layout `src/flowlevels/*`, typed settings
@@ -428,3 +428,18 @@ c 8d6c2744357c, d b4d08eeff602).
 - Health: independent zone checks `zones_now` (engine overlay) and `zones_history` (rule code).
   Live run: PASS for all six symbols.
 - Tests: 2 new, 2 new tampering cases (217 total). Deploy: restart `flowlevels-web` only.
+
+## ITERATION-6 (owner, 2026-11-29) — Market Profile imbalance as a context filter ❌ REJECTED
+Research only: no change to the paper engine, rules, ledgers or rule versions (hashes checked).
+- Pre-registration: DECISIONS `ITERATION-6` (563757c), pushed before any code or run.
+- Code `research.iter6`, `flowlevels iter6-run`, config `iteration6`, `tests/test_iter6.py`
+  (8b7f5e3; self-check fix 1730f43). Inputs = stored ITERATION-5 + paper-reference trades (no
+  re-simulation); state = decision-bar close vs the rule code's prior-day / prior-week VA.
+- Run `20261129T143054Z-iter6-9fb050fa` (23 s, 0.37 GB):
+  - Step 1 (descriptive): trades against the daily imbalance were not worse than trades with it.
+    Level POIs are almost always in balance at the decision.
+  - Step 2: F1 / F2 on `T2|k0.5|trail` and `T2|wick|trail`. All 4 negative on A+B, A and B
+    with opposite signs, no uplift CI above 0 (best: F2 on wick +0.047 R [−0.073, +0.166]) →
+    both filters rejected (D-052).
+- Report `docs/research/ITER6-IMBALANCE.md` with 6 charts (`docs/research/iter6/`).
+- 226 tests. Cumulative in-sample configurations: **82**. Hold-out runs: **0**. STOP.
