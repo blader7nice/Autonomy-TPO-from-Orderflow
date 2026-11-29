@@ -424,6 +424,19 @@ class Iteration5Config(_Strict):
     min_positive_symbols: int = 4
 
 
+class Iteration6Config(_Strict):
+    """ITERATION-6: Market Profile imbalance as a context filter (DECISIONS ITERATION-6).
+    Research only; pre-registered 2026-11-29. Re-uses stored trades (no re-simulation)."""
+
+    iter5_run: str = "20261127T194620Z-iter5-da431f34"
+    paperref_run: str = "20261127T211931Z-paperref-a086f3e1"
+    filter_configs: list[str] = Field(default_factory=lambda: ["T2|k0.5|trail", "T2|wick|trail"])
+    filters: list[str] = Field(default_factory=lambda: ["F1", "F2"])
+    min_trades: int = 100
+    bootstrap_reps: int = Field(default=10_000, ge=100)
+    prior_configs: int = 78
+
+
 class PaperVariant(_Strict):
     """One paper-test variant (docs/PAPER_TEST.md). stop 'far' = POI far edge - k x ATR(1h);
     'wick' = the 30m confirmation candle's wick extreme - k x ATR(1h) (T2 only)."""
@@ -507,6 +520,7 @@ class AppConfig(_Strict):
     plan: PlanConfig = PlanConfig()
     iteration4: Iteration4Config = Iteration4Config()
     iteration5: Iteration5Config = Iteration5Config()
+    iteration6: Iteration6Config = Iteration6Config()
     paper: PaperConfig = PaperConfig()
 
     def symbol(self, name: str) -> SymbolConfig:

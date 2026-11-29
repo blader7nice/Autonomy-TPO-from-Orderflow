@@ -353,6 +353,17 @@ iteration5:
   min_trades: 100
   min_positive_symbols: 4
 
+# ITERATION-6 (DECISIONS ITERATION-6): prior-day TPO imbalance as a context filter. Research
+# only, on the stored ITERATION-5 / paper-reference trades; 4 new configurations (2 x F1/F2).
+iteration6:
+  iter5_run: "20261127T194620Z-iter5-da431f34"
+  paperref_run: "20261127T211931Z-paperref-a086f3e1"
+  filter_configs: ["T2|k0.5|trail", "T2|wick|trail"]
+  filters: [F1, F2]        # F1 no counter-imbalance; F2 with imbalance only
+  min_trades: 100
+  bootstrap_reps: 10000    # session-clustered paired bootstrap of the uplift, seed research.seed
+  prior_configs: 78
+
 # Live paper forward test (DECISIONS PAPER-PLAN, docs/PAPER_TEST.md). Rules = iteration5; each
 # variant only picks the trigger, the stop anchor and the second-half exit. A variant's version
 # hashes its rule inputs (variant, iteration5, levels, symbols, costs), not the ops fields below.

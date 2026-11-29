@@ -262,7 +262,15 @@ def _utc(ms: int, f: str = "%m-%d %H:%M") -> str:
     return dt.datetime.fromtimestamp(ms / 1000, dt.UTC).strftime(f)
 
 
-def chart_trade(t: dict[str, Any], m: pl.DataFrame, cfg: AppConfig, path: Path, title: str) -> None:
+def chart_trade(
+    t: dict[str, Any],
+    m: pl.DataFrame,
+    cfg: AppConfig,
+    path: Path,
+    title: str,
+    extra: list[tuple[float, str, str]] | None = None,
+) -> None:
+    """Trade chart; `extra` = (price, colour, label) reference lines over the whole chart."""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -311,6 +319,9 @@ def chart_trade(t: dict[str, Any], m: pl.DataFrame, cfg: AppConfig, path: Path, 
         x0 = 0 if lab == "15m swing" else xe
         ax.hlines(y, x0, x_end, colors=col, lw=1.6 if ls == "-" else 1.2, linestyles=ls, zorder=4)  # type: ignore[arg-type]
         ax.text(x_end + 0.3, y, f"{lab} {y:,.6g}", va="center", fontsize=8, color=INK)
+    for y, col, lab in extra or []:
+        ax.hlines(y, 0, x_end, colors=col, lw=1.0, linestyles="-.", zorder=4)
+        ax.text(x_end + 0.3, y, f"{lab} {y:,.6g}", va="center", fontsize=8, color=col)
     poi_txt: list[str] = []
     for p in str(t["pois"]).split(";"):
         kind, rest = p.split(":")
