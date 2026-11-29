@@ -437,6 +437,23 @@ class Iteration6Config(_Strict):
     prior_configs: int = 78
 
 
+class Iteration7Config(_Strict):
+    """ITERATION-7: Initial Balance as a direction filter (DECISIONS ITERATION-7). Research
+    only; pre-registered 2026-11-29. Inputs = the stored trades named in `iteration6`."""
+
+    sessions: dict[str, int] = Field(
+        default_factory=lambda: {"utc": 0, "london": 480, "ny": 810}
+    )  # session open, minutes after 00:00 UTC; the first is the primary (step 2) session
+    ib_minutes: int = 60
+    break_tf_minutes: int = 30
+    narrow_lookback: int = 20
+    filter_configs: list[str] = Field(default_factory=lambda: ["T2|k0.5|trail", "T2|wick|trail"])
+    filters: list[str] = Field(default_factory=lambda: ["G1", "G2"])
+    min_trades: int = 100
+    bootstrap_reps: int = Field(default=10_000, ge=100)
+    prior_configs: int = 82
+
+
 class PaperVariant(_Strict):
     """One paper-test variant (docs/PAPER_TEST.md). stop 'far' = POI far edge - k x ATR(1h);
     'wick' = the 30m confirmation candle's wick extreme - k x ATR(1h) (T2 only)."""
@@ -521,6 +538,7 @@ class AppConfig(_Strict):
     iteration4: Iteration4Config = Iteration4Config()
     iteration5: Iteration5Config = Iteration5Config()
     iteration6: Iteration6Config = Iteration6Config()
+    iteration7: Iteration7Config = Iteration7Config()
     paper: PaperConfig = PaperConfig()
 
     def symbol(self, name: str) -> SymbolConfig:

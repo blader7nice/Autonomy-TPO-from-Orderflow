@@ -669,6 +669,72 @@ def _cmd_iter6_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_iter7_run(args: argparse.Namespace) -> int:
+    """ITERATION-7 (DECISIONS ITERATION-7): Initial Balance tags + pre-registered G1/G2 filter
+    test on the stored trades. Research only; never touches the hold-out or the paper engine."""
+    import resource
+    import time
+    from pathlib import Path
+
+    import yaml
+
+    from flowlevels.research import iter6, iter7
+    from flowlevels.research.report import apply_costs
+
+    settings, cfg = _setup()
+    t0 = time.perf_counter()
+    stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
+    run_id = f"{stamp}-iter7-{config_hash(cfg)[:8]}"
+    runs = settings.data_dir / "research/runs"
+    out = runs / run_id
+    out.mkdir(parents=True, exist_ok=True)
+    kroot = settings.data_dir / "klines"
+    raw = iter6.load_inputs(cfg, runs)
+    tagged, chk = iter7.tag_all(raw, cfg, kroot)
+    if chk.get("cut_mismatch", 0):
+        print(f"STOP: {chk['cut_mismatch']} IB states differ when the candles are cut at t")
+        return 1
+    tr = apply_costs(tagged, cfg, only=("default",))
+    md, summary = iter7.report(tr, chk, cfg)
+    dest = Path(args.copy_to)
+    ex = iter7.example_charts(tr, cfg, kroot, dest / "iter7")
+    secs = time.perf_counter() - t0
+    rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6
+    i6, i7 = cfg.iteration6, cfg.iteration7
+    n_new = len(i7.filter_configs) * len(i7.filters)
+    head = (
+        f"# ITERATION-7 — Initial Balance as a direction filter — run `{run_id}`\n\n"
+        f"Commit `{git_commit()}`, config `{config_hash(cfg)}`. Pre-registration: DECISIONS "
+        f"`ITERATION-7` (49e96ac), committed before any ITERATION-7 code or run. Inputs: stored "
+        f"trades of runs `{i6.iter5_run}` (8 ITERATION-5 configurations) and `{i6.paperref_run}` "
+        f"(`T2|wick|trail`); windows A {cfg.plan.a_start} … {cfg.plan.a_end}, B {cfg.plan.b_start} "
+        f"… {cfg.plan.b_end}; the hold-out {cfg.plan.holdout_start} … {cfg.plan.holdout_end} is "
+        f"not run (0 runs). Costs `{cfg.costs.fee_profile}` + `{cfg.costs.slippage}` (default). "
+        f"Run time {secs:.0f} s, peak RSS {rss:.2f} GB. Research only: the paper engine, its "
+        "rules, ledgers and rule versions are unchanged.\n\n"
+        f"Self-check: the IB state of all {chk['trades']} trades × {len(i7.sessions)} sessions was "
+        f"recomputed on candles cut at the decision time: {chk['cut_mismatch']} differences.\n\n"
+    )
+    md = (
+        head
+        + md
+        + f"\n**Cumulative configurations tried in the in-sample windows: {i7.prior_configs} + "
+        f"{n_new} = {summary['cumulative_configs']}.** Hold-out runs: 0.\n"
+    )
+    keep = ["window", "symbol", "config", "direction", "decision_ts", "entry_ts", "session",
+            "pois", "net_r_default", "bps_default", "G1", "G2"]  # fmt: skip
+    cols = keep + [c for c in tr.columns if c.split("_")[0] in i7.sessions]
+    tr.select(cols).write_parquet(out / "tags.parquet", compression="zstd")
+    (out / "config.yaml").write_text(yaml.safe_dump(cfg.model_dump(mode="json"), sort_keys=False))
+    meta = {"summary": summary, "commit": git_commit(), "rss_gb": rss, "secs": secs}
+    (out / "meta.json").write_text(json.dumps(meta, indent=2, default=str))
+    (out / "REPORT.md").write_text(md + "\n## Example charts\n\n" + ex)
+    (out / "EXAMPLES.md").write_text(ex)
+    print(md)
+    print(f"Run dir: {out}")
+    return 0
+
+
 def _cmd_paper_run(args: argparse.Namespace) -> int:
     """Live paper engine (DECISIONS PAPER-PLAN). Runs until SIGTERM/SIGINT."""
     import signal
@@ -1093,6 +1159,8 @@ def build_parser() -> argparse.ArgumentParser:
         default="data/research/runs/20261127T194620Z-iter5-da431f34/trades.parquet",
     )
     p = add("iter6-run", _cmd_iter6_run, "ITERATION-6 imbalance tags + F1/F2 filter test")
+    p.add_argument("--copy-to", default="docs/research")
+    p = add("iter7-run", _cmd_iter7_run, "ITERATION-7 Initial Balance tags + G1/G2 filter test")
     p.add_argument("--copy-to", default="docs/research")
     p = add("iter5-run", _cmd_iter5_run, "ITERATION-5 (FINAL) in-sample grid, gate, report, charts")
     p.add_argument("--copy-to", default="docs/research")

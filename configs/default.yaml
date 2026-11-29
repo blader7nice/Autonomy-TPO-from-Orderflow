@@ -364,6 +364,19 @@ iteration6:
   bootstrap_reps: 10000    # session-clustered paired bootstrap of the uplift, seed research.seed
   prior_configs: 78
 
+# ITERATION-7 (DECISIONS ITERATION-7): Initial Balance as a direction filter. Research only, on
+# the stored trades named in iteration6; 4 new configurations (2 x G1/G2, UTC session).
+iteration7:
+  sessions: {utc: 0, london: 480, ny: 810}   # open in minutes after 00:00 UTC; utc = primary
+  ib_minutes: 60
+  break_tf_minutes: 30     # IB breaks = 30m closes beyond the IB, after the IB completes
+  narrow_lookback: 20      # narrow = IB range < median of the previous 20 sessions
+  filter_configs: ["T2|k0.5|trail", "T2|wick|trail"]
+  filters: [G1, G2]        # G1 IB direction; G2 narrow IB break
+  min_trades: 100
+  bootstrap_reps: 10000
+  prior_configs: 82
+
 # Live paper forward test (DECISIONS PAPER-PLAN, docs/PAPER_TEST.md). Rules = iteration5; each
 # variant only picks the trigger, the stop anchor and the second-half exit. A variant's version
 # hashes its rule inputs (variant, iteration5, levels, symbols, costs), not the ops fields below.
