@@ -1,6 +1,6 @@
 # PROGRESS
 
-Current phase: **LIVE PAPER FORWARD TEST running** (installed by the owner on 2026-11-28; ledgers start at the first systemd start). Dashboard fixes + verification layer (D-048) and Telegram redesign (D-049) done 2026-11-28; deploy = restart `flowlevels-paper` and `flowlevels-web`. FINAL-KILL stands; ITERATION-6 (imbalance filter, research only) rejected 2026-11-29. Cumulative in-sample configurations 82. Hold-out runs: 0.
+Current phase: **LIVE PAPER FORWARD TEST running** (installed by the owner on 2026-11-28; ledgers start at the first systemd start). Dashboard fixes + verification layer (D-048) and Telegram redesign (D-049) done 2026-11-28; deploy = restart `flowlevels-paper` and `flowlevels-web`. FINAL-KILL stands; ITERATION-6 (imbalance filter) and ITERATION-7 (Initial Balance filter), research only, both rejected 2026-11-29. Cumulative in-sample configurations 86. Hold-out runs: 0.
 
 ## Phase 0 — Repo skeleton ✅ (2026-11-25)
 - Done: uv project (Python 3.12, `uv.lock`), package layout `src/flowlevels/*`, typed settings
@@ -443,3 +443,20 @@ Research only: no change to the paper engine, rules, ledgers or rule versions (h
     both filters rejected (D-052).
 - Report `docs/research/ITER6-IMBALANCE.md` with 6 charts (`docs/research/iter6/`).
 - 226 tests. Cumulative in-sample configurations: **82**. Hold-out runs: **0**. STOP.
+
+## ITERATION-7 (owner, 2026-11-29) — Initial Balance as a direction filter ❌ REJECTED
+Research only: no change to the paper engine, rules, ledgers or rule versions (hashes checked).
+- Pre-registration: DECISIONS `ITERATION-7` (49e96ac), pushed before any code or run.
+- Code `research.iter7`, `flowlevels iter7-run`, config `iteration7`, `tests/test_iter7.py`
+  (f41fac0). Same stored inputs and statistics as ITERATION-6. IB = first 60 min of the UTC day
+  (primary), London 08:00 and New York 13:30 (secondary); breaks = 30m closes beyond the IB by
+  the decision; narrow = range < median of the previous 20 sessions.
+- Run `20261129T150012Z-iter7-d25ebdde` (20 s, 0.38 GB), cut-at-t self-check 0 differences:
+  - Step 1 (descriptive): trades after a break in their direction were not better than trades
+    against it (−0.241 vs −0.136 R pooled); narrow IB did not help; London and New York
+    disagree with each other.
+  - Step 2: G1 / G2 on `T2|k0.5|trail` and `T2|wick|trail` all negative on A+B, no uplift CI
+    above 0, G2 below 100 trades → both filters rejected (D-053).
+- Report `docs/research/ITER7-IB.md` with the London / New York breakdown and 6 charts
+  (`docs/research/iter7/`).
+- 234 tests. Cumulative in-sample configurations: **86**. Hold-out runs: **0**. STOP.
