@@ -36,9 +36,10 @@ from flowlevels.paper import charts, notify, tgcharts
 from flowlevels.paper.feed import MIN, Fetch, KlineFeed
 from flowlevels.paper.stats import iso_week, variant_stats
 from flowlevels.paper.store import Store, now_ms
-from flowlevels.paper.variants import grid_of, key_of, rules_hash
+from flowlevels.paper.variants import grid_of, is_m8, key_of, rules_hash
 from flowlevels.research.report import apply_costs
 from flowlevels.strategies import method5 as m5
+from flowlevels.strategies import method8 as m8
 
 log = logging.getLogger(__name__)
 DAY = 86_400_000
@@ -284,9 +285,9 @@ class Engine:
         if f.last_ts is None:
             return None
         end = f.last_ts + MIN
-        groups: dict[tuple[int, int], list[Ledger]] = {}
-        for lg in self.ledgers:
-            groups.setdefault((lg.anchor, lg.run_start), []).append(lg)
+        groups: dict[tuple[int, int, bool], list[Ledger]] = {}
+        for lg in self.ledgers:  # method5 variants (a-d) and ITERATION-8 (e) never share a context
+            groups.setdefault((lg.anchor, lg.run_start, is_m8(lg.variant)), []).append(lg)
         bias = None
         self.pending = []
         try:
@@ -296,15 +297,20 @@ class Engine:
         return bias
 
     def _compute_groups(
-        self, s: str, f: Any, end: int, groups: dict[tuple[int, int], list[Ledger]]
+        self, s: str, f: Any, end: int, groups: dict[tuple[int, int, bool], list[Ledger]]
     ) -> dict[str, Any] | None:
         bias = None
-        for (anchor, run_start), lgs in groups.items():
+        for (anchor, run_start, p8), lgs in groups.items():
             m = f.df.filter(pl.col("minute_ts") >= anchor)
-            ctx = m5.prepare(m, run_start, end, self.cfg, s)
             sig: list[dict[str, Any]] = []
-            rows = m5.trades(ctx, self.cfg, [grid_of(lg.variant) for lg in lgs], sig)
-            if bias is None:
+            ctx: m5.Context
+            if p8:  # variant e: the ITERATION-8 primary rule set (D-055)
+                ctx = m8.prepare(m, run_start, end, self.cfg, s)
+                rows = m8.trades(ctx, self.cfg, [m8.SPECS["primary"]], sig)
+            else:
+                ctx = m5.prepare(m, run_start, end, self.cfg, s)
+                rows = m5.trades(ctx, self.cfg, [grid_of(lg.variant) for lg in lgs], sig)
+            if bias is None and not p8:
                 payloads = charts.symbol_payloads(ctx, self.pc.chart_bars)
                 self.store.set_charts(s, payloads)
                 bias = payloads["overlay"]["bias"]
@@ -546,6 +552,7 @@ class Engine:
         self, lg: Ledger, r: dict[str, Any], ctx: m5.Context, rec: dict[str, Any]
     ) -> str | None:
         from flowlevels.research.iter5 import chart_trade
+        from flowlevels.research.iter8 import chart_trade8
 
         self.charts_dir.mkdir(parents=True, exist_ok=True)
         p = self.charts_dir / f"{lg.variant.id}-{lg.version}-{r['symbol']}-{r['entry_ts']}.png"
@@ -561,7 +568,10 @@ class Engine:
             f"{state}"
         )
         try:
-            chart_trade(r, ctx.m, self.cfg, p, title)
+            if is_m8(lg.variant):
+                chart_trade8(r, ctx.m, p, title)
+            else:
+                chart_trade(r, ctx.m, self.cfg, p, title)
         except Exception as exc:
             log.warning("chart render failed: %s", exc)
             return None

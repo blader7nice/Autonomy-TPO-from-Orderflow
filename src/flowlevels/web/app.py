@@ -27,13 +27,14 @@ from flowlevels.config import AppConfig
 from flowlevels.paper import notify, verify
 from flowlevels.paper.engine import clean, ledger_stats
 from flowlevels.paper.store import Store, now_ms
+from flowlevels.paper.variants import label_of
 from flowlevels.web import readout
 
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
 MIN = 60_000
 TF_MS = {"15m": 900_000, "30m": 1_800_000, "1h": 3_600_000, "4h": 14_400_000}
-VARIANT_COLORS = {"a": "#9887ef", "b": "#22d3ee", "c": "#ec4899", "d": "#f1f5f9"}
+VARIANT_COLORS = {"a": "#9887ef", "b": "#22d3ee", "c": "#ec4899", "d": "#f1f5f9", "e": "#f59e0b"}
 
 
 class Db:
@@ -83,7 +84,47 @@ def _engine_state(s: Store, cfg: AppConfig, demo: bool = False) -> dict[str, Any
     return {"status": status, "heartbeat_age_s": age, **info}
 
 
+def _reasons_sfp(t: dict[str, Any]) -> list[dict[str, Any]]:
+    """Variant e (ITERATION-8 primary, D-055)."""
+    d = int(t["direction"])
+    cmp = ">" if d > 0 else "<"
+    raw = float(t["extreme"]) - d * 0.1 * float(t["atr1h"])
+    widened = abs(raw - float(t["stop"])) > 1e-12
+    of = {"div": "CVD divergence", "abs": "absorption", "div+abs": "CVD divergence + absorption"}
+    return [
+        {"rule": "Bias (4H + daily)", "ok": True,
+         "text": f"entry {t['entry']:.6g} {cmp} 4H EMA50 {t['ema4']:.6g}; daily close "
+                 f"{t['close_d']:.6g} {cmp} daily EMA50 {t['emad']:.6g}"},
+        {"rule": "Premium / discount", "ok": True,
+         "text": f"sweep extreme in the {'discount' if d > 0 else 'premium'} half of the last "
+                 "1H dealing range"},
+        {"rule": "POI", "ok": True, "text": str(t["pois"]).replace(";", " · ")},
+        {"rule": "SFP 15m", "ok": True,
+         "text": f"15m candle at {_utc(t['a_ts'])} swept the 15m swing {t['swing']:.6g} to "
+                 f"{t['extreme']:.6g} and closed back inside"},
+        {"rule": "Orderflow", "ok": True,
+         "text": of.get(str(t.get("pattern")), str(t.get("pattern")))},
+        {"rule": "MSS 5m", "ok": True,
+         "text": f"5m close at {_utc(int(t['b_ts']) + 300_000)} beyond the sweep-leg swing; "
+                 "market entry at that close"},
+        {"rule": "Stop", "ok": True,
+         "text": f"sweep extreme {t['extreme']:.6g} {'−' if d > 0 else '+'} 0.1 × ATR(1h) = "
+                 f"{raw:.6g}"
+                 + (f"; moved to 3 × round-trip cost → {t['stop']:.6g}" if widened else "")},
+        {"rule": "TP1 ≥ 1R", "ok": True,
+         "text": f"{t['tp1']:.6g} = {t['tp1_r']:.2f}R; 50 % exits there, then stop to "
+                 "break-even + costs"},
+        {"rule": "Runner", "ok": True,
+         "text": "next target in the list (TP2)" if t.get("tp2") is not None else "24 h time stop"},
+        {"rule": "Filters", "ok": True,
+         "text": "07:00–20:00 UTC, not Fri 18:00 – Sun, not at the range edge, first trade "
+                 "of the UTC day"},
+    ]  # fmt: skip
+
+
 def _reasons(t: dict[str, Any]) -> list[dict[str, Any]]:
+    if t["trigger"] == "SFP":
+        return _reasons_sfp(t)
     d = int(t["direction"])
     side = "long" if d > 0 else "short"
     cmp = ">" if d > 0 else "<"
@@ -224,6 +265,7 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
                 "version": v["version"],
                 "paper_start": v["paper_start"],
                 "color": VARIANT_COLORS.get(v["variant"], "#cbd5e1"),
+                "label": label_of(v["variant"]),
             }
             for v in s.versions()
         ]

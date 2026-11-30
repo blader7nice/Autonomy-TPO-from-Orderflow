@@ -152,7 +152,7 @@ def render_setup(
         [
             (str(t["variant"]), float(t["tp2"]))
             for t in trades
-            if exit2(t) == "lvl" and t.get("tp2") is not None and np.isfinite(float(t["tp2"]))
+            if exit2(t) != "trail" and t.get("tp2") is not None and np.isfinite(float(t["tp2"]))
         ]
     )
     ys = [float(lo.min()), float(h.max())] + [y for pq in pois for y in pq]

@@ -19,6 +19,7 @@ from typing import Any
 import httpx
 
 from flowlevels.paper.store import Store
+from flowlevels.paper.variants import LABELS
 
 log = logging.getLogger(__name__)
 MAX_ATTEMPTS = 6
@@ -139,14 +140,21 @@ POI_NAMES = {
     "week_vah": "VAH poprz. tygodnia",
     "week_poc": "POC poprz. tygodnia",
     "week_val": "VAL poprz. tygodnia",
+    "npoc": "nagi POC",
+    "week_vwap": "VWAP tygodniowy",
 }
-TRIGGERS = {"T2": "świeca potwierdzająca", "T1": "wybicie 15m i powrót"}
+TRIGGERS = {
+    "T2": "świeca potwierdzająca",
+    "T1": "wybicie 15m i powrót",
+    "SFP": "SFP 15m + orderflow + zmiana struktury 5m",
+}
 EXIT_ICONS = {
     "tp1": "✅ TP1",
     "tp2": "🎯 TP2",
     "trail": "🔁 trailing",
     "stop": "❌ SL",
     "time": "⏱ czas",
+    "be": "⚖️ BE",
 }
 
 
@@ -244,6 +252,9 @@ def entry_text(group: list[dict[str, Any]], link: str | None, note: str | None =
         f"D1 {_arrow(float(t0['close_d']) > float(t0['emad']))} (EMA50 {px(t0['emad'])})",
         f"Wejście: <b>{px(entry)}</b> · {when(int(t0['entry_ts']))}",
     ]
+    for t in group:
+        if str(t["variant"]) in LABELS:
+            lines.append(f"Wariant: <b>{html.escape(LABELS[str(t['variant'])])}</b>")
     if any(t.get("detected_late") for t in group):
         lines.append("⚠️ wykryte z opóźnieniem (dane uzupełnione po przerwie)")
     # one short line per variant (phone width); the TP1 price is listed once above the table
@@ -300,7 +311,9 @@ def exit_events(old: dict[str, Any] | None, rec: dict[str, Any]) -> list[ExitEve
     if closed_new:
         kind = str(rec["exit_kind"])
         leg = kind.split("+")[-1]
-        leg = {"tp2": "tp2", "trail": "trail", "stop": "stop", "time": "time"}.get(leg, leg)
+        leg = {"tp2": "tp2", "trail": "trail", "stop": "stop", "time": "time", "be": "be"}.get(
+            leg, leg
+        )
         x_px = float(rec["x2_px"] if rec.get("x2_px") is not None else rec["exit_px"])
         out.append(
             ExitEvent(

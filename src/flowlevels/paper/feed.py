@@ -28,7 +28,30 @@ SCHEMA = {
     "low": pl.Float64,
     "close": pl.Float64,
     "volume": pl.Float64,
+    # buyer-aggressor volume (REST kline field 9), for variant e's orderflow (D-054); null for
+    # minutes stored before 2026-11-30 and for the research store (candles only)
+    "taker_buy_volume": pl.Float64,
 }
+
+
+def conform(df: pl.DataFrame) -> pl.DataFrame:
+    """The feed schema; a missing taker_buy_volume column becomes null."""
+    if "taker_buy_volume" not in df.columns:
+        df = df.with_columns(pl.lit(None, pl.Float64).alias("taker_buy_volume"))
+    return df.select(list(SCHEMA)).cast(SCHEMA)  # type: ignore[arg-type]
+
+
+def load_store(root: Path, symbol: str, start_ms: int) -> pl.DataFrame:
+    """Rows >= start_ms of one kline store, file by file (old files lack taker_buy_volume)."""
+    parts = [
+        conform(pl.read_parquet(f).filter(pl.col("minute_ts") >= start_ms))
+        for f in klines.month_files(root, symbol)
+    ]
+    parts = [x for x in parts if x.height]
+    if not parts:
+        return pl.DataFrame(schema=SCHEMA)
+    return pl.concat(parts).unique("minute_ts", keep="first").sort("minute_ts")
+
 
 Fetch = Callable[[str, int | None, int], Awaitable[pl.DataFrame]]
 
@@ -58,8 +81,8 @@ class SymbolFeed:
         last = self.last_ts
         add = new if last is None else new.filter(pl.col("minute_ts") > last)
         if add.height:
-            add = add.unique("minute_ts").sort("minute_ts").cast(SCHEMA)  # type: ignore[arg-type]
-            self.df = pl.concat([self.df, add])
+            add = conform(add.unique("minute_ts").sort("minute_ts"))
+            self.df = pl.concat([conform(self.df), add])
             self.dirty_months |= {month_key(int(t)) for t in add["minute_ts"].to_list()}
         return add
 
@@ -92,13 +115,9 @@ class KlineFeed:
     # ------------------------------------------------------------------ history
     def load(self, symbol: str, anchor: int) -> SymbolFeed:
         res = klines.load(self.research_root, symbol, anchor, 2**62)
-        live = klines.load(self.live_root, symbol, anchor, 2**62)
+        live = load_store(self.live_root, symbol, anchor)
         store_max = int(res["minute_ts"].max()) if res.height else anchor - MIN  # type: ignore[arg-type]
-        df = (
-            pl.concat([res.cast(SCHEMA), live.cast(SCHEMA)])  # type: ignore[arg-type]
-            .unique("minute_ts", keep="first")
-            .sort("minute_ts")
-        )
+        df = pl.concat([conform(res), live]).unique("minute_ts", keep="first").sort("minute_ts")
         f = SymbolFeed(symbol, df, store_max)
         self.feeds[symbol] = f
         return f
@@ -138,7 +157,7 @@ class KlineFeed:
                 break
             start = int(df["minute_ts"][-1]) + MIN
             await self.sleep(self.pace_s)
-        allrows = pl.concat(got) if got else pl.DataFrame(schema=SCHEMA)
+        allrows = pl.concat([conform(g) for g in got]) if got else pl.DataFrame(schema=SCHEMA)
         return f.append(complete_rows(allrows.unique("minute_ts").sort("minute_ts"))).height
 
     async def poll(self, symbol: str, limit: int) -> int:

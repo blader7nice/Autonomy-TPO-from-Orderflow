@@ -505,18 +505,23 @@ class Iteration8Config(_Strict):
 
 class PaperVariant(_Strict):
     """One paper-test variant (docs/PAPER_TEST.md). stop 'far' = POI far edge - k x ATR(1h);
-    'wick' = the 30m confirmation candle's wick extreme - k x ATR(1h) (T2 only)."""
+    'wick' = the 30m confirmation candle's wick extreme - k x ATR(1h) (T2 only).
+    trigger 'SFP' (variant e, D-055/D-056) = the ITERATION-8 primary rule set (`iteration8`):
+    stop 'sweep' (sweep extreme + k x ATR(1h)), exit2 'be' (TP1, break-even, runner)."""
 
     id: str
-    trigger: Literal["T1", "T2"]
-    stop: Literal["far", "wick"]
+    trigger: Literal["T1", "T2", "SFP"]
+    stop: Literal["far", "wick", "sweep"]
     k: float = Field(ge=0)
-    exit2: Literal["lvl", "trail"]
+    exit2: Literal["lvl", "trail", "be"]
 
     @model_validator(mode="after")
     def _wick_needs_t2(self) -> PaperVariant:
         if self.stop == "wick" and self.trigger != "T2":
             raise ValueError("the wick stop is defined for T2 only")
+        sfp = (self.trigger == "SFP", self.stop == "sweep", self.exit2 == "be")
+        if any(sfp) and not all(sfp):
+            raise ValueError("trigger SFP goes with stop 'sweep' and exit2 'be' only")
         return self
 
 

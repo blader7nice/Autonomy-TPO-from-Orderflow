@@ -20,12 +20,15 @@ from flowlevels.venues.base import VenueAdapter
 
 log = logging.getLogger(__name__)
 COLS = ["minute_ts", "open", "high", "low", "close", "volume"]
+# Aggressor volume store (ITERATION-8, D-054): `<data_dir>/klines_taker/<SYMBOL>/<YYYY-MM>.parquet`
+# with the base-asset volume and the taker-buy (buyer-aggressor) volume of every 1m kline.
+TAKER_COLS = ["minute_ts", "volume", "taker_buy_volume"]
 
 
-def _norm(df: pl.DataFrame) -> pl.DataFrame:
+def _norm(df: pl.DataFrame, cols: list[str] = COLS) -> pl.DataFrame:
     return (
         df.rename({"open_time": "minute_ts"})
-        .select(COLS)
+        .select(cols)
         .unique("minute_ts", keep="first")
         .sort("minute_ts")
     )
@@ -36,7 +39,13 @@ def month_files(root: Path, symbol: str) -> list[Path]:
 
 
 async def fill_month(
-    adapter: VenueAdapter, root: Path, symbol: str, year: int, month: int, last_day: dt.date
+    adapter: VenueAdapter,
+    root: Path,
+    symbol: str,
+    year: int,
+    month: int,
+    last_day: dt.date,
+    cols: list[str] = COLS,
 ) -> Path | None:
     """Ensure the month is stored. Returns the parquet path, or None if no data exists."""
     d = root / symbol
@@ -55,7 +64,7 @@ async def fill_month(
             except Exception as exc:  # 404 for symbols not listed that month
                 log.warning("no monthly klines %s %04d-%02d: %s", symbol, year, month, exc)
                 return None
-            _norm(adapter.read_klines_file(z)).write_parquet(full)
+            _norm(adapter.read_klines_file(z), cols).write_parquet(full)
             return full
         for p in d.glob(f"{year:04d}-{month:02d}.partial-*.parquet"):
             p.unlink()
@@ -64,7 +73,7 @@ async def fill_month(
         while day <= last_day:
             try:
                 z = await adapter.download_klines_1m_day(symbol, day, tmp)
-                parts.append(_norm(adapter.read_klines_file(z)))
+                parts.append(_norm(adapter.read_klines_file(z), cols))
                 z.unlink()
             except Exception as exc:
                 log.warning("no daily klines %s %s: %s", symbol, day, exc)
@@ -79,23 +88,30 @@ async def fill_month(
 
 
 async def fill_range(
-    adapter: VenueAdapter, root: Path, symbol: str, start: dt.date, end: dt.date
+    adapter: VenueAdapter,
+    root: Path,
+    symbol: str,
+    start: dt.date,
+    end: dt.date,
+    cols: list[str] = COLS,
 ) -> list[Path]:
     out = []
     y, m = start.year, start.month
     while (y, m) <= (end.year, end.month):
-        p = await fill_month(adapter, root, symbol, y, m, end)
+        p = await fill_month(adapter, root, symbol, y, m, end, cols)
         if p is not None:
             out.append(p)
         y, m = (y + 1, 1) if m == 12 else (y, m + 1)
     return out
 
 
-def load(root: Path, symbol: str, start_ms: int, end_ms: int) -> pl.DataFrame:
-    """1m candles with start_ms <= minute_ts < end_ms (sorted, unique)."""
+def load(
+    root: Path, symbol: str, start_ms: int, end_ms: int, cols: list[str] = COLS
+) -> pl.DataFrame:
+    """1m rows with start_ms <= minute_ts < end_ms (sorted, unique)."""
     files = month_files(root, symbol)
     if not files:
-        return pl.DataFrame(schema={c: pl.Int64 if c == "minute_ts" else pl.Float64 for c in COLS})
+        return pl.DataFrame(schema={c: pl.Int64 if c == "minute_ts" else pl.Float64 for c in cols})
     lf = pl.scan_parquet(files).filter(
         (pl.col("minute_ts") >= start_ms) & (pl.col("minute_ts") < end_ms)
     )

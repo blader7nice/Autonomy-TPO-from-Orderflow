@@ -99,8 +99,11 @@ class Candles:
             hit = self._disk.get(symbol)
             if hit and hit[0] == sig and hit[1] == anchor:
                 return hit[2]
-        res = klines.load(self.roots[0], symbol, anchor, 2**62).cast(SCHEMA)  # type: ignore[arg-type]
-        live = klines.load(self.roots[1], symbol, anchor, 2**62).cast(SCHEMA)  # type: ignore[arg-type]
+        from flowlevels.paper.feed import load_store
+
+        cols = list(SCHEMA)
+        res = klines.load(self.roots[0], symbol, anchor, 2**62).select(cols).cast(SCHEMA)  # type: ignore[arg-type]
+        live = load_store(self.roots[1], symbol, anchor).select(cols).cast(SCHEMA)  # type: ignore[arg-type]
         df = pl.concat([res, live]).unique("minute_ts", keep="first").sort("minute_ts")
         with self._lock:
             self._disk[symbol] = (sig, anchor, df)
@@ -126,7 +129,7 @@ class Candles:
             return hit[1]
         try:
             raw = self.fetch(symbol, disk_last + MIN, 99)  # REST weight 1
-            tail = raw.head(max(raw.height - 1, 0)).cast(SCHEMA)  # type: ignore[arg-type]
+            tail = raw.head(max(raw.height - 1, 0)).select(list(SCHEMA)).cast(SCHEMA)  # type: ignore[arg-type]
             self.tail_error.pop(symbol, None)
         except Exception as exc:  # keep the previous tail; the check reports the gap
             self.tail_error[symbol] = f"{type(exc).__name__}: {exc}"[:200]

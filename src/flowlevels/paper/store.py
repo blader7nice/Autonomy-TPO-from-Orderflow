@@ -134,6 +134,20 @@ CREATE TABLE IF NOT EXISTS symbol_state (
     compute_ms REAL,
     updated_ts INTEGER NOT NULL        -- wall clock
 );
+CREATE TABLE IF NOT EXISTS profesor_calls (  -- manual call journal (ITERATION-8 step 4, D-056)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts_utc INTEGER NOT NULL,           -- call time, epoch ms UTC
+    symbol TEXT NOT NULL,
+    side TEXT NOT NULL,                -- long | short
+    zone_low REAL NOT NULL,
+    zone_high REAL NOT NULL,
+    entry REAL,
+    sl REAL,
+    tp REAL,
+    note TEXT,
+    source TEXT,                       -- e.g. "discord 2026-11-27 15:07"
+    created_ts INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS chart_cache (
     symbol TEXT NOT NULL,
     tf TEXT NOT NULL,

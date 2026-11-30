@@ -374,8 +374,12 @@ def _cmd_klines_fill(args: argparse.Namespace) -> int:
         adapter = _adapter(settings)
         try:
             for s in args.symbols:
-                root = settings.data_dir / "klines"
-                paths = await klines.fill_range(adapter, root, s, start, end)
+                if args.taker:  # aggressor volume store (ITERATION-8, D-054)
+                    root = settings.data_dir / "klines_taker"
+                    paths = await klines.fill_range(adapter, root, s, start, end, klines.TAKER_COLS)
+                else:
+                    root = settings.data_dir / "klines"
+                    paths = await klines.fill_range(adapter, root, s, start, end)
                 print(f"{s}: {len(paths)} month files")
         finally:
             await adapter.aclose()
@@ -732,6 +736,102 @@ def _cmd_iter7_run(args: argparse.Namespace) -> int:
     (out / "EXAMPLES.md").write_text(ex)
     print(md)
     print(f"Run dir: {out}")
+    return 0
+
+
+def _cmd_iter8_run(args: argparse.Namespace) -> int:
+    """ITERATION-8 "El Profesor replica" (DECISIONS D-054, D-055): data check, the primary rule
+    set + 2 diagnostics on A and B, report and example charts. Never touches the hold-out."""
+    import resource
+    import time
+    from pathlib import Path
+
+    import yaml
+
+    from flowlevels.research import iter8
+    from flowlevels.research.report import apply_costs
+
+    settings, cfg = _setup()
+    t0 = time.perf_counter()
+    stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
+    run_id = f"{stamp}-iter8-{config_hash(cfg)[:8]}"
+    out = settings.data_dir / "research/runs" / run_id
+    out.mkdir(parents=True, exist_ok=True)
+    data_md, data_out = iter8.data_check(cfg, settings.data_dir)
+    tr_raw, meta = iter8.iter8_trades(cfg, settings.data_dir)
+    md, summary = iter8.report(tr_raw, meta, cfg)
+    tr = apply_costs(tr_raw, cfg, only=("default",)) if tr_raw.height else tr_raw
+    shots = Path(args.screens)
+    ex = iter8.example_charts(tr, cfg, settings.data_dir, shots) if tr.height else ""
+    secs = time.perf_counter() - t0
+    rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6
+    head = (
+        f'# ITERATION-8 — "El Profesor replica" — run `{run_id}`\n\n'
+        f"Commit `{git_commit()}`, config `{config_hash(cfg)}`. Pre-registration: DECISIONS D-054 "
+        "(orderflow data) and D-055 (rules, statistics, verdict), committed before any "
+        f"ITERATION-8 strategy code ran. Windows A {cfg.plan.a_start} … {cfg.plan.a_end}, B "
+        f"{cfg.plan.b_start} … {cfg.plan.b_end}; the hold-out {cfg.plan.holdout_start} … "
+        f"{cfg.plan.holdout_end} is not run (0 runs). Six symbols. Costs `{cfg.costs.fee_profile}` "
+        f"(maker 0.02 %, taker 0.05 %, UNCONFIRMED) + `{cfg.costs.slippage}` slippage per side; "
+        f"taker entry. Run time {secs:.0f} s, peak RSS {rss:.2f} GB (`nice -n 10`). Research "
+        "only: paper variants a–d, their rules, ledgers and rule versions are unchanged.\n\n"
+        "## Data (D-054)\n\nOrderflow = 1m delta from the Binance kline taker-buy volume "
+        "(delta = 2 × taker_buy − volume) for all six symbols; aggTrade footprint exists only for "
+        "BTC / ETH and serves as the fidelity reference. No offline high-impact news calendar "
+        "exists, so the news filter is skipped (limitation).\n\n"
+    )
+    md = head + data_md + "\n" + md
+    if tr_raw.height:
+        tr_raw.write_parquet(out / "trades.parquet", compression="zstd")
+    (out / "config.yaml").write_text(yaml.safe_dump(cfg.model_dump(mode="json"), sort_keys=False))
+    info = {"summary": summary, "data": data_out, "meta": meta, "commit": git_commit(),
+            "rss_gb": rss, "secs": secs}  # fmt: skip
+    (out / "meta.json").write_text(json.dumps(info, indent=2, default=str))
+    full = md + "\n## Example trades (`P8|primary`, 5 best and 5 worst by net R)\n\n" + ex
+    (out / "REPORT.md").write_text(full)
+    dest = Path(args.copy_to)
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / "ITER8-PROFESOR.md").write_text(full)
+    print(md)
+    print(f"Run dir: {out}")
+    return 0
+
+
+def _cmd_calls(args: argparse.Namespace) -> int:
+    """Manual call journal of the replicated trader (ITERATION-8 step 4, D-056). Writes only
+    the profesor_calls table of the paper database (WAL: safe next to the running engine)."""
+    from pathlib import Path
+
+    from flowlevels.paper import calls as pc
+    from flowlevels.paper.store import Store
+
+    settings, cfg = _setup()
+    db = Path(args.db) if args.db else settings.data_dir / "paper" / "paper.sqlite"
+    store = Store(db, readonly=args.action == "list" and db.exists())
+    if args.action == "add":
+        zone = pc.parse_zone(args.zone)
+        cid = pc.add_call(store, args.ts, args.symbol, args.side, zone, args.entry, args.sl,
+                          args.tp, args.note, args.source)  # fmt: skip
+        print(f"call #{cid} added")
+        return 0
+    if args.action == "import":
+        print(f"{pc.import_csv(store, Path(args.file))} calls imported")
+        return 0
+    cmp = pc.compare(store, cfg, settings.data_dir)
+    vs = sorted(cmp.rates)
+    print("id  time (UTC)        symbol    side   zone                      " + " ".join(vs))
+    for c in cmp.calls:
+        t = dt.datetime.fromtimestamp(int(c["ts_utc"]) / 1000, dt.UTC).strftime("%Y-%m-%d %H:%M")
+        z = f"{c['zone_low']:g}-{c['zone_high']:g}"
+        ms = " ".join("x" if c["match"].get(v) else "." for v in vs)
+        his = c.get("his") or {}
+        print(f"{c['id']:<3} {t}  {c['symbol']:<9} {c['side']:<6} {z:<25} {ms}  "
+              f"{his.get('status', '')} {c['note'] or ''}")  # fmt: skip
+    for v in vs:
+        r = cmp.rates[v]
+        rate = f"{100 * r['rate']:.0f}%" if r["rate"] is not None else "–"
+        print(f"variant {v}: {r['matched']}/{r['total']} calls matched ({rate}); "
+              f"{len(cmp.unmatched.get(v, []))} of our signals without a call")  # fmt: skip
     return 0
 
 
@@ -1108,6 +1208,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--symbols", nargs="+", required=True)
     p.add_argument("--start", required=True)
     p.add_argument("--end", required=True)
+    p.add_argument("--taker", action="store_true",
+                   help="store volume + taker-buy volume in data/klines_taker (D-054)")  # fmt: skip
     p = add("sz-fidelity", _cmd_sz_fidelity, "Replay the Supply Zone live log (candles only)")
     p.add_argument("--log", required=True)
     p.add_argument("--dump-sample", type=int, default=0)
@@ -1117,6 +1219,27 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", required=True)
     p = add("iter4-run", _cmd_iter4_run, "ITERATION-4 (FINAL) grid, report and example charts")
     p.add_argument("--copy-to", default="docs/research")
+    p = add("iter8-run", _cmd_iter8_run, "ITERATION-8 Profesor replica: data check, run, report")
+    p.add_argument("--copy-to", default="docs/research")
+    p.add_argument("--screens", default="docs/screens/iter8")
+    p = add("calls", _cmd_calls, "Profesor call journal: add / list / import (D-056)")
+    p.add_argument("--db", default=None, help="SQLite path (default data/paper/paper.sqlite)")
+    cs = p.add_subparsers(dest="action", required=True)
+    ca = cs.add_parser("add", help="add one call")
+    ca.add_argument("--ts", required=True, help="call time UTC, e.g. 2026-11-27T15:07")
+    ca.add_argument("--symbol", required=True)
+    ca.add_argument("--side", required=True, choices=["long", "short"])
+    ca.add_argument("--zone", required=True, help="LOW-HIGH")
+    ca.add_argument("--entry", type=float, default=None)
+    ca.add_argument("--sl", type=float, default=None)
+    ca.add_argument("--tp", type=float, default=None)
+    ca.add_argument("--note", default="")
+    ca.add_argument("--source", default="", help='e.g. "discord 2026-11-27 15:07"')
+    cs.add_parser("list", help="list calls with their matches per variant")
+    ci = cs.add_parser(
+        "import", help="import a CSV (ts_utc,symbol,side,zone,entry,sl,tp,note,source)"
+    )
+    ci.add_argument("file")
     p = add("paper-run", _cmd_paper_run, "Live paper engine (no orders): klines -> rules -> ledger")
     p.add_argument("--db", default=None, help="SQLite path (default data/paper/paper.sqlite)")
     p.add_argument("--max-loops", type=int, default=None, help="stop after N minutes (tests)")

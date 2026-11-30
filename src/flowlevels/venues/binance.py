@@ -300,12 +300,15 @@ def parse_rest_aggtrades(payload: list[dict[str, Any]]) -> pl.DataFrame:
 
 
 def parse_rest_klines(payload: Any) -> pl.DataFrame:
-    """REST kline rows [open_time, open, high, low, close, volume, close_time, ...]."""
+    """REST kline rows [open_time, open, high, low, close, volume, close_time, quote_volume,
+    count, taker_buy_volume, ...]; taker_buy_volume = buyer-aggressor volume (D-023, D-054)."""
     if not isinstance(payload, list):
         raise ValueError(f"Unexpected klines response: {str(payload)[:200]}")
     schema = {"minute_ts": pl.Int64, "open": pl.Float64, "high": pl.Float64,
-              "low": pl.Float64, "close": pl.Float64, "volume": pl.Float64}  # fmt: skip
-    rows = [(int(r[0]), float(r[1]), float(r[2]), float(r[3]), float(r[4]), float(r[5]))
+              "low": pl.Float64, "close": pl.Float64, "volume": pl.Float64,
+              "taker_buy_volume": pl.Float64}  # fmt: skip
+    rows = [(int(r[0]), float(r[1]), float(r[2]), float(r[3]), float(r[4]), float(r[5]),
+             float(r[9]) if len(r) > 9 else None)
             for r in payload]  # fmt: skip
     return pl.DataFrame(rows, schema=schema, orient="row")
 

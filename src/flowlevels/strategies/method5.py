@@ -374,7 +374,11 @@ class Context:
     meta: dict[str, Any]
 
 
-def prepare(m: pl.DataFrame, start: int, end: int, cfg: AppConfig, symbol: str) -> Context:
+def prepare(
+    m: pl.DataFrame, start: int, end: int, cfg: AppConfig, symbol: str, triggers: bool = True
+) -> Context:
+    """`triggers=False` skips the T1/T2 scans (ITERATION-8 reuses bars, bias, levels and POIs
+    only); everything else is identical."""
     i5 = cfg.iteration5
     tick = cfg.symbol(symbol).exchange_tick
     b15, b30, b4, bd = (m4.make_bars(m, s) for s in (M15, M30, H4, DAY))
@@ -394,10 +398,12 @@ def prepare(m: pl.DataFrame, start: int, end: int, cfg: AppConfig, symbol: str) 
         if p.start < end and p.end > start:
             meta["pois"][p.kind] = meta["pois"].get(p.kind, 0) + 1
     # scan_poi (T1) sets first_touch_ts to the same 15m first touch as first_touch() above.
-    trig = {
-        "T1": t1_setups(pois + zs, b15, cfg, tick, meta),
-        "T2": t2_setups(pois + zs, b30, cfg, meta),
-    }
+    trig: dict[str, list[Trig]] = {"T1": [], "T2": []}
+    if triggers:
+        trig = {
+            "T1": t1_setups(pois + zs, b15, cfg, tick, meta),
+            "T2": t2_setups(pois + zs, b30, cfg, meta),
+        }
     path = Path1m(*(m[c].to_numpy() for c in ("minute_ts", "open", "high", "low", "close")))
     atr_ts, atr = hourly_atr(m, cfg.levels.atr_period_1h)
     return Context(symbol, start, end, m, b15, b30, b4, bd, bias4, ema4, emad, lv, pois, zs,
