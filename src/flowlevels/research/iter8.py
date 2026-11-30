@@ -211,12 +211,15 @@ def block(df: pl.DataFrame, days: float, cfg: AppConfig) -> dict[str, Any]:
 
 def _row(name: str, b: dict[str, Any]) -> str:
     if not b["n"]:
-        return f"| {name} | 0 | | | | | | | | | | 0.0 | | |"
+        return f"| {name} | 0 | – | – | – | – | – | – | – | 0.0 | – | – |"
+    fin = bool(np.isfinite(b["lo"]) and np.isfinite(b["hi"]))
+    ci = f"[{b['lo']:+.3f}, {b['hi']:+.3f}]" if fin else "– (n < 2)"
+    mde = f"{b['mde']:.3f}" if np.isfinite(b["mde"]) else "–"
     return (
         f"| {name} | {b['n']} | {b['win']:.1%} | {b['be']:.1%} | {b['mean']:+.3f} | "
-        f"{b['median']:+.3f} | {b['bps']:+.1f} | [{b['lo']:+.3f}, {b['hi']:+.3f}] | "
+        f"{b['median']:+.3f} | {b['bps']:+.1f} | {ci} | "
         f"{b['dd']:.1f} | {b['per_month']:.1f} | {b['stop_bps']:.0f} / {b['cost_bps']:.1f} | "
-        f"{b['mde']:.3f} |"
+        f"{mde} |"
     )
 
 
