@@ -454,6 +454,55 @@ class Iteration7Config(_Strict):
     prior_configs: int = 82
 
 
+class Iteration8Config(_Strict):
+    """ITERATION-8 "El Profesor replica" (DECISIONS D-054, D-055). Pre-registered 2026-11-30.
+    One fixed rule set (`primary`) + two diagnostics that can never be promoted. Bias, POIs,
+    costs and the 150-day warm-up come from `iteration5`; the absorption thresholds from
+    `signals.absorption`; the volume baseline from `footprint.baseline_*`."""
+
+    symbols: list[str] = Field(
+        default_factory=lambda: ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT"]
+    )
+    configs: list[str] = Field(default_factory=lambda: ["primary", "diag1", "diag2"])
+    # rule 2: dealing range = last confirmed 1H fractal high / low (n bars each side)
+    range_fractal_n: int = 3
+    premium_split: float = 0.5
+    # rule 3: POI proximity at the sweep
+    poi_tol_k_atr: float = 0.1
+    # rule 4: SFP on 15m against a prior 15m fractal swing
+    sfp_fractal_n: int = 2
+    sfp_lookback_bars: int = 48
+    # rule 5: confirmation window after the SFP candle close
+    confirm_minutes: int = 60
+    cvd_res_minutes: list[int] = Field(default_factory=lambda: [1, 5])
+    absorption_res_minutes: list[int] = Field(default_factory=lambda: [1, 5])
+    absorption_bucket_tol: int = 1
+    mss_fractal_n: int = 2
+    # rule 6: stop
+    stop_k_atr: float = 0.1
+    min_stop_cost_mult: float = 3.0
+    # rule 7: management
+    tp1_min_r: float = 1.0
+    tp1_fraction: float = 0.5
+    swing_target_fractal_n: int = 2
+    time_stop_minutes: int = 1440
+    # rule 8: filters
+    session_start_min: int = 420  # 07:00 UTC, inclusive
+    session_end_min: int = 1200  # 20:00 UTC, exclusive
+    weekend_block_from_min: int = 6840  # minutes after Monday 00:00 UTC = Fri 18:00; blocked
+    # from then through Sun 23:59 UTC
+    range_edge_k_atr: float = 0.5
+    max_trades_per_day: int = 1
+    # statistics and verdict (window A, pooled, primary only)
+    bootstrap_reps: int = Field(default=10_000, ge=100)
+    min_trades_a: int = 30
+    kill_ci_lower_r: float = -0.1
+    prior_configs: int = 86
+    # call journal matching (step 4)
+    match_window_h: float = 6.0
+    match_zone_tol_k_atr: float = 0.25
+
+
 class PaperVariant(_Strict):
     """One paper-test variant (docs/PAPER_TEST.md). stop 'far' = POI far edge - k x ATR(1h);
     'wick' = the 30m confirmation candle's wick extreme - k x ATR(1h) (T2 only)."""
@@ -539,6 +588,7 @@ class AppConfig(_Strict):
     iteration5: Iteration5Config = Iteration5Config()
     iteration6: Iteration6Config = Iteration6Config()
     iteration7: Iteration7Config = Iteration7Config()
+    iteration8: Iteration8Config = Iteration8Config()
     paper: PaperConfig = PaperConfig()
 
     def symbol(self, name: str) -> SymbolConfig:

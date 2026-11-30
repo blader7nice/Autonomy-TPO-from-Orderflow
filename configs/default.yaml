@@ -377,6 +377,41 @@ iteration7:
   bootstrap_reps: 10000
   prior_configs: 82
 
+# ITERATION-8 "El Profesor replica" (DECISIONS D-054 data, D-055 rules). One fixed rule set
+# (primary) + 2 diagnostics (diag1 = without rule 5a orderflow, diag2 = without rule 2
+# premium/discount) that can never be promoted. Bias / POIs / warm-up = iteration5; absorption
+# thresholds = signals.absorption; volume baseline = footprint.baseline_*. Also paper variant e.
+iteration8:
+  symbols: [BTCUSDT, ETHUSDT, SOLUSDT, BNBUSDT, XRPUSDT, DOGEUSDT]
+  configs: [primary, diag1, diag2]
+  range_fractal_n: 3         # rule 2: last confirmed 1H fractal 3/3 high and low
+  premium_split: 0.5         # short sweep extreme >= 50 % of the range, long <= 50 %
+  poi_tol_k_atr: 0.1         # rule 3: sweep extreme inside the POI +/- 0.1 x ATR(1h)
+  sfp_fractal_n: 2           # rule 4: 15m fractal 2/2 swing ...
+  sfp_lookback_bars: 48      # ... at most 48 15m bars old
+  confirm_minutes: 60        # rule 5: confirmation within 60 min after the SFP close
+  cvd_res_minutes: [1, 5]    # 5a CVD divergence on 1m or 5m
+  absorption_res_minutes: [1, 5]   # 5a absorption detector on 1m or 5m bars
+  absorption_bucket_tol: 1   # absorption bar extreme within the sweep extreme +/- 1 bucket
+  mss_fractal_n: 2           # 5b: 5m fractal 2/2 swing of the sweep leg
+  stop_k_atr: 0.1            # rule 6: stop = sweep extreme +/- 0.1 x ATR(1h)
+  min_stop_cost_mult: 3.0    # stop floor = 3 x round-trip cost
+  tp1_min_r: 1.0             # rule 7: TP1 = first target >= 1 R
+  tp1_fraction: 0.5
+  swing_target_fractal_n: 2  # "opposite 15m swing" target
+  time_stop_minutes: 1440    # 24 h
+  session_start_min: 420     # rule 8: entries 07:00 <= t < 20:00 UTC
+  session_end_min: 1200
+  weekend_block_from_min: 6840   # Fri 18:00 UTC (minutes after Monday 00:00) through Sun 23:59
+  range_edge_k_atr: 0.5
+  max_trades_per_day: 1
+  bootstrap_reps: 10000      # session-clustered percentile bootstrap, seed research.seed
+  min_trades_a: 30           # < 30 pooled trades in A -> INCONCLUSIVE
+  kill_ci_lower_r: -0.1      # KILL if mean <= 0 or 90 % CI lower bound < -0.1 R (window A)
+  prior_configs: 86
+  match_window_h: 6.0        # call journal: signal within +/- 6 h of the call ...
+  match_zone_tol_k_atr: 0.25 # ... and entry or sweep extreme inside the zone +/- 0.25 x ATR(1h)
+
 # Live paper forward test (DECISIONS PAPER-PLAN, docs/PAPER_TEST.md). Rules = iteration5; each
 # variant only picks the trigger, the stop anchor and the second-half exit. A variant's version
 # hashes its rule inputs (variant, iteration5, levels, symbols, costs), not the ops fields below.
