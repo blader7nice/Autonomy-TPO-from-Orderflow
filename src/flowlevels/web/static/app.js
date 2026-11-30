@@ -909,7 +909,7 @@ const ComparePage = {
     const V = d.variants;
     if (!V.some((x) => x.id === this.v) && V.length) this.v = V[V.length - 1].id;
     const head = `<div class="page-head"><h1>Porównanie</h1><span class="muted" style="font-size:12px">calle Profesora (wpisane ręcznie) vs sygnały wariantów · czasy UTC</span></div>`;
-    const tiles = V.map((x) => `<div class="card tile"><div class="tile-top">${vtag(x.id, x.label !== x.id ? x.label : "", x.color)}</div>
+    const tiles = V.map((x) => `<div class="card tile"><div class="tile-top">${vtag(x.label || x.id, "", x.color)}</div>
       <div><div class="label">Zgodność z callami</div><div class="kpi-value">${x.rate == null ? "–" : fPct(x.rate)}</div></div>
       <div class="kpi-sub">${x.matched} / ${x.total} calli · ${(d.unmatched[x.id] || []).length} naszych sygnałów bez calla</div></div>`).join("");
     const rule = `<div class="muted" style="font-size:12px">Dopasowanie: ten sam symbol i kierunek, nasz sygnał w ±6 h od calla, nasze wejście lub ekstremum sweepu w strefie calla ± 0,25 × ATR(1h). Wynik calla: odtworzony na świecach 1m (brutto, bez kosztów); nasz wynik netto po kosztach.</div>`;

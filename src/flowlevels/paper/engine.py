@@ -181,7 +181,10 @@ class Engine:
         self.store.notify(
             "engine",
             notify.engine_started(
-                self.commit, self.cfg_hash, gap_min, [n.split(" ")[0] for n in notes]
+                self.commit,
+                self.cfg_hash,
+                gap_min,
+                [f"{n.split(' ')[0]} ({n.split(' ')[-1]})" for n in notes],  # "e (ed15b337d52e)"
             ),
             dedupe=f"start:{self.started_ms}",
             enabled=self.tg.enabled,

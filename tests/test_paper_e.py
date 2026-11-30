@@ -98,6 +98,10 @@ def test_engine_e_matches_research(tmp_path: Path) -> None:
             assert (t["exit_ts"], t["exit_px"], t["exit_kind"]) == (
                 r["exit_ts"], r["exit_px"], r["exit_kind"]
             )  # fmt: skip
+    # the restart message names the new ledger with its rule version
+    ver = rules_hash(cfg, cfg.paper.variants[0])
+    txt = eng.store.rows("SELECT text FROM notifications WHERE kind='engine'")
+    assert any(f"Nowe wersje reguł (nowe ledgery): e ({ver})" in r["text"] for r in txt), txt
     # dashboard "why it was taken" uses the ITERATION-8 rule list
     from flowlevels.web.app import _reasons
 
