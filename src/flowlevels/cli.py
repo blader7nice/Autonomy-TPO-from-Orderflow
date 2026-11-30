@@ -798,7 +798,7 @@ def _cmd_iter8_run(args: argparse.Namespace) -> int:
 
 
 def _cmd_calls(args: argparse.Namespace) -> int:
-    """Manual call journal of the replicated trader (ITERATION-8 step 4, D-056). Writes only
+    """Manual call journal of the replicated trader (ITERATION-8 step 4, D-057). Writes only
     the profesor_calls table of the paper database (WAL: safe next to the running engine)."""
     from pathlib import Path
 
@@ -1222,7 +1222,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("iter8-run", _cmd_iter8_run, "ITERATION-8 Profesor replica: data check, run, report")
     p.add_argument("--copy-to", default="docs/research")
     p.add_argument("--screens", default="docs/screens/iter8")
-    p = add("calls", _cmd_calls, "Profesor call journal: add / list / import (D-056)")
+    p = add("calls", _cmd_calls, "Profesor call journal: add / list / import (D-057)")
     p.add_argument("--db", default=None, help="SQLite path (default data/paper/paper.sqlite)")
     cs = p.add_subparsers(dest="action", required=True)
     ca = cs.add_parser("add", help="add one call")

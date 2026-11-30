@@ -14,8 +14,15 @@ only produce evidence for the owner's decision under the rules below. Plan and d
 | b | `T2\|k0.5\|lvl` | 30m zone touch + engulfing / pin | POI far edge − 0.5 × ATR(1h) | next structural level ("next") |
 | c | `T2\|wick\|trail` | 30m zone touch + engulfing / pin | confirmation-candle wick − 0.1 × ATR(1h) | 1.5 × ATR(1h) trail after TP1 |
 | d | `T1\|k0.5\|lvl` | 15m sweep + close-back + candle | POI far edge − 0.5 × ATR(1h) | next structural level ("next") |
+| e | `P8\|primary` | "e — Profesor (replika)": ITERATION-8 primary rules (D-055) — premium / discount of the 1H dealing range, POI incl. naked POCs and weekly VWAP, 15m SFP, orderflow (CVD divergence or absorption) + 5m structure shift, market entry at the MSS close, 07:00–20:00 UTC, no weekend | sweep extreme + 0.1 × ATR(1h), floor 3 × round-trip cost | 50 % at TP1 (first target ≥ 1 R), stop to break-even + costs, runner to the next target or the 24 h time stop |
 
-Common: 4H + daily EMA50 bias at entry, POIs = prior-day/week TPO levels + fresh H1/M30 zones
+Variant e is a **fidelity check** against the replicated trader's calls (D-057), not a profit
+candidate: its in-sample backtest was INCONCLUSIVE (29 trades in A, D-056). Its orderflow needs
+the 1m taker-buy volume, kept by the feed since 2026-11-30 (REST kline field 9); for minutes stored
+before that it is unknown, so in its first ~13 h e cannot confirm a setup whose sweep leg started
+before the restart (no trade, never a guessed delta). The "Common" paragraph below is for a–d.
+
+Common (a–d): 4H + daily EMA50 bias at entry, POIs = prior-day/week TPO levels + fresh H1/M30 zones
 (first test), stop never closer than max(0.5 × ATR(1h), 3 × round-trip cost), 50 % at TP1
 (nearest structural level, must be ≥ 1 R or the trade is skipped), 48 h time stop, max 1 trade
 per symbol per UTC day per variant. Fills at the next-bar open; OKX default costs (taker
@@ -113,6 +120,13 @@ turns green / red once it is binding (≥ 50). *Paper vs backtest* compares each
 A+B in-sample backtest (`configs/default.yaml` `paper.backtest`); remember all four were
 negative in the backtest. The weekly table groups closed trades by ISO entry week.
 
+**Porównanie.** The Profesor call journal (calls typed in with `flowlevels calls add` or
+`flowlevels calls import FILE.csv`; nothing is scraped) against every variant: match rate per
+variant, the calls with matched / unmatched per variant, the matched pairs with both outcomes
+(his: replayed on 1m candles, gross; ours: net R) and our signals without a call. A call matches
+a signal if symbol and side agree, our entry is within ±6 h of the call, and our entry or sweep
+extreme lies in his zone ± 0.25 × ATR(1h) (`iteration8.match_*`).
+
 **Telegram.** The texts are in Polish and contain no internal codes.
 - **Entry: one message per setup.** All variants that enter on the same symbol, bar and side
   are in one message, with:
@@ -140,7 +154,7 @@ negative in the backtest. The weekly table groups closed trades by ISO entry wee
   logs and the dashboard stay UTC.
 - **Weekly summary (Sunday 20:00):** a table per variant: N closed, trafność (win rate), wynik
   (mean R per trade), suma R, max DD. Also this week's R per variant, plus an equity chart of
-  all variants.
+  all variants, and one line with the match rate of variant e against the logged Profesor calls.
 - **Preview:** `flowlevels telegram-preview` sends a sample of each, marked 🧪 PODGLĄD. While
   the position is still open, its exit is hypothetical.
 

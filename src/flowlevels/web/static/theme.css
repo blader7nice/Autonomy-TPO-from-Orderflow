@@ -400,7 +400,7 @@ p.note code { font-family: var(--mono); color: var(--text-2); }
   .page { gap: var(--s2); }
   .page-head h1 { display: none; }
   .tabbar {
-    display: grid; grid-template-columns: repeat(5, 1fr);
+    display: grid; grid-template-columns: repeat(6, 1fr);
     position: fixed; z-index: 30; left: 0; right: 0; bottom: 0;
     height: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
     padding-bottom: env(safe-area-inset-bottom, 0px);

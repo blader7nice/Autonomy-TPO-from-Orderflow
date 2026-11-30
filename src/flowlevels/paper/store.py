@@ -134,7 +134,7 @@ CREATE TABLE IF NOT EXISTS symbol_state (
     compute_ms REAL,
     updated_ts INTEGER NOT NULL        -- wall clock
 );
-CREATE TABLE IF NOT EXISTS profesor_calls (  -- manual call journal (ITERATION-8 step 4, D-056)
+CREATE TABLE IF NOT EXISTS profesor_calls (  -- manual call journal (ITERATION-8 step 4, D-057)
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ts_utc INTEGER NOT NULL,           -- call time, epoch ms UTC
     symbol TEXT NOT NULL,

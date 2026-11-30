@@ -1,6 +1,6 @@
 # PROGRESS
 
-Current phase: **LIVE PAPER FORWARD TEST running** (installed by the owner on 2026-11-28; ledgers start at the first systemd start). Dashboard fixes + verification layer (D-048) and Telegram redesign (D-049) done 2026-11-28; deploy = restart `flowlevels-paper` and `flowlevels-web`. FINAL-KILL stands; ITERATION-6 (imbalance filter) and ITERATION-7 (Initial Balance filter), research only, both rejected 2026-11-29. Cumulative in-sample configurations 86. Hold-out runs: 0.
+Current phase: **LIVE PAPER FORWARD TEST running** (installed by the owner on 2026-11-28; ledgers start at the first systemd start). Dashboard fixes + verification layer (D-048) and Telegram redesign (D-049) done 2026-11-28; deploy = restart `flowlevels-paper` and `flowlevels-web`. FINAL-KILL stands; ITERATION-6 (imbalance filter) and ITERATION-7 (Initial Balance filter), research only, both rejected 2026-11-29. ITERATION-8 "El Profesor replica" INCONCLUSIVE (29 trades in A < 30) 2026-11-30; paper variant e (fidelity check) live with the Profesor call journal. Cumulative in-sample configurations 89. Hold-out runs: 0.
 
 ## Phase 0 — Repo skeleton ✅ (2026-11-25)
 - Done: uv project (Python 3.12, `uv.lock`), package layout `src/flowlevels/*`, typed settings
@@ -460,3 +460,23 @@ Research only: no change to the paper engine, rules, ledgers or rule versions (h
 - Report `docs/research/ITER7-IB.md` with the London / New York breakdown and 6 charts
   (`docs/research/iter7/`).
 - 234 tests. Cumulative in-sample configurations: **86**. Hold-out runs: **0**. STOP.
+
+## ITERATION-8 (owner, 2026-11-30) — "El Profesor replica" ⚪ INCONCLUSIVE + paper variant e
+- Step 0 data (D-054): footprint exists only for BTC / ETH, so orderflow = 1m delta from the
+  Binance kline taker-buy volume (`klines-fill --taker`, `data/klines_taker/`) for all six symbols;
+  0 missing minutes in A and B; vs footprint delta: corr 1m ≥ 0.99995, 5m sign agreement ≥ 99.98 %.
+  No offline news calendar → news filter skipped.
+- Pre-registration D-055 (5479490) before any ITERATION-8 strategy code ran; code `strategies.method8`,
+  `research.iter8`, `flowlevels iter8-run` (90a8ee7, report fix 35d605d).
+- Run `20261130T140052Z-iter8-90863d24` (68 s, 0.54 GB): primary A N 29, +0.395 R (+28.9 bps),
+  median −1.04 R, 90 % CI [−0.184, +1.019], MDE 0.91 R; B N 4, +0.199 R. **Verdict INCONCLUSIVE**
+  (N < 30; with N ≥ 30 the CI rule would have killed it). Without the best three trades A is −0.08 R.
+  Funnel A: 420,480 → bias 138,984 → premium 68,733 → POI 9,189 → SFP 1,099 → orderflow 739 →
+  MSS 161 → filters 52 → TP1 ≥ 1 R 29 → daily 29. Diagnostics: no orderflow −0.056 R (N 47),
+  no premium +0.491 R (N 33), not promotable. Report `docs/research/ITER8-PROFESOR.md`, 10 charts
+  `docs/screens/iter8/` (D-056).
+- Paper variant e "e — Profesor (replika)" = `P8|primary`, version `ed15b337d52e`, a–d unchanged;
+  feed keeps the REST taker-buy volume; Telegram + dashboard labels; call journal
+  `profesor_calls` + `flowlevels calls add / list / import`; dashboard tab "Porównanie"; weekly
+  Telegram line with e's match rate (D-057).
+- Cumulative in-sample configurations: **89**. Hold-out runs: **0**.

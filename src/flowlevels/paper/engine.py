@@ -638,9 +638,16 @@ class Engine:
                 )
             except Exception as exc:
                 log.warning("weekly chart failed: %s", exc)
+        extra = []
+        try:  # match rate of variant e against the logged Profesor calls (D-057)
+            from flowlevels.paper.calls import match_rate_line
+
+            extra.append(match_rate_line(self.store, self.cfg, "e"))
+        except Exception as exc:
+            log.warning("call match rate failed: %s", exc)
         self.store.notify(
             "weekly",
-            notify.weekly_text(week, rows, self.link),
+            notify.weekly_text(week, rows, self.link, extra=extra),
             png,
             dedupe=f"weekly:{week}",
             enabled=self.tg.enabled,

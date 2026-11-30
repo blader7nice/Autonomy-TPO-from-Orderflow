@@ -208,7 +208,10 @@ def side_icon(d: int) -> str:
 
 
 def exit2(t: dict[str, Any]) -> str:
-    """Second-half exit mode of the trade's variant: 'trail' or 'lvl'."""
+    """Second-half exit mode of the trade's variant: 'trail', 'lvl' or 'be' (variant e: TP2 or
+    the 24 h time stop, stop at break-even after TP1)."""
+    if str(t.get("trigger")) == "SFP":
+        return "be"
     return str(t["config"]).split("|")[-1]
 
 
@@ -268,6 +271,8 @@ def entry_text(group: list[dict[str, Any]], link: str | None, note: str | None =
     for t in group:
         risk = abs(float(t["stop"]) - entry) / entry * 100
         rest = "trail" if exit2(t) == "trail" else px(t.get("tp2"))
+        if exit2(t) == "be" and t.get("tp2") is None:
+            rest = "24h"
         rows.append(
             (str(t["variant"]), px(t["stop"]), f"{risk:.1f}%", f"{float(t['tp1_r']):.1f}R", rest)
         )
@@ -357,7 +362,11 @@ def exit_text(events: list[ExitEvent], link: str | None, note: str | None = None
 
 
 def weekly_text(
-    week: str, rows: list[dict[str, Any]], link: str | None, note: str | None = None
+    week: str,
+    rows: list[dict[str, Any]],
+    link: str | None,
+    note: str | None = None,
+    extra: list[str] | None = None,
 ) -> str:
     lines = [note] if note else []
     lines.append(f"<b>📊 Podsumowanie tygodnia {html.escape(week)}</b>")
@@ -382,6 +391,7 @@ def weekly_text(
     lines.append("Ten tydzień: " + " · ".join(week_parts))
     freeze = rows[0]["stats"]["progress"]["freeze"] if rows else 30
     lines.append(f"Otwarte pozycje: {n_open} · reguły zamrożone do {freeze} zamkniętych transakcji")
+    lines += [html.escape(x) for x in extra or []]
     lines.append("<i>N = zamknięte, wynik = śr. R na transakcję, wszystko po kosztach</i>")
     a = _link(link, "performance")
     if a:

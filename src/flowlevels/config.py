@@ -506,7 +506,7 @@ class Iteration8Config(_Strict):
 class PaperVariant(_Strict):
     """One paper-test variant (docs/PAPER_TEST.md). stop 'far' = POI far edge - k x ATR(1h);
     'wick' = the 30m confirmation candle's wick extreme - k x ATR(1h) (T2 only).
-    trigger 'SFP' (variant e, D-055/D-056) = the ITERATION-8 primary rule set (`iteration8`):
+    trigger 'SFP' (variant e, D-055/D-057) = the ITERATION-8 primary rule set (`iteration8`):
     stop 'sweep' (sweep extreme + k x ATR(1h)), exit2 'be' (TP1, break-even, runner)."""
 
     id: str

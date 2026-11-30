@@ -103,7 +103,9 @@ def test_engine_matches_research_and_survives_restart(tmp_path: Path) -> None:
             eng.store.close()
             eng = _engine(tmp_path, ex, cfg)
             asyncio.run(eng.start())
-            assert [x.paper_start for x in eng.ledgers] == [lg.paper_start] * 4
+            assert [x.paper_start for x in eng.ledgers] == [lg.paper_start] * len(
+                cfg.paper.variants
+            )
     end = ex.now  # forming minute = exclusive end of closed data
     m = full.filter((pl.col("minute_ts") >= lg.anchor) & (pl.col("minute_ts") < end))
     exp, _ = m5.run_symbol(m, lg.run_start, end, cfg, "BTCUSDT", variant_grids(cfg))
@@ -181,7 +183,7 @@ def test_versions_change_with_rules_only() -> None:
     i5 = CFG0.iteration5.model_copy(update={"trail_k_atr": 2.0})
     assert rules_hash(CFG0.model_copy(update={"iteration5": i5}), v) != h
     assert rules_hash(CFG0, v.model_copy(update={"k": 0.25})) != h
-    assert len({rules_hash(CFG0, x) for x in CFG0.paper.variants}) == 4
+    assert len({rules_hash(CFG0, x) for x in CFG0.paper.variants}) == len(CFG0.paper.variants)
 
 
 def test_new_version_gets_new_ledger(tmp_path: Path) -> None:

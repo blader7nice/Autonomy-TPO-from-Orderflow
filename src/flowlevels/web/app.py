@@ -369,7 +369,7 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
             {
                 "id": t["id"], "variant": t["variant"], "dir": int(t["direction"]),
                 "entry": t["entry"], "stop": t["stop"], "tp1": t["tp1"], "tp2": t["tp2"],
-                "tp1_hit": bool(t["tp1_hit"]), "exit2": t["config"].split("|")[-1],
+                "tp1_hit": bool(t["tp1_hit"]), "exit2": notify.exit2(t),
                 "color": vmap.get(t["variant"], {}).get("color"), "net_r": t["net_r"],
             }
             for t in trades
@@ -469,6 +469,19 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
             r["color"] = VARIANT_COLORS.get(r["variant"], "#cbd5e1")
         weeks = sorted({w["week"] for r in rows for w in r["stats"]["weekly"]}, reverse=True)
         return _j({"ledgers": rows, "weeks": weeks})
+
+    @app.get("/api/compare")
+    def compare() -> JSONResponse:
+        """Profesor call journal vs the variants' signals (ITERATION-8 step 4, D-057)."""
+        from flowlevels.paper import calls as pc
+
+        s = store()
+        c = pc.compare(s, cfg, data_dir)
+        vs = [
+            {"id": v, "label": label_of(v), "color": VARIANT_COLORS.get(v, "#cbd5e1"), **r}
+            for v, r in sorted(c.rates.items())
+        ]
+        return _j({"calls": c.calls, "variants": vs, "unmatched": c.unmatched})
 
     @app.get("/api/health")
     def health() -> JSONResponse:
@@ -571,7 +584,7 @@ async def _verify_alert(tg: notify.Telegram, prev: dict[str, Any] | None,
 
 def _trade_row(t: dict[str, Any]) -> dict[str, Any]:
     keep = {k: v for k, v in t.items() if k not in ("chart_json",)}
-    keep["exit2"] = t["config"].split("|")[-1]
+    keep["exit2"] = notify.exit2(t)
     keep["held_h"] = (
         (int(t["exit_ts"]) if t["exit_ts"] else int(t["last_ts"] or t["entry_ts"]))
         - int(t["entry_ts"])

@@ -8,6 +8,7 @@ const I = {
   positions: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>',
   trades: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>',
   performance: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>',
+  compare: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4v16M16 4v16"/><path d="M4 8h8M12 16h8"/></svg>',
   health: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>',
   dash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M7 12h10"/></svg>',
@@ -20,6 +21,7 @@ const PAGES = [
   { id: "positions", label: "Positions" },
   { id: "trades", label: "Trades" },
   { id: "performance", label: "Performance" },
+  { id: "compare", label: "Porównanie" },
   { id: "health", label: "Health" },
 ];
 
@@ -70,7 +72,7 @@ function fHeld(h) {
 }
 const side = (d) => `<span class="badge ${d > 0 ? "long" : "short"}">${d > 0 ? "LONG" : "SHORT"}</span>`;
 const vtag = (v, key, color) => `<span class="vtag"><i style="background:${color || "var(--muted)"}"></i>${esc(v)}${key ? ` <code>${esc(key)}</code>` : ""}</span>`;
-const exitLabel = (k) => ({ stop: "stop", time: "time stop", "tp1+tp2": "TP1 + TP2", "tp1+stop": "TP1 + stop", "tp1+time": "TP1 + time", "tp1+trail": "TP1 + trail" }[k] || k || "open");
+const exitLabel = (k) => ({ stop: "stop", time: "time stop", "tp1+tp2": "TP1 + TP2", "tp1+stop": "TP1 + stop", "tp1+time": "TP1 + time", "tp1+trail": "TP1 + trail", "tp1+be": "TP1 + break-even" }[k] || k || "open");
 function resultBadge(t) {
   if (t.status === "open") return `<span class="badge info">OPEN</span>`;
   return t.net_r > 0 ? `<span class="badge win">WIN</span>` : `<span class="badge loss">LOSS</span>`;
@@ -402,7 +404,7 @@ const ChartPage = {
       add(p.entry, "entry", token("--text"), 0);
       add(p.stop, "stop", token("--red"), 0);
       if (!p.tp1_hit) add(p.tp1, "TP1", token("--green"), 0);
-      if (p.tp2 != null && p.exit2 === "lvl") add(p.tp2, "TP2", token("--green"), 2);
+      if (p.tp2 != null && p.exit2 !== "trail") add(p.tp2, "TP2", token("--green"), 2);
     }
     const lb = d.bars[d.bars.length - 1];
     if (lb) items.push({ price: lb[4], name: "", text: fPx(sym, lb[4]), bg: lb[4] >= lb[1] ? token("--green") : token("--red"), fg: token("--bg"), prio: 9, price_always: true });
@@ -468,7 +470,7 @@ const ChartPage = {
 function rail(t) {
   const d = t.direction, r = t.r_unit;
   const R = (x) => (x == null ? null : (d * (x - t.entry)) / r);
-  const tp1 = R(t.tp1), tp2 = t.exit2 === "lvl" ? R(t.tp2) : null, cur = R(t.last_px);
+  const tp1 = R(t.tp1), tp2 = t.exit2 !== "trail" ? R(t.tp2) : null, cur = R(t.last_px);
   const hi = Math.max(tp1 || 1, tp2 || 0, cur || 0) * 1.08, lo = Math.min(-1, cur || 0) * 1.04;
   const pct = (x) => (100 * (x - lo)) / (hi - lo);
   const mk = (x, col, lab) => (x == null ? "" : `<span class="mk" style="left:${pct(x)}%;background:${col}"><span>${lab}</span></span>`);
@@ -479,7 +481,7 @@ function rail(t) {
 
 function positionCard(t) {
   const sym = t.symbol, f = (x) => fPx(sym, x);
-  const second = t.exit2 === "lvl" ? (t.tp2 != null ? f(t.tp2) : "stop/time") : "1.5 ATR trail";
+  const second = t.exit2 === "be" ? (t.tp2 != null ? f(t.tp2) : "24h time") + " · BE after TP1" : t.exit2 === "lvl" ? (t.tp2 != null ? f(t.tp2) : "stop/time") : "1.5 ATR trail";
   return `<div class="card tile">
     <div class="tile-top"><div style="display:flex;flex-direction:column;gap:8px;min-width:0">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:16px">${short(sym)}</b>${side(t.direction)}${t.tp1_hit ? '<span class="badge win">TP1 HIT</span>' : ""}${t.detected_late ? '<span class="badge warn">LATE</span>' : ""}</div>
@@ -612,12 +614,13 @@ const Sheet = {
     const head = sh.querySelector(".sheet-head");
     head.innerHTML = `<div class="grab"></div><b style="font-size:16px">${short(t.symbol)}</b>${side(t.direction)}${vtag(t.variant, t.config, t.color)}${resultBadge(t)}<span style="margin-left:auto"></span><button class="icon-btn" id="sheet-close" aria-label="Close">${I.close}</button>`;
     head.querySelector("#sheet-close").onclick = () => { location.hash = "#/trades"; };
-    const second = t.exit2 === "lvl" ? (t.tp2 != null ? f(t.tp2) : "none → stop/time") : "1.5 × ATR trail";
+    const second = t.exit2 === "be" ? (t.tp2 != null ? f(t.tp2) : "24 h time stop") + " · stop → break-even after TP1"
+      : t.exit2 === "lvl" ? (t.tp2 != null ? f(t.tp2) : "none → stop/time") : "1.5 × ATR trail";
     const reasons = t.reasons.map((r) => `<li><span class="check ${r.ok ? "ok" : "no"}">${r.ok ? I.check : I.dash}</span><span class="rule">${esc(r.rule)}</span><span class="txt num">${esc(r.text)}</span></li>`).join("");
     sh.querySelector(".sheet-body").innerHTML = `
       <div class="readout compact"><div class="rl"><b>${short(t.symbol)}/USDT · ${t.chart?.tf || ""}</b><span class="muted">entry ${fTime(t.entry_ts, true)}</span></div></div>
       <div class="trade-chart"><div class="chart-el" id="tchart"></div></div>
-      <div class="legend" style="padding-top:0;margin-top:-8px"><span><i class="box" style="border-color:${token("--amber")};background:${token("--amber")}"></i>${t.trigger === "T1" ? "sweep, close-back" : "touch, " + esc(t.pattern || "confirmation")} (30m)</span><span>${t.direction > 0 ? "▲" : "▼"} entry</span><span>● exits (x1 half, x2 rest)</span><span><i class="box" style="border-color:${token(t.direction > 0 ? "--zone-long-edge" : "--zone-short-edge")};background:${token(t.direction > 0 ? "--zone-long" : "--zone-short")}"></i>POI</span></div>
+      <div class="legend" style="padding-top:0;margin-top:-8px"><span><i class="box" style="border-color:${token("--amber")};background:${token("--amber")}"></i>${t.trigger === "SFP" ? "15m SFP → 5m structure shift" : (t.trigger === "T1" ? "sweep, close-back" : "touch, " + esc(t.pattern || "confirmation")) + " (30m)"}</span><span>${t.direction > 0 ? "▲" : "▼"} entry</span><span>● exits (x1 half, x2 rest)</span><span><i class="box" style="border-color:${token(t.direction > 0 ? "--zone-long-edge" : "--zone-short-edge")};background:${token(t.direction > 0 ? "--zone-long" : "--zone-short")}"></i>POI</span></div>
       <div class="card"><div class="kv">
         <div><span class="label">Net result</span><span class="v ${cls(t.net_r)}"><b>${fR(t.net_r)}</b></span></div>
         <div><span class="label">Net bps</span><span class="v ${cls(t.net_bps)}">${fBps(t.net_bps)}</span></div>
@@ -665,7 +668,7 @@ const Sheet = {
     add(t.entry, "entry", token("--text"), 0);
     add(t.stop, "stop", token("--red"), 0);
     add(t.tp1, "TP1", token("--green"), 0);
-    if (t.tp2 != null && t.exit2 === "lvl") add(t.tp2, "TP2", token("--green"), 2);
+    if (t.tp2 != null && t.exit2 !== "trail") add(t.tp2, "TP2", token("--green"), 2);
     if (c.swing != null && t.trigger === "T1") add(c.swing, "15m swing", token("--muted"), 1, 1);
     for (const [pts, name, col] of [[c.ema4, "4H EMA", "--ema4"], [c.emad, "D EMA", "--emad"]]) {
       const v = valueAt(pts, ts[ts.length - 1]);
@@ -888,8 +891,68 @@ const HealthPage = {
   destroy() {},
 };
 
+// ------------------------------------------------------------------ Profesor calls vs variants (D-057)
+const HIS = { stop: "SL", target: "TP", open: "otwarty", "not filled": "bez wejścia", invalid: "błędne poziomy" };
+const ComparePage = {
+  async mount(el) {
+    this.el = el;
+    this.v = LS.get("cmp_v", "e");
+    el.innerHTML = `<div class="page"><div class="page-head"><h1>Porównanie</h1></div>${skel(120)}${skel(320)}</div>`;
+    await this.refresh();
+  },
+  async refresh() {
+    let d;
+    try { d = await api("/api/compare"); } catch (e) {
+      this.el.querySelector(".page").innerHTML = errorCard(e, () => this.refresh());
+      return;
+    }
+    const V = d.variants;
+    if (!V.some((x) => x.id === this.v) && V.length) this.v = V[V.length - 1].id;
+    const head = `<div class="page-head"><h1>Porównanie</h1><span class="muted" style="font-size:12px">calle Profesora (wpisane ręcznie) vs sygnały wariantów · czasy UTC</span></div>`;
+    const tiles = V.map((x) => `<div class="card tile"><div class="tile-top">${vtag(x.id, x.label !== x.id ? x.label : "", x.color)}</div>
+      <div><div class="label">Zgodność z callami</div><div class="kpi-value">${x.rate == null ? "–" : fPct(x.rate)}</div></div>
+      <div class="kpi-sub">${x.matched} / ${x.total} calli · ${(d.unmatched[x.id] || []).length} naszych sygnałów bez calla</div></div>`).join("");
+    const rule = `<div class="muted" style="font-size:12px">Dopasowanie: ten sam symbol i kierunek, nasz sygnał w ±6 h od calla, nasze wejście lub ekstremum sweepu w strefie calla ± 0,25 × ATR(1h). Wynik calla: odtworzony na świecach 1m (brutto, bez kosztów); nasz wynik netto po kosztach.</div>`;
+    if (!d.calls.length) {
+      this.el.querySelector(".page").innerHTML = `${head}<div class="grid grid-4">${tiles}</div>
+        <div class="card">${empty("Brak zapisanych calli", "Dodaj call: flowlevels calls add --ts 2026-11-27T15:07 --symbol BTC --side short --zone 97000-97400 --note \"...\"")}</div>${rule}`;
+      return;
+    }
+    const his = (c) => (c.his ? `${HIS[c.his.status] || esc(c.his.status)}${c.his.r != null ? ` <b class="${cls(c.his.r)}">${fR(c.his.r)}</b>` : ""}` : `<span class="muted">–</span>`);
+    const ours = (t) => (t ? `<span class="badge win" title="trade #${t.id}">✓</span> <span class="${cls(t.net_r)}">${t.status === "open" ? "otwarty" : fR(t.net_r)}</span>` : `<span class="muted">–</span>`);
+    const rows = d.calls.slice().reverse().map((c) => {
+      const f = (x) => fPx(c.symbol, x);
+      return `<tr><td class="num">${fTime(c.ts_utc)}</td><td><b>${short(c.symbol)}</b></td><td>${side(c.side === "long" ? 1 : -1)}</td>
+        <td class="num">${f(c.zone_low)} – ${f(c.zone_high)}</td><td class="r num">${f(c.entry)}</td><td class="r num">${f(c.sl)}</td><td class="r num">${f(c.tp)}</td><td>${his(c)}</td>
+        ${V.map((x) => `<td class="r num">${ours(c.match[x.id])}</td>`).join("")}<td class="text-2">${esc(c.note || "")}${c.source ? ` <span class="muted">· ${esc(c.source)}</span>` : ""}</td></tr>`;
+    }).join("");
+    const pairs = d.calls.filter((c) => c.match[this.v]).map((c) => {
+      const t = c.match[this.v];
+      return `<tr><td class="num">${fTime(c.ts_utc)}</td><td><b>${short(c.symbol)}</b></td><td>${side(t.direction)}</td><td>${his(c)}</td>
+        <td class="num">${fTime(t.entry_ts)}</td><td class="r num">${fPx(c.symbol, t.entry)}</td><td class="r num ${cls(t.net_r)}"><b>${t.status === "open" ? "otwarty" : fR(t.net_r)}</b></td></tr>`;
+    }).join("");
+    const um = (d.unmatched[this.v] || []).slice().reverse().map((t) => `<tr class="click" data-id="${t.id}"><td class="num">${fTime(t.entry_ts)}</td><td><b>${short(t.symbol)}</b></td><td>${side(t.direction)}</td>
+      <td class="r num">${fPx(t.symbol, t.entry)}</td><td class="text-2">${t.status === "open" ? "otwarty" : exitLabel(t.exit_kind)}</td><td class="r num ${cls(t.net_r)}">${t.status === "open" ? "–" : fR(t.net_r)}</td></tr>`).join("");
+    const sel = `<select class="select" id="cv" aria-label="Wariant">${V.map((x) => `<option value="${x.id}">${esc(x.label)}</option>`).join("")}</select>`;
+    this.el.querySelector(".page").innerHTML = `${head}<div class="grid grid-4">${tiles}</div>
+      <div class="card"><div class="card-head"><h3>Calle (${d.calls.length})</h3></div>
+        <div class="table-wrap"><table><thead><tr><th>Call (UTC)</th><th>Symbol</th><th>Strona</th><th>Strefa</th><th class="r">Wejście</th><th class="r">SL</th><th class="r">TP</th><th>Wynik calla</th>${V.map((x) => `<th class="r">${vtag(x.id, "", x.color)}</th>`).join("")}<th>Notatka</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+      <div class="card"><div class="card-head"><h3>Wariant</h3><span class="spacer"></span>${sel}</div>
+        <div class="grid grid-2">
+          <div><h3 style="margin:0 0 8px">Pary dopasowane</h3>${pairs ? `<div class="table-wrap"><table><thead><tr><th>Call</th><th>Symbol</th><th>Strona</th><th>Wynik calla</th><th>Nasze wejście</th><th class="r">Cena</th><th class="r">Nasz wynik</th></tr></thead><tbody>${pairs}</tbody></table></div>` : empty("", "Brak dopasowanych par dla tego wariantu.", true)}</div>
+          <div><h3 style="margin:0 0 8px">Nasze sygnały bez calla</h3>${um ? `<div class="table-wrap"><table><thead><tr><th>Wejście</th><th>Symbol</th><th>Strona</th><th class="r">Cena</th><th>Wyjście</th><th class="r">Wynik</th></tr></thead><tbody>${um}</tbody></table></div>` : empty("", "Brak.", true)}</div>
+        </div></div>${rule}`;
+    const cv = this.el.querySelector("#cv");
+    cv.value = this.v;
+    cv.addEventListener("change", (e) => { this.v = e.target.value; LS.set("cmp_v", this.v); this.refresh(); });
+    this.el.querySelectorAll("tr[data-id]").forEach((r) => r.addEventListener("click", () => { location.hash = `#/trades/${r.dataset.id}`; }));
+    flash(this.el);
+  },
+  destroy() {},
+};
+
 // ------------------------------------------------------------------ router + live updates
-const PAGE_OBJ = { chart: ChartPage, positions: PositionsPage, trades: TradesPage, performance: PerformancePage, health: HealthPage };
+const PAGE_OBJ = { chart: ChartPage, positions: PositionsPage, trades: TradesPage, performance: PerformancePage, compare: ComparePage, health: HealthPage };
 
 async function route() {
   const h = location.hash.replace(/^#\/?/, "");

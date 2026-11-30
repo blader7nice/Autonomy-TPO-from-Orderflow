@@ -1,5 +1,5 @@
 """Manual call journal of the replicated trader ("Profesor") and the comparison with the paper
-variants (ITERATION-8 step 4, DECISIONS D-056).
+variants (ITERATION-8 step 4, DECISIONS D-057).
 
 Calls are typed in by the owner (CLI `flowlevels calls ...`); nothing is scraped. A call MATCHES
 a variant's signal when: same symbol and side, the signal (= the variant's trade entry) is
@@ -108,7 +108,7 @@ def import_csv(store: Store, path: Path) -> int:
 def calls(store: Store) -> list[dict[str, Any]]:
     try:
         return store.rows("SELECT * FROM profesor_calls ORDER BY ts_utc, id")
-    except Exception:  # table not created yet (engine not restarted since D-056)
+    except Exception:  # table not created yet (engine not restarted since D-057)
         return []
 
 

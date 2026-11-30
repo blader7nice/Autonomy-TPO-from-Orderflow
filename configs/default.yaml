@@ -421,11 +421,15 @@ paper:
     - {id: b, trigger: T2, stop: far, k: 0.5, exit2: lvl}
     - {id: c, trigger: T2, stop: wick, k: 0.1, exit2: trail}   # wick of the 30m confirmation candle
     - {id: d, trigger: T1, stop: far, k: 0.5, exit2: lvl}
+    # ITERATION-8 primary rule set (iteration8 section, D-055), fidelity check vs the replicated
+    # trader's calls (D-057); stop and exits are fixed by the rule set (k = 0.1 x ATR(1h))
+    - {id: e, trigger: SFP, stop: sweep, k: 0.1, exit2: be}
   backtest:            # A+B, default costs (reference run 20261127T211931Z-paperref-a086f3e1, D-046)
     a: {n: 218, exp_r: -0.0790, exp_bps: -7.73, win_rate: 0.3991, source: "A+B in-sample, run 20261127T211931Z-paperref"}
     b: {n: 216, exp_r: -0.1095, exp_bps: -7.28, win_rate: 0.3843, source: "A+B in-sample, run 20261127T211931Z-paperref"}
     c: {n: 631, exp_r: -0.2207, exp_bps: -14.05, win_rate: 0.3471, source: "A+B in-sample, run 20261127T211931Z-paperref"}
     d: {n: 144, exp_r: -0.2300, exp_bps: -12.60, win_rate: 0.3542, source: "A+B in-sample, run 20261127T211931Z-paperref"}
+    e: {n: 33, exp_r: 0.3713, exp_bps: 29.99, win_rate: 0.4848, source: "A+B in-sample, run 20261130T140052Z-iter8 (P8|primary, D-056)"}
   poll_offset_s: 3.0         # poll REST klines this many seconds after each minute
   poll_limit: 5              # klines per poll (REST weight 1)
   poll_retries: 3            # re-polls in the same minute when another symbol already shows a newer
