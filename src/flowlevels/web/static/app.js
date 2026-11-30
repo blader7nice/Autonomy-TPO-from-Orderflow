@@ -20,8 +20,8 @@ const PAGES = [
   { id: "chart", label: "Chart" },
   { id: "positions", label: "Positions" },
   { id: "trades", label: "Trades" },
-  { id: "performance", label: "Performance" },
-  { id: "compare", label: "Porównanie" },
+  { id: "performance", label: "Performance", short: "Perf." },
+  { id: "compare", label: "Porównanie", short: "Calle" },
   { id: "health", label: "Health" },
 ];
 
@@ -131,9 +131,9 @@ const demoBanner = () => (S.summary?.demo ? `<div class="demo-banner"><b>DEMO DA
 
 // ------------------------------------------------------------------ shell
 function shell() {
-  const links = PAGES.map((p) => `<a href="#/${p.id}" data-page="${p.id}">${I[p.id]}<span>${p.label}</span></a>`).join("");
-  document.getElementById("nav").innerHTML = links;
-  document.getElementById("tabbar").innerHTML = links;
+  const link = (p, lab) => `<a href="#/${p.id}" data-page="${p.id}">${I[p.id]}<span>${lab}</span></a>`;
+  document.getElementById("nav").innerHTML = PAGES.map((p) => link(p, p.label)).join("");
+  document.getElementById("tabbar").innerHTML = PAGES.map((p) => link(p, p.short || p.label)).join("");
   document.getElementById("side-foot").innerHTML = `Rules frozen per version · times in UTC<br>Charts by <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a>`;
 }
 
