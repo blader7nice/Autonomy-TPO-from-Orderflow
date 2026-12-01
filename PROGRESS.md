@@ -480,3 +480,27 @@ Research only: no change to the paper engine, rules, ledgers or rule versions (h
   `profesor_calls` + `flowlevels calls add / list / import`; dashboard tab "Porównanie"; weekly
   Telegram line with e's match rate (D-057).
 - Cumulative in-sample configurations: **89**. Hold-out runs: **0**.
+
+## HTF zones + spot vs perp CVD (owner, 2026-12-01): display overlays + research shadow log
+No rule change: rule-version hashes a–e unchanged (5f187deaebad, 4212db816bd3, 8d6c2744357c,
+b4d08eeff602, ed15b337d52e; test `test_rule_hashes_unchanged_by_shadow_section`), no ledger reset,
+no new Telegram alert, paper engine untouched (D-058).
+- Config section `shadow` (outside every rule hash); package `flowlevels.shadow` (`htf`, `cvd`,
+  `spot`, `log`, `service`, `validate`, `view`).
+- HTF zones (4H / 1D, `method4.zones` pattern, no 168 h expiry, fresh until the first 1m touch,
+  150-day lookback). Dashboard: fresh zones on every timeframe with a 2px border and labels
+  "strefa 4H" / "strefa D", nearest above / below as edge labels, mitigated ones with "pokaż
+  zużyte strefy", side card "Strefy HTF". BTC has no unmitigated zone near 64k (those there
+  were touched 2026-11-14 / 11-23).
+- Spot store `data/spot_klines/` (11 MB): history 2026-09-28 … 2026-11-30 from data.binance.vision
+  (92,160 minutes per symbol, archive times in microseconds), live REST feed in the new service.
+  Validation BTC / ETH vs spot aggTrades: correlation 1.000000 (`data/reports/spot-validate-20261201.json`).
+- Dashboard CVD pane under the price chart: "CVD spot" / "CVD perp" (UTC day reset or rolling 24 h),
+  badge for the last 60 min ("spot prowadzi" / "perp prowadzi" / "zgodne" / "rozbieżne").
+- Shadow log `data/shadow/shadow.sqlite`: `htf_zone_touches` (488 rows at first fill) and
+  `htf_swing_events` (657), from 2026-09-28 (= B start; hold-out never logged), recomputed every
+  5 min by `flowlevels shadow` (new unit `deploy/systemd/flowlevels-shadow.service`; 2.3 s per
+  cycle, peak 0.26 GB). Perp taker gap 2026-11-27 00:00 – 11-30 14:46 UTC (null perp delta).
+- BACKLOG: two 30-trade-review entries (HTF zones as POI; spot-vs-perp divergence filter),
+  pre-registered iterations only. 18 new tests.
+- Deploy: restart `flowlevels-web`; install and start `flowlevels-shadow` (as root).

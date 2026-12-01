@@ -42,3 +42,11 @@
 - **Required before the hold-out run:** stream the research run (write trades per symbol and
   resolution to parquet and aggregate lazily). The 60-day run peaks at 2.1 GB RSS; the 9-month
   hold-out would not fit in the VPS's 3.8 GB next to the trading bots.
+- **30-trade review — HTF (4H/D) unmitigated zones without expiry as POI** (owner, 2026-12-01,
+  D-058). Decide from the shadow log (`htf_zone_touches`: reaction in ATR(1h) after 4 / 12 / 24 h)
+  whether to test it; only as a pre-registered iteration (fixed rules written before any run,
+  hold-out untouched), never as a change to the running variants.
+- **30-trade review — Spot-vs-perp delta divergence as confirmation filter** (owner, 2026-12-01,
+  D-058). Decide from the shadow log (spot / perp delta in the 60 min before / after each HTF
+  zone touch and 4H swing SFP / breakout, with the reaction) whether to test it; only as a
+  pre-registered iteration.

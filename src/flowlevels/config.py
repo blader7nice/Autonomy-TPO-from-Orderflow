@@ -573,6 +573,38 @@ class PaperConfig(_Strict):
     ci_lower_min_r: float = -0.1
 
 
+class ShadowConfig(_Strict):
+    """HTF (4H/1D) zones + spot-vs-perp CVD: display overlays and a research shadow log
+    (DECISIONS D-058). Display and logging only: no rule, ledger or alert reads it, and it is
+    outside every paper rule-version hash."""
+
+    symbols: list[str] = Field(
+        default_factory=lambda: ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT"]
+    )
+    # HTF zones: the H1/M30 zone pattern (method4.zones) on these UTC-aligned bars, active until
+    # the first touch of the near edge (no age limit)
+    htf_timeframes: list[Literal["4h", "1d"]] = ["4h", "1d"]
+    lookback_days: int = Field(default=150, ge=120, le=400)  # zones created in the last N days
+    # shadow log: only touches / swing events at or after this day (= plan.b_start; earlier
+    # days are the hold-out or before it and are never logged)
+    log_start: dt.date = dt.date(2026, 9, 28)
+    horizons_h: list[Literal[4, 12, 24]] = [4, 12, 24]
+    delta_window_min: int = Field(default=60, ge=5, le=240)
+    swing_fractal_n: int = Field(default=2, ge=1, le=5)  # 4H swings: strict n-bar fractals
+    # spot store (data/spot_klines) and its live REST feed (spot API weight 2 per request)
+    spot_rest_url: str = "https://api.binance.com"
+    spot_poll_offset_s: float = Field(default=5.0, ge=1.0, le=30.0)
+    spot_pace_s: float = Field(default=1.0, ge=0.2, le=10.0)
+    spot_flush_minutes: int = Field(default=2, ge=1, le=60)
+    spot_weight_budget_1m: int = Field(default=300, ge=20, le=3000)
+    loop_minutes: int = Field(default=5, ge=1, le=60)  # shadow log recompute cadence
+    # dashboard CVD badge over the last N minutes (net imbalance = delta / volume)
+    badge_window_min: int = Field(default=60, ge=5, le=240)
+    badge_min_imbalance: float = Field(default=0.05, gt=0, lt=1)
+    badge_lead_factor: float = Field(default=2.0, ge=1.0)
+    cvd_min_coverage: float = Field(default=0.98, gt=0, le=1)  # chart: min share of minutes
+
+
 class AppConfig(_Strict):
     version: int = Field(ge=1)
     symbols: dict[str, SymbolConfig]
@@ -595,6 +627,7 @@ class AppConfig(_Strict):
     iteration7: Iteration7Config = Iteration7Config()
     iteration8: Iteration8Config = Iteration8Config()
     paper: PaperConfig = PaperConfig()
+    shadow: ShadowConfig = ShadowConfig()
 
     def symbol(self, name: str) -> SymbolConfig:
         try:

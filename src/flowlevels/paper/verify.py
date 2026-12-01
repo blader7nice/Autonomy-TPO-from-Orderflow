@@ -83,6 +83,7 @@ class Candles:
         self._lock = threading.Lock()
         self._disk: dict[str, tuple[Any, int, pl.DataFrame]] = {}
         self._tail: dict[str, tuple[float, pl.DataFrame]] = {}
+        self._taker: dict[str, pl.DataFrame] = {}  # same tail: volume + taker-buy volume (CVD)
         self.tail_error: dict[str, str] = {}
 
     def _signature(self, symbol: str) -> tuple[tuple[str, int, int], ...]:
@@ -129,7 +130,11 @@ class Candles:
             return hit[1]
         try:
             raw = self.fetch(symbol, disk_last + MIN, 99)  # REST weight 1
-            tail = raw.head(max(raw.height - 1, 0)).select(list(SCHEMA)).cast(SCHEMA)  # type: ignore[arg-type]
+            done = raw.head(max(raw.height - 1, 0))
+            tail = done.select(list(SCHEMA)).cast(SCHEMA)  # type: ignore[arg-type]
+            if "taker_buy_volume" in done.columns:
+                with self._lock:
+                    self._taker[symbol] = done.select("minute_ts", "volume", "taker_buy_volume")
             self.tail_error.pop(symbol, None)
         except Exception as exc:  # keep the previous tail; the check reports the gap
             self.tail_error[symbol] = f"{type(exc).__name__}: {exc}"[:200]
@@ -137,6 +142,11 @@ class Candles:
         with self._lock:
             self._tail[symbol] = (now, tail)
         return tail
+
+    def taker_tail(self, symbol: str) -> pl.DataFrame | None:
+        """minute_ts, volume, taker_buy_volume of the last REST tail (display only, D-058)."""
+        with self._lock:
+            return self._taker.get(symbol)
 
 
 # ---------------------------------------------------------------------------- reference math

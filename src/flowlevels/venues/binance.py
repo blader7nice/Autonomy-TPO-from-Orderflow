@@ -488,6 +488,10 @@ class BinanceUSDM:
     def read_klines_file(self, path: Path) -> pl.DataFrame:
         return parse_klines_csv(_read_single_csv_from_zip(path))
 
+    async def download_vision(self, rel_path: str, dest_dir: Path) -> Path:
+        """Any data.binance.vision file, sha256-verified (e.g. the spot archive, D-058)."""
+        return await self._download_verified(rel_path, dest_dir)
+
     # ------------------------------------------------------------------ REST
     async def fetch_trades_from_id(
         self, symbol: str, from_id: int, limit: int = REST_AGGTRADES_MAX_LIMIT

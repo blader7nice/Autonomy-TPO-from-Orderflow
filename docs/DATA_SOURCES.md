@@ -96,6 +96,16 @@ Sources used:
 Missing volume in the hole: BTC 17.344, ETH 1014.017 (kline volume of the 27 hole minutes plus
 the two partial edge minutes).
 
+## Binance SPOT (D-058: spot vs perp CVD, display and research only)
+
+| Assumption | Status |
+|---|---|
+| REST `GET https://api.binance.com/api/v3/klines?symbol=&interval=1m&startTime=&limit=`: arrays like USD-M; index 9 = taker-buy **base** volume; the newest row can be the forming minute (dropped) | VERIFIED live 2026-12-01 |
+| Spot klines request weight **2** for limit 3 and limit 1000 alike (header `X-MBX-USED-WEIGHT-1M`); separate spot IP limit; the feed pauses at its own budget of 300/min | VERIFIED live 2026-12-01 (header deltas) |
+| REST `GET /api/v3/aggTrades` (startTime + endTime <= 1 h, or fromId; limit 1000): `{a,p,q,f,l,T,m,M}`, `m` = buyer is maker => seller aggressor; weight **4** | VERIFIED live 2026-12-01 (header delta 4; `flowlevels spot-validate`: kline delta = aggTrade delta to 1e-13) |
+| data.binance.vision `data/spot/daily/klines/<S>/1m/<S>-1m-<YYYY-MM-DD>.zip` and `data/spot/monthly/klines/<S>/1m/<S>-1m-<YYYY-MM>.zip` with `.CHECKSUM` (sha256) | VERIFIED 2026-12-01 (daily for 2026-09-28 … 2026-11-30, monthly 2026-10) |
+| Spot archive CSV: **no header**, open / close time in **microseconds** (USD-M: milliseconds); converted to ms by `shadow.spot.parse_csv` (older ms files also accepted) | VERIFIED 2026-12-01 (`1795824000000000,…`) |
+
 ## REST (fapi)
 
 | Fact | Status |

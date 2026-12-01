@@ -63,6 +63,9 @@ Rules and decision rules: `docs/PAPER_TEST.md`. Install, Tailscale and `.env`: `
 | `flowlevels iter8-run` | ITERATION-8 "El Profesor replica": data check, the pre-registered backtest (primary + 2 diagnostics), funnel, verdict, report `docs/research/ITER8-PROFESOR.md` (D-055, D-056) |
 | `flowlevels calls add --ts 2026-11-27T15:07 --symbol BTC --side short --zone 97000-97400 [--entry --sl --tp] --note "..." [--source "discord 2026-11-27 15:07"]` | Add one Profesor call to the journal (`profesor_calls` in the paper DB, D-057) |
 | `flowlevels calls list` · `flowlevels calls import FILE.csv` | List the calls with their matches per variant and match rates · import a CSV (`ts_utc,symbol,side,zone,entry,sl,tp,note,source`) |
+| `flowlevels shadow [--once]` | Spot 1m kline feed (`data/spot_klines/`, REST `/api/v3/klines` every minute) + research shadow log `data/shadow/shadow.sqlite` (HTF zone first touches and 4H swing take-outs with reaction and spot / perp delta); systemd unit `flowlevels-shadow`; display / research only (D-058) |
+| `flowlevels spot-fill --start 2026-09-28 --end 2026-11-30` | Spot 1m klines + taker-buy volume from data.binance.vision (stop `flowlevels-shadow` first; refuses days before `shadow.log_start`) |
+| `flowlevels spot-validate [--symbols BTCUSDT ETHUSDT] [--minutes 60] [--out FILE]` | Spot kline delta vs spot aggTrades over the last N minutes (D-058) |
 | `flowlevels paper-ref-run` | The one-time reference backtest of the four variants on A and B (D-046) |
 | `flowlevels paper-demo-db` + `flowlevels web --db data/paper/demo/paper/paper.sqlite --port 8090 --demo` | DEMO dashboard (window B replayed) for screenshots |
 | `PLAYWRIGHT_BROWSERS_PATH=.cache/playwright uv run python -m flowlevels.web.screens --url http://127.0.0.1:8090` | Design QA screenshots (desktop 1440 px, mobile 390 px) to `docs/screens/` |

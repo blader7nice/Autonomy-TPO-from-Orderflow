@@ -142,7 +142,14 @@ export class Bands {
               ctx.fillRect(Math.round(x1 * hr), Math.round(top * vr), Math.round((x2 - x1) * hr), Math.round(h * vr));
               ctx.fillStyle = b.edge;
               const ny = b.dir > 0 ? top : top + h; // near edge line (where price arrives)
-              if (b.dash) {
+              if (b.outline && h >= 4) { // HTF zone: 2px border all round (dashed when used)
+                const lw = Math.max(2, Math.round(2 * hr));
+                ctx.strokeStyle = b.edge;
+                ctx.lineWidth = lw;
+                ctx.setLineDash(b.dash ? [5 * hr, 4 * hr] : []);
+                ctx.strokeRect(Math.round(x1 * hr) + lw / 2, Math.round(top * vr) + lw / 2, Math.round((x2 - x1) * hr) - lw, Math.round(h * vr) - lw);
+                ctx.setLineDash([]);
+              } else if (b.dash) {
                 ctx.strokeStyle = b.edge;
                 ctx.lineWidth = Math.max(1, Math.round(vr));
                 ctx.setLineDash([4 * hr, 3 * hr]);
@@ -197,6 +204,30 @@ export function usedBand(z) {
     edge: token(long ? "--zone-long-used-edge" : "--zone-short-used-edge"),
     text: token("--muted"), label: "", dash: true, minPx: 4, zone: z,
   };
+}
+
+// HTF (4H / daily) zone, display only (D-058): 2px border, label "strefa 4H" / "strefa D".
+// Fresh = until the first touch, drawn to the right edge; mitigated (toggle) = faded with a
+// dashed border and no label, from its creation to the touch.
+export function htfBand(z) {
+  const long = z.dir > 0, used = z.status !== "fresh";
+  const name = z.tf === "1d" ? "strefa D" : "strefa 4H";
+  return {
+    top: z.high, bottom: z.low, from: Math.floor(z.created / 1000), to: used ? Math.floor(z.touch / 1000) : null, dir: z.dir,
+    fill: token(used ? (long ? "--zone-long-used" : "--zone-short-used") : (long ? "--zone-htf-long" : "--zone-htf-short")),
+    edge: token(used ? (long ? "--zone-htf-long-used-edge" : "--zone-htf-short-used-edge") : (long ? "--zone-htf-long-edge" : "--zone-htf-short-edge")),
+    text: token("--text-2"), label: used ? "" : name, // mitigated: unlabeled (tooltip names it)
+    outline: true, dash: used, minPx: 4, htf: z, tip: true,
+  };
+}
+
+// Compact signed quantity (base asset) for the CVD pane: 1 234 -> 1.23k, 5e6 -> 5.00M.
+export function fmtQty(x) {
+  if (x == null || !isFinite(x)) return "–";
+  const a = Math.abs(x), s = x < 0 ? "−" : x > 0 ? "+" : "";
+  const [d, u] = a >= 1e9 ? [1e9, "B"] : a >= 1e6 ? [1e6, "M"] : a >= 1e3 ? [1e3, "k"] : [1, ""];
+  const v = a / d;
+  return s + v.toFixed(v >= 100 || d === 1 && v >= 10 ? 0 : v >= 10 ? 1 : 2) + u;
 }
 
 export function priceLine(series, price, color, title, style = 0, axis = true, width = 1) {

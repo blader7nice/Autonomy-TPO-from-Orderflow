@@ -28,6 +28,7 @@ from flowlevels.paper import notify, verify
 from flowlevels.paper.engine import clean, ledger_stats
 from flowlevels.paper.store import Store, now_ms
 from flowlevels.paper.variants import label_of
+from flowlevels.shadow import view as shadow_view
 from flowlevels.web import readout
 
 log = logging.getLogger(__name__)
@@ -391,11 +392,38 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
             except Exception as exc:
                 log.warning("readout %s: %s", symbol, exc)
                 rd = {"error": type(exc).__name__}
+        hz: dict[str, Any] = {}
+        if anchor is not None:  # HTF zones (display only, D-058)
+            try:
+                df, _ = candles.get(symbol, anchor)
+                hz = shadow_view.htf_zones(cfg, symbol, df, int(overlay["end"]) * 1000, t_from)
+            except Exception as exc:
+                log.warning("htf zones %s: %s", symbol, exc)
+                hz = {"error": type(exc).__name__}
         return _j({
             **p, "overlay": overlay, "markers": markers,
             "positions": open_pos, "updated_ts": r["updated_ts"],
             "last_minute_ts": state["last_minute_ts"] if state else None, "readout": rd,
+            "htf": hz,
         })  # fmt: skip
+
+    @app.get("/api/cvd/{symbol}/{tf}")
+    def cvd(symbol: str, tf: str, mode: str = "day") -> JSONResponse:
+        """Spot vs perp CVD at each chart bar's close + the last-hour badge (D-058)."""
+        if symbol not in symbols or tf not in TF_MS or mode not in ("day", "24h"):
+            raise HTTPException(404, "unknown symbol, timeframe or mode")
+        s = store()
+        r = s.one("SELECT payload FROM chart_cache WHERE symbol=? AND tf=?", (symbol, tf))
+        if r is None:
+            return _j({"empty": True})
+        times = [int(b[0]) for b in json.loads(r["payload"])["bars"]]
+        anchor = verify.anchor_of(s)
+        tail = None
+        if anchor is not None:
+            with contextlib.suppress(Exception):  # REST tail is optional (stored minutes first)
+                candles.get(symbol, anchor)
+                tail = candles.taker_tail(symbol)
+        return _j(shadow_view.cvd_payload(cfg, data_dir, symbol, TF_MS[tf], times, mode, tail))
 
     @app.get("/api/positions")
     def positions() -> JSONResponse:

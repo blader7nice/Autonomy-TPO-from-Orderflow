@@ -454,3 +454,25 @@ paper:
   freeze_trades: 30          # no rule changes before this many closed trades
   decision_trades: 50        # real money only considered from here (owner decision)
   ci_lower_min_r: -0.1
+
+# ---- HTF zones + spot-vs-perp CVD (DECISIONS D-058): dashboard overlays and a research shadow
+# log (data/shadow/shadow.sqlite). Display / logging only: no rule, ledger or alert reads this
+# section and it is not part of any paper rule-version hash.
+shadow:
+  symbols: [BTCUSDT, ETHUSDT, SOLUSDT, BNBUSDT, XRPUSDT, DOGEUSDT]
+  htf_timeframes: [4h, 1d]   # method4.zones pattern on UTC 4H / daily bars, no 168 h expiry
+  lookback_days: 150         # zones created in the last N days (>= 120)
+  log_start: 2026-09-28      # = plan.b_start: no touch / swing event before it is ever logged
+  horizons_h: [4, 12, 24]    # reaction: max favorable / adverse excursion from the edge, in ATR(1h)
+  delta_window_min: 60       # spot / perp delta over the 60 min before and after each event
+  swing_fractal_n: 2         # prior 4H swing = strict 2-bar fractal on 4H bars
+  spot_rest_url: https://api.binance.com
+  spot_poll_offset_s: 5.0    # poll spot klines this many seconds after each minute
+  spot_pace_s: 1.0           # seconds between spot REST requests (weight 2 each)
+  spot_flush_minutes: 2      # persist the spot store
+  spot_weight_budget_1m: 300 # pause when the spot IP weight used this minute reaches this
+  loop_minutes: 5            # recompute the shadow log every N minutes
+  badge_window_min: 60       # dashboard badge: spot vs perp delta over the last N minutes
+  badge_min_imbalance: 0.05  # |delta / volume| below this counts as flat
+  badge_lead_factor: 2.0     # one side "leads" when its |imbalance| is >= 2x the other's
+  cvd_min_coverage: 0.98     # chart CVD point shown only when >= 98 % of its window's minutes exist

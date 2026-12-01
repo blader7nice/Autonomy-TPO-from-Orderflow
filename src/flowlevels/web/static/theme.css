@@ -45,6 +45,16 @@
   --zone-long-used-edge: rgba(46, 189, 133, 0.3);
   --zone-short-used: rgba(246, 70, 93, 0.045);
   --zone-short-used-edge: rgba(246, 70, 93, 0.3);
+  /* HTF (4H / daily) zones, display only (D-058): lighter fill, strong 2px border */
+  --zone-htf-long: rgba(46, 189, 133, 0.07);
+  --zone-htf-long-edge: rgba(46, 189, 133, 0.85);
+  --zone-htf-short: rgba(246, 70, 93, 0.07);
+  --zone-htf-short-edge: rgba(246, 70, 93, 0.85);
+  --zone-htf-long-used-edge: rgba(46, 189, 133, 0.4);
+  --zone-htf-short-used-edge: rgba(246, 70, 93, 0.4);
+  /* spot vs perp CVD lines (validated on --surface: CVD dE 25.0, normal 29.5, contrast 5.7) */
+  --cvd-spot: #2f9be0;
+  --cvd-perp: #dd7a1c;
   /* variant identity (validated: worst CVD dE 13.4, normal 20.3; always direct-labeled) */
   --v-a: #9887ef;
   --v-b: #22d3ee;
@@ -289,7 +299,7 @@ tbody tr.click:hover { background: var(--surface-2); }
 tbody tr:last-child td { border-bottom: 0; }
 
 /* ------------------------------------------------------------------ chart page */
-.chart-wrap { position: relative; height: calc(100vh - var(--statusbar-h) - 250px); min-height: 420px; border-radius: var(--r3); overflow: hidden; border: 1px solid var(--border); background: var(--surface); }
+.chart-wrap { position: relative; height: calc(100vh - var(--statusbar-h) - 420px); min-height: 420px; border-radius: var(--r3); overflow: hidden; border: 1px solid var(--border); background: var(--surface); }
 .chart-el { position: absolute; inset: 0; }
 .ohlc { position: absolute; top: 8px; left: 8px; z-index: 3; background: color-mix(in srgb, var(--surface) 88%, transparent); border-radius: 6px; padding: 4px 8px; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--fs-sm); color: var(--text-2); pointer-events: none; font-variant-numeric: tabular-nums; max-width: calc(100% - 90px); }
 .ohlc b { color: var(--text); font-weight: 600; }
@@ -306,6 +316,20 @@ tbody tr:last-child td { border-bottom: 0; }
 .readout .kvp { white-space: nowrap; }
 .readout .k { color: var(--muted); margin-right: 4px; }
 .readout .off { margin-left: 6px; color: var(--amber); font-size: var(--fs-xs); font-weight: 600; }
+/* spot vs perp CVD pane under the price chart (D-058) */
+.cvd-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 12px 4px 8px; font-size: var(--fs-sm); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.cvd-head .cvd-title { font-weight: 600; color: var(--text); }
+.cvd-head .key { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.cvd-head .key i { width: 14px; height: 0; border-top: 2px solid; display: inline-block; }
+.cvd-head .spacer { flex: 1; }
+.cvd-head .seg button { min-height: 26px; padding: 0 10px; font-size: var(--fs-xs); }
+.cvd-head .cov { font-size: var(--fs-xs); color: var(--muted); }
+.cvd-wrap { position: relative; height: 150px; border-radius: var(--r3); overflow: hidden; border: 1px solid var(--border); background: var(--surface); }
+.cvd-badge { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; background: var(--surface-3); color: var(--text-2); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; }
+.cvd-badge i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.cvd-badge.warn { background: var(--amber-bg); color: var(--amber); }
+.cvd-badge.warn i { background: var(--amber); }
+.legend i.box.htf { border-width: 2px; }
 .legend { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); font-size: var(--fs-xs); color: var(--muted); padding: 12px 4px 0; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 14px; height: 0; border-top: 2px solid; display: inline-block; }
@@ -414,6 +438,9 @@ p.note code { font-family: var(--mono); color: var(--text-2); }
   .tabbar a.active svg { color: var(--accent-strong); }
   .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
   .chart-wrap { height: 54vh; min-height: 320px; }
+  .cvd-wrap { height: 120px; }
+  .cvd-head { gap: 6px 10px; font-size: var(--fs-xs); }
+  .cvd-head .spacer { display: none; }
   .chips.sym { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); width: 100%; gap: 6px; }
   .chips.sym .chip { padding: 0; min-height: 40px; }
   .page-head .seg { flex: 1; }

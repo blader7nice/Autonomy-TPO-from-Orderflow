@@ -1,6 +1,6 @@
 // Paper Terminal: single-page dashboard (no build step). Data from the read-only API; live
 // refresh when the WebSocket reports a database change.
-import { token, precision, baseChart, candles, emaSeries, Bands, poiBand, usedBand, priceLine, sparkline, PaneLabels, stepTo, valueAt } from "./charts.js";
+import { token, precision, baseChart, candles, emaSeries, Bands, poiBand, usedBand, htfBand, fmtQty, priceLine, sparkline, PaneLabels, stepTo, valueAt } from "./charts.js";
 
 // ------------------------------------------------------------------ icons
 const I = {
@@ -187,7 +187,16 @@ function zoneWhy(z) {
   if (z.reason === "first_test") return `Pierwszy test ${t(z.touch)}: cena dotknęła bliższej krawędzi. Reguły biorą tylko pierwszy test, więc nie jest to już świeży POI.`;
   return `Aktywny POI do ${t(z.expires)}.`;
 }
+const htfName = (z) => `Strefa ${z.dir > 0 ? "popytu" : "podaży"} ${z.tf === "1d" ? "D" : "4H"}`;
 function zoneTip(sym, b) {
+  if (b.htf) {
+    const z = b.htf;
+    const why = z.touch
+      ? `Zużyta ${fTime(z.touch)} UTC: pierwsze dotknięcie bliższej krawędzi.`
+      : "Aktywna do pierwszego dotknięcia (bez limitu 168 h).";
+    return `<b>${htfName(z)}</b><span class="st">${z.touch ? "zużyta" : "świeża"}</span><br>
+      <span class="num">${fPx(sym, z.low)} – ${fPx(sym, z.high)}</span> · utworzona ${fTime(z.created)} UTC<br>${why}<br><span class="muted">Tylko podgląd: żadna reguła wariantów a–e jej nie używa.</span>`;
+  }
   if (b.zone) {
     const z = b.zone;
     return `<b>${zName(z.dir, z.tf)}</b><span class="st">${ZST[z.status] || z.status}</span><br>
@@ -210,6 +219,7 @@ const ChartPage = {
     this.symbol = LS.get("symbol", "BTCUSDT");
     this.tf = LS.get("tf", "30m");
     this.used = LS.get("usedZones", "0") === "1";
+    this.cvdMode = LS.get("cvdMode", "day") === "24h" ? "24h" : "day";
     const syms = S.summary?.symbols || ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT"];
     if (!syms.includes(this.symbol)) this.symbol = syms[0];
     el.innerHTML = `<div class="page">${demoBanner()}
@@ -221,7 +231,9 @@ const ChartPage = {
       </div>
       <div class="split">
         <div style="min-width:0"><div class="readout" id="ohlc"></div><div class="chart-wrap"><div class="chart-el" id="chart"></div><div class="zone-tip" id="ztip" hidden></div></div>
-          <div class="legend"><span><i style="border-color:${token("--green")}"></i>▲▼ entry (variant)</span><span><i style="border-color:${token("--ema4")}"></i>4H EMA50</span><span><i class="dash" style="border-color:${token("--emad")}"></i>Daily EMA50</span><span><i class="box" style="border-color:${token("--zone-long-edge")};background:${token("--zone-long")}"></i>Demand POI</span><span><i class="box" style="border-color:${token("--zone-short-edge")};background:${token("--zone-short")}"></i>Supply POI</span><span><i class="dash" style="border-color:${token("--level")}"></i>TPO level</span><span id="lg-used"${this.used ? "" : " hidden"}><i class="box used" style="border-color:${token("--zone-long-used-edge")};background:${token("--zone-long-used")}"></i>zużyta strefa</span><span>↑↓ value off-scale</span><span><i class="box" style="border-color:${token("--muted")};border-radius:50%;width:10px"></i>skipped setup</span></div>
+          <div class="cvd-head"><span class="cvd-title">CVD</span><span class="key"><i style="border-color:${token("--cvd-spot")}"></i>CVD spot</span><span class="key"><i style="border-color:${token("--cvd-perp")}"></i>CVD perp</span><span id="cvd-val"></span><span class="spacer"></span><span id="cvd-badge"></span><div class="seg" id="cvdm">${[["day", "dzień UTC"], ["24h", "24h"]].map(([m, l]) => `<button class="${m === this.cvdMode ? "active" : ""}" data-m="${m}">${l}</button>`).join("")}</div></div>
+          <div class="cvd-wrap"><div class="chart-el" id="cvd"></div></div>
+          <div class="legend"><span><i class="box htf" style="border-color:${token("--zone-htf-long-edge")};background:${token("--zone-htf-long")}"></i>strefa 4H / D (do 1. dotknięcia)</span><span><i style="border-color:${token("--green")}"></i>▲▼ entry (variant)</span><span><i style="border-color:${token("--ema4")}"></i>4H EMA50</span><span><i class="dash" style="border-color:${token("--emad")}"></i>Daily EMA50</span><span><i class="box" style="border-color:${token("--zone-long-edge")};background:${token("--zone-long")}"></i>Demand POI</span><span><i class="box" style="border-color:${token("--zone-short-edge")};background:${token("--zone-short")}"></i>Supply POI</span><span><i class="dash" style="border-color:${token("--level")}"></i>TPO level</span><span id="lg-used"${this.used ? "" : " hidden"}><i class="box used" style="border-color:${token("--zone-long-used-edge")};background:${token("--zone-long-used")}"></i>zużyta strefa</span><span>↑↓ value off-scale</span><span><i class="box" style="border-color:${token("--muted")};border-radius:50%;width:10px"></i>skipped setup</span></div>
         </div>
         <div class="grid" id="side">${skel(180)}${skel(120)}</div>
       </div></div>`;
@@ -247,13 +259,21 @@ const ChartPage = {
       el.querySelector("#lg-used").hidden = !this.used;
       if (this.data) { this.drawBands(); this.side(this.data); }
     });
+    el.querySelector("#cvdm").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-m]");
+      if (!b) return;
+      this.cvdMode = b.dataset.m; LS.set("cvdMode", this.cvdMode);
+      el.querySelectorAll("#cvdm button").forEach((c) => c.classList.toggle("active", c === b));
+      this.refreshCvd();
+    });
     this.chart = baseChart(el.querySelector("#chart"));
+    this.initCvd(el.querySelector("#cvd"));
     this.fit = true;
     this.lines = [];
     this.bands = new Bands();
     this.labels = new PaneLabels();
     this.idx = new Map();
-    this.chart.subscribeCrosshairMove((p) => { this.ohlc(p); this.tip(p); });
+    this.chart.subscribeCrosshairMove((p) => { this.ohlc(p); this.tip(p); this.cvdCross(p); });
     await this.refresh();
   },
   usedZones() {
@@ -265,7 +285,8 @@ const ChartPage = {
     const used = this.used ? this.usedZones().map(usedBand) : [];
     const live = d.overlay.pois.map((p) => ({ ...poiBand(p), tip: true }));
     for (const b of used) b.tip = true;
-    this.bands.set([...used, ...live], times, () => this.labels.drawnWidth ?? this.labels.maxWidth());
+    const htf = ((d.htf || {}).zones || []).filter((z) => z.status === "fresh" || this.used).map(htfBand);
+    this.bands.set([...htf, ...used, ...live], times, () => this.labels.drawnWidth ?? this.labels.maxWidth());
   },
   // Zone tooltip under the crosshair (mouse hover or tap).
   tip(param) {
@@ -368,6 +389,7 @@ const ChartPage = {
     const last = d.bars.length ? d.bars[d.bars.length - 1][4] : null;
     if (!this.cs || this.csSym !== sym) {
       if (this.cs) { this.chart.removeSeries(this.cs); this.chart.removeSeries(this.e4); this.chart.removeSeries(this.ed); }
+      for (const c of [this.chart, this.cvd]) c?.applyOptions({ rightPriceScale: { minimumWidth: 0 } }); // re-measured by alignScales
       this.cs = candles(this.chart, sym, last);
       this.cs.attachPrimitive(this.bands);
       this.cs.attachPrimitive(this.labels);
@@ -407,6 +429,11 @@ const ChartPage = {
       if (p.tp2 != null && p.exit2 !== "trail") add(p.tp2, "TP2", token("--green"), 2);
     }
     const lb = d.bars[d.bars.length - 1];
+    if (lb) {
+      for (const z of this.nearHtf(lb[4])) {
+        items.push({ price: z.near, name: z.tf === "1d" ? "strefa D" : "strefa 4H", text: fPx(sym, z.near), bg: token("--surface-3"), fg: token("--text-2"), lc: token(z.dir > 0 ? "--zone-htf-long-edge" : "--zone-htf-short-edge"), clamp: true, prio: 1, group: "htf" + z.dir });
+      }
+    }
     if (lb) items.push({ price: lb[4], name: "", text: fPx(sym, lb[4]), bg: lb[4] >= lb[1] ? token("--green") : token("--red"), fg: token("--bg"), prio: 9, price_always: true });
     this.labels.set(items, this.el.querySelector("#chart").clientWidth < 560);
     this.drawBands();
@@ -427,6 +454,98 @@ const ChartPage = {
     if (this.fit) { this.view(bars.length); this.fit = false; } else this.fitLabels();
     this.ohlc(null);
     this.side(d);
+    this.refreshCvd();
+  },
+  // Fresh HTF zones nearest to the price: the closest one above and the closest one below.
+  nearHtf(px) {
+    const z = ((this.data?.htf || {}).zones || []).filter((x) => x.status === "fresh");
+    const up = z.filter((x) => x.low > px).sort((a, b) => a.low - b.low)[0];
+    const dn = z.filter((x) => x.high < px).sort((a, b) => b.high - a.high)[0];
+    return [up, dn].filter(Boolean);
+  },
+  // ---------------------------------------------------------------- CVD pane (D-058)
+  initCvd(host) {
+    this.cvd = baseChart(host, { timeScale: { visible: false } });
+    this.cvd.applyOptions({ rightPriceScale: { scaleMargins: { top: 0.12, bottom: 0.12 } }, handleScale: false, handleScroll: false });
+    this.cvdFmt = { type: "custom", minMove: 1e-9, formatter: fmtQty };
+    // base series: 0 at every bar (transparent) - the time points of the price chart (so the
+    // logical ranges line up), the zero line, and the crosshair anchor
+    this.cvdBase = this.cvd.addLineSeries({ color: "rgba(0,0,0,0)", lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: this.cvdFmt });
+    this.cvdBase.createPriceLine({ price: 0, color: token("--border-strong"), lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+    this.cvdPool = { spot: [], perp: [] };
+    let busy = false;
+    this.chart.timeScale().subscribeVisibleLogicalRangeChange((r) => {
+      if (!r || busy || !this.cvd) return;
+      busy = true; this.cvd.timeScale().setVisibleLogicalRange(r); busy = false;
+    });
+  },
+  async refreshCvd() {
+    const sym = this.symbol, tf = this.tf, mode = this.cvdMode;
+    let c;
+    try {
+      c = await api(`/api/cvd/${sym}/${tf}?mode=${mode}`);
+    } catch (e) {
+      this.el.querySelector("#cvd-badge").innerHTML = `<span class="cvd-badge warn"><i></i>CVD: błąd (${esc(e.message)})</span>`;
+      return;
+    }
+    if (!this.cvd || sym !== this.symbol || tf !== this.tf || mode !== this.cvdMode || c.empty) return;
+    this.cvdData = c;
+    this.cvdBase.setData(c.times.map((t) => ({ time: t, value: 0 })));
+    this.cvdLine("spot", c.times, c.spot, token("--cvd-spot"));
+    this.cvdLine("perp", c.times, c.perp, token("--cvd-perp"));
+    this.cvdIdx = new Map(c.times.map((t, i) => [t, i]));
+    const r = this.chart.timeScale().getVisibleLogicalRange();
+    if (r) this.cvd.timeScale().setVisibleLogicalRange(r);
+    this.alignScales();
+    this.cvdCross(null);
+    const b = c.badge || {};
+    const pct = (x) => `${x >= 0 ? "+" : MINUS}${Math.abs(100 * x).toFixed(1)}%`;
+    const tipTxt = b.state ? `Ostatnie ${b.minutes} min do ${fTime(b.end)} UTC. Spot: delta ${fmtQty(b.spot_delta)} (${pct(b.spot_imb)} wolumenu), perp: delta ${fmtQty(b.perp_delta)} (${pct(b.perp_imb)}). Tylko podgląd, nie wpływa na reguły.` : "";
+    const dot = b.state === "spot prowadzi" ? token("--cvd-spot") : b.state === "perp prowadzi" ? token("--cvd-perp") : null;
+    const cov = (ms) => (ms ? `${fTime(ms - 60000)} UTC` : "brak");
+    const covTxt = `Dane do: spot ${cov(c.spot_end)}, perp ${cov(c.perp_end)}.`;
+    const newest = Math.max(c.spot_end || 0, c.perp_end || 0);
+    const stale = [["spot", c.spot_end], ["perp", c.perp_end]].filter(([, e]) => !e || newest - e > 5 * 60000).map(([k]) => k);
+    this.el.querySelector("#cvd-badge").innerHTML = (b.state
+      ? `<span class="cvd-badge${b.state === "rozbieżne" ? " warn" : ""}" title="${esc(tipTxt + " " + covTxt)}"><i${dot ? ` style="background:${dot}"` : ""}></i>60 min: ${esc(b.state)}</span>`
+      : `<span class="cvd-badge" title="${esc("Za mało danych spot lub perp w ostatniej godzinie. " + covTxt)}"><i></i>60 min: brak danych</span>`)
+      + (stale.length ? ` <span class="cov" title="${esc(covTxt)}">opóźnione: ${stale.join(", ")}</span>` : "");
+  },
+  // One line series per run of values: a v4 line would bridge a data gap with a straight segment.
+  cvdLine(key, times, vals, color) {
+    const runs = [];
+    let cur = null;
+    times.forEach((t, i) => {
+      if (vals[i] == null) { cur = null; return; }
+      if (!cur) { cur = []; runs.push(cur); }
+      cur.push({ time: t, value: vals[i] });
+    });
+    const pool = this.cvdPool[key];
+    while (pool.length < runs.length) pool.push(this.cvd.addLineSeries({ color, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerRadius: 3, priceFormat: this.cvdFmt }));
+    while (pool.length > runs.length) this.cvd.removeSeries(pool.pop());
+    runs.forEach((r, i) => { pool[i].setData(r); pool[i].applyOptions({ lastValueVisible: i === runs.length - 1 }); });
+  },
+  // The CVD pane's price axis as wide as the main chart's, so the two time axes line up.
+  alignScales() {
+    requestAnimationFrame(() => {
+      if (!this.cvd || !this.chart) return;
+      const w = Math.max(this.chart.priceScale("right").width(), this.cvd.priceScale("right").width());
+      if (!w) return;
+      this.chart.applyOptions({ rightPriceScale: { minimumWidth: w } });
+      this.cvd.applyOptions({ rightPriceScale: { minimumWidth: w } });
+    });
+  },
+  cvdCross(param) {
+    const c = this.cvdData, box = this.el.querySelector("#cvd-val");
+    if (!c || !box || !this.cvd) return;
+    let i = c.times.length - 1;
+    const t = param && param.time != null ? param.time : null;
+    if (t != null && this.cvdIdx.has(t)) {
+      i = this.cvdIdx.get(t);
+      this.cvd.setCrosshairPosition(c.spot[i] ?? c.perp[i] ?? 0, t, this.cvdBase);
+    } else this.cvd.clearCrosshairPosition();
+    if (i < 0) { box.textContent = ""; return; }
+    box.innerHTML = `<span class="muted">${c.mode === "day" ? "od 00:00 UTC" : "24 h"}:</span> spot <b>${fmtQty(c.spot[i])}</b> · perp <b>${fmtQty(c.perp[i])}</b>`;
   },
   side(d) {
     const ov = d.overlay, b = ov.bias || {};
@@ -450,6 +569,11 @@ const ChartPage = {
     const pois = ov.pois.length
       ? ov.pois.slice(0, 8).map((p) => `<div class="row poi-row"><span class="badge ${p.dir > 0 ? "long" : "short"}">${p.dir > 0 ? "DEMAND" : "SUPPLY"}</span><div class="grow"><div class="text-2">${esc(p.kind.replace("_", " "))}${p.state === "testing" ? ' <span class="badge pending testing">TESTING</span>' : ""}</div><div class="num muted px">${fPx(this.symbol, p.near)}${p.near !== p.far ? " – " + fPx(this.symbol, p.far) : ""}</div></div></div>`).join("")
       : empty("No fresh POI", "All POIs in range have had their first test.", true);
+    const lastPx = d.bars.length ? d.bars[d.bars.length - 1][4] : null;
+    const hz = ((d.htf || {}).zones || []).filter((z) => z.status === "fresh");
+    const dist = (z) => (lastPx == null ? 0 : z.low > lastPx ? z.low - lastPx : z.high < lastPx ? lastPx - z.high : 0);
+    const hrows = hz.slice().sort((a, b2) => dist(a) - dist(b2)).slice(0, 8).map((z) => `<div class="row poi-row"><span class="badge ${z.dir > 0 ? "long" : "short"}">${z.dir > 0 ? "POPYT" : "PODAŻ"}</span><div class="grow"><div class="text-2">${z.tf === "1d" ? "D" : "4H"} · od ${fTime(z.created)}</div><div class="num muted px">${fPx(this.symbol, z.low)} – ${fPx(this.symbol, z.high)}</div></div><span class="right num muted">${lastPx ? (z.low > lastPx ? "+" : MINUS) + ((100 * dist(z)) / lastPx).toFixed(1) + "%" : ""}</span></div>`).join("");
+    const htfCard = `<div class="card"><div class="card-head"><h3>Strefy HTF (4H / D)</h3><span class="spacer muted" style="font-size:12px">świeże z ${Math.round((d.htf || {}).lookback_days || 150)} dni · najbliższe</span></div><div class="rows">${(d.htf || {}).error ? empty("", "Strefy HTF niedostępne.", true) : hrows || empty("", "Brak świeżych stref 4H / D.", true)}</div><p class="muted note" style="margin:8px 0 0">Tylko podgląd (D-058): bez limitu 168 h, do pierwszego dotknięcia. Reguły wariantów a–e ich nie używają.</p></div>`;
     let usedCard = "";
     if (this.used) {
       const uz = this.usedZones().slice().sort((a, b2) => b2.changed - a.changed);
@@ -460,10 +584,10 @@ const ChartPage = {
     this.el.querySelector("#side").innerHTML = `
       <div class="card"><div class="card-head"><h3>Bias at the last close</h3></div><div class="rows">${checks || empty("Not enough data", "", true)}</div>${vals}</div>
       <div class="card"><div class="card-head"><h3>Open positions</h3><span class="spacer badge">${d.positions.length}</span></div><div class="rows">${pos}</div></div>
-      <div class="card"><div class="card-head"><h3>Fresh POIs</h3><span class="spacer muted" style="font-size:12px">nearest first</span></div><div class="rows">${pois}</div></div>${usedCard}`;
+      <div class="card"><div class="card-head"><h3>Fresh POIs</h3><span class="spacer muted" style="font-size:12px">nearest first</span></div><div class="rows">${pois}</div></div>${htfCard}${usedCard}`;
     flash(this.el);
   },
-  destroy() { this.chart?.remove(); this.chart = null; this.cs = null; },
+  destroy() { this.chart?.remove(); this.cvd?.remove(); this.chart = null; this.cvd = null; this.cs = null; },
 };
 
 // ------------------------------------------------------------------ positions page

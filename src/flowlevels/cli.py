@@ -1176,6 +1176,70 @@ def _cmd_iter5_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_shadow(args: argparse.Namespace) -> int:
+    """Spot kline feed + HTF / spot-vs-perp research shadow log (D-058). Display and research
+    only: never reads or writes the paper ledger."""
+    from flowlevels.paper import notify
+    from flowlevels.shadow import service
+
+    settings, cfg = _setup()
+    notify.quiet_http_logs()
+    try:
+        return service.run(cfg, settings.data_dir, _adapter(settings), once=args.once)
+    except BlockingIOError:
+        print("Another spot store writer is running (flowlevels shadow service?).")
+        return 2
+
+
+def _cmd_spot_fill(args: argparse.Namespace) -> int:
+    """Spot 1m klines (with taker-buy volume) from data.binance.vision into data/spot_klines."""
+    from flowlevels.shadow import service, spot
+
+    settings, cfg = _setup()
+    start, end = dt.date.fromisoformat(args.start), dt.date.fromisoformat(args.end)
+    if start < cfg.shadow.log_start:
+        print(f"--start before shadow.log_start {cfg.shadow.log_start} (hold-out): refused")
+        return 2
+    root = service.spot_root(settings.data_dir)
+
+    async def go() -> int:
+        adapter = _adapter(settings)
+        try:
+            for s in args.symbols or cfg.shadow.symbols:
+                n = await spot.fill_history(adapter, root, s, start, end,
+                                            settings.data_dir / "tmp_raw" / "spot")  # fmt: skip
+                print(f"{s}: {n} minutes written")
+        finally:
+            await adapter.aclose()
+        return 0
+
+    try:
+        with spot.writer_lock(root):
+            return _run(go())
+    except BlockingIOError:
+        print("Another spot store writer is running (stop the flowlevels-shadow service first).")
+        return 2
+
+
+def _cmd_spot_validate(args: argparse.Namespace) -> int:
+    """Spot kline delta vs spot aggTrades over the last N minutes (D-058 step 5)."""
+    from pathlib import Path
+
+    from flowlevels.shadow import spot, validate
+
+    _, cfg = _setup()
+    rest = spot.SpotRest(cfg.shadow.spot_rest_url, cfg.shadow.spot_weight_budget_1m)
+    out = {"commit": git_commit(), "config_hash": config_hash(cfg), "results": []}
+    for s in args.symbols:
+        r = validate.run(rest, s, args.minutes)
+        out["results"].append(r)  # type: ignore[attr-defined]
+        print(json.dumps(r))
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(json.dumps(out, indent=1))
+    return 0
+
+
 Handler = Callable[[argparse.Namespace], int]
 
 
@@ -1240,6 +1304,16 @@ def build_parser() -> argparse.ArgumentParser:
         "import", help="import a CSV (ts_utc,symbol,side,zone,entry,sl,tp,note,source)"
     )
     ci.add_argument("file")
+    p = add("shadow", _cmd_shadow, "Spot feed + HTF / spot-vs-perp shadow log (D-058)")
+    p.add_argument("--once", action="store_true", help="one fill + log cycle, then exit")
+    p = add("spot-fill", _cmd_spot_fill, "Spot 1m klines + taker-buy volume (data.binance.vision)")
+    p.add_argument("--start", required=True)
+    p.add_argument("--end", required=True)
+    p.add_argument("--symbols", nargs="+", default=None)
+    p = add("spot-validate", _cmd_spot_validate, "Spot kline delta vs spot aggTrades (D-058)")
+    p.add_argument("--symbols", nargs="+", default=["BTCUSDT", "ETHUSDT"])
+    p.add_argument("--minutes", type=int, default=60)
+    p.add_argument("--out", default=None, help="write the JSON result here")
     p = add("paper-run", _cmd_paper_run, "Live paper engine (no orders): klines -> rules -> ledger")
     p.add_argument("--db", default=None, help="SQLite path (default data/paper/paper.sqlite)")
     p.add_argument("--max-loops", type=int, default=None, help="stop after N minutes (tests)")
