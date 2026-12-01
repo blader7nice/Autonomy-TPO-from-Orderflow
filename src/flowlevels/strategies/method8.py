@@ -77,6 +77,7 @@ class Spec:
     orderflow: bool = True  # rule 5a
     premium: bool = True  # rule 2
     v2: bool = False  # the D-062 rule set (variant f)
+    v3: bool = False  # with v2: the D-064 changes (double sweep, internal TS); research only
 
     @property
     def key(self) -> str:
@@ -91,7 +92,8 @@ SPECS = {
 
 
 SPEC_V2 = Spec("v2", v2=True)  # P8|v2 (D-062); not one of the ITERATION-8 research configs
-SPEC_BY_KEY = {s.key: s for s in [*SPECS.values(), SPEC_V2]}
+SPEC_V3 = Spec("v3", v2=True, v3=True)  # P8|v3 (D-064), research only
+SPEC_BY_KEY = {s.key: s for s in [*SPECS.values(), SPEC_V2, SPEC_V3]}
 
 
 def specs(cfg: AppConfig) -> list[Spec]:
@@ -425,6 +427,49 @@ def htf_fresh(ctx: Context, cfg: AppConfig, t: int) -> list[Any]:
     return [z for z in ctx.htf if z.created <= t and (z.touch is None or z.touch >= t)]
 
 
+def double_sweep(ctx: Context, cfg: AppConfig, i: int, d: int, liq_at: dict[int, list[Liq]]
+                 ) -> tuple[int, list[tuple[float, str, int]]]:  # fmt: skip
+    """P8|v3 change 1 (D-064): (first sweep bar a, swept references) if 15m bar i is the second
+    sweep of an eligible level H as known at the open of bar a (intact then): high[a] > H >
+    close[a], high[i] > H > close[i], i >= a + min_bars_between, same UTC day, bar i opens at /
+    after `second_sweep_from_min`, every bar between closes <= H. The latest such a; (-1, [])
+    if none. Short described, long mirrors. Reads only bars <= i."""
+    v3 = cfg.iteration8v3
+    b = ctx.b15
+    ti = int(b.ts[i])
+    d0 = ti // DAY * DAY
+    if ti < d0 + v3.second_sweep_from_min * MIN:
+        return -1, []
+    kinds = set(v3.levels)
+
+    def swept(k: int, h: float) -> bool:
+        if d < 0:
+            return bool(b.h[k] > h and b.c[k] < h)
+        return bool(b.l[k] < h and b.c[k] > h)
+
+    for a in range(i - v3.min_bars_between, -1, -1):
+        ta = int(b.ts[a])
+        if ta < d0:
+            break
+        if a not in liq_at:
+            liq_at[a] = liquidity(ctx, cfg, ta)
+        out: list[tuple[float, str, int]] = []
+        for lv in liq_at[a]:
+            h = lv.price
+            if lv.kind not in kinds or d not in lv.sides or not (swept(a, h) and swept(i, h)):
+                continue
+            mid = b.c[a + 1 : i]
+            if len(mid) and ((mid.max() > h) if d < 0 else (mid.min() < h)):
+                continue
+            if not intact(ctx, lv, d, ta):
+                continue
+            jb = int(np.searchsorted(b.ts, lv.bar_ts)) if lv.bar_ts >= 0 else -1
+            out.append((h, lv.kind, jb))
+        if out:
+            return a, out
+    return -1, []
+
+
 # --------------------------------------------------------------------------- candidates
 
 
@@ -454,6 +499,7 @@ class Cand:
     refs: list[tuple[float, str]] = field(default_factory=list)  # swept SFP references
     div_bars: list[int] = field(default_factory=list)  # 15m bars of swept swings / extremes
     swing_ts: int = 0
+    first_bar: int = -1  # P8|v3: the first sweep bar a
     dsum: float = float("nan")  # 1m delta from the close of the X minute to the entry
     delta_ok: bool = False
 
@@ -514,8 +560,8 @@ def candidates(ctx: Context, cfg: AppConfig, sl: list[Spec],
     it). `counts[spec][stage]` counts the funnel; a rule a spec does not use passes through.
     All specs in `sl` are of one kind: ITERATION-8 (D-055) or P8|v2 (D-062, rules a and b).
     `trace[(bar open, d)]`: every bar's stage results (diagnostics)."""
-    v2 = any(sp.v2 for sp in sl)
-    assert all(sp.v2 == v2 for sp in sl), "P8|v2 never shares candidates with D-055 specs"
+    v2, v3 = any(sp.v2 for sp in sl), any(sp.v3 for sp in sl)
+    assert all((sp.v2, sp.v3) == (v2, v3) for sp in sl), "one rule-set kind per candidate pass"
     i8 = cfg.iteration8
     b15 = ctx.b15
     T = b15.ts + M15
@@ -575,7 +621,8 @@ def candidates(ctx: Context, cfg: AppConfig, sl: list[Spec],
                                                        float(vw[iv]), w0, w0 + WEEK))  # fmt: skip
         sv, sj = sfp_swings(b15, i8.sfp_fractal_n, i8.sfp_lookback_bars, d)
         refs: dict[int, list[tuple[float, str, int]]] = {}
-        if v2:  # rule b: liquidity levels as point POIs and as SFP references
+        first: dict[int, int] = {}  # P8|v3: first sweep bar per entry bar
+        if v2:  # rule b: liquidity levels as point POIs and as SFP references (v3: POIs only)
             for i_ in idx[bias[idx] & prem[idx]]:
                 i = int(i_)
                 t_i = int(b15.ts[i])
@@ -590,16 +637,22 @@ def candidates(ctx: Context, cfg: AppConfig, sl: list[Spec],
                         )
                     swept = ((b15.h[i] > lv.price) & (b15.c[i] < lv.price) if d < 0
                              else (b15.l[i] < lv.price) & (b15.c[i] > lv.price))  # fmt: skip
-                    if swept:
+                    if swept and not v3:
                         jb = int(np.searchsorted(b15.ts, lv.bar_ts)) if lv.bar_ts >= 0 else -1
                         refs.setdefault(i, []).append((lv.price, lv.kind, jb))
+                if v3:  # D-064 (1): the second sweep of a level swept before
+                    a_, rr_ = double_sweep(ctx, cfg, i, d, liq_at)
+                    if rr_:
+                        refs[i], first[i] = rr_, a_
         for i_ in idx:
             i = int(i_)
+            sfp_i = (i in refs) if v3 else (bool(np.isfinite(sv[i])) or i in refs)
             st = {"candidates": True, "bias": bool(bias[i]), "premium": bool(prem[i]),
-                  "poi": i in poi_hit, "sfp": bool(np.isfinite(sv[i])) or i in refs}  # fmt: skip
+                  "poi": i in poi_hit, "sfp": sfp_i}  # fmt: skip
             if trace is not None:
                 trace[(int(b15.ts[i]), d)] = {**st, "refs": refs.get(i, []),
-                                              "swing": float(sv[i]), "pois": poi_hit.get(i, [])}  # fmt: skip
+                                              "swing": float(sv[i]), "pois": poi_hit.get(i, []),
+                                              "first_sweep": first.get(i, -1)}  # fmt: skip
             for sp in sl:
                 alive = True
                 for stage in order:
@@ -613,7 +666,7 @@ def candidates(ctx: Context, cfg: AppConfig, sl: list[Spec],
                                 poi_hit[i], int(sj[i]), float(sv[i]), float(x[i])))  # fmt: skip
             elif st["bias"] and st["premium"] and st["poi"] and st["sfp"]:
                 rr = list(refs.get(i, []))
-                if np.isfinite(sv[i]):
+                if np.isfinite(sv[i]) and not v3:
                     rr.append((float(sv[i]), "swing_15m", int(sj[i])))
                 # the reported swing S = the highest swept reference (short; lowest for long)
                 top = max(rr, key=lambda z: -d * z[0])
@@ -622,6 +675,7 @@ def candidates(ctx: Context, cfg: AppConfig, sl: list[Spec],
                 c.refs = [(z[0], z[1]) for z in rr]
                 c.div_bars = sorted({z[2] for z in rr if 0 <= z[2] < i})
                 c.swing_ts = int(b15.ts[c.swing_bar])
+                c.first_bar = first.get(i, -1)
                 out.append(c)
     out.sort(key=lambda c: (int(b15.ts[c.i]), c.d))
     return out
@@ -691,9 +745,14 @@ def detail2(ctx: Context, c: Cand, cfg: AppConfig) -> None:
     fh, fl = m4.fractals(b15.h, b15.l, n)
     flag, val = (fl, b15.l) if c.d < 0 else (fh, b15.h)
     js = np.nonzero(flag[: max(c.i - n + 1, 0)])[0]  # j + n <= i: confirmed by T
+    if c.first_bar >= 0:  # P8|v3 (D-064 change 2): internal swing between the two sweeps
+        js = js[js > c.first_bar]
     if not len(js):
         return
-    lvl = float(val[js[-1]])
+    if c.first_bar >= 0:  # the nearest to price: highest low (short) / lowest high (long)
+        lvl = float(val[js].max() if c.d < 0 else val[js].min())
+    else:
+        lvl = float(val[js[-1]])
     c.mss_level = lvl
     for k in range(c.i, len(b15.ts)):
         close_t = int(b15.ts[k]) + M15
@@ -863,7 +922,11 @@ def trades(
     for s in sl:
         counts.setdefault(s.name, dict.fromkeys(STAGES, 0))
     rows: list[dict[str, Any]] = []
-    for grp in ([s for s in sl if not s.v2], [s for s in sl if s.v2]):
+    for grp in (
+        [s for s in sl if not s.v2],
+        [s for s in sl if s.v2 and not s.v3],
+        [s for s in sl if s.v3],
+    ):
         if grp:
             rows += _trades(ctx, cfg, grp, signals, counts)
     return rows
@@ -975,7 +1038,7 @@ def _trades(
             pattern = "+".join(k for k, v in flags if v) or "none"
             row = (
                 {
-                    "symbol": ctx.symbol, "config": sp.key, "trigger": "SFP2" if v2 else "SFP", "k": i8.stop_k_atr,
+                    "symbol": ctx.symbol, "config": sp.key, "trigger": _trigger(sp), "k": i8.stop_k_atr,
                     "exit2": "be", "direction": d, "decision_ts": et, "entry_ts": et,
                     "session": et // DAY * DAY, "entry": f.entry, "stop": f.stop,
                     "r_unit": f.r_unit, "far": c.extreme, "stop_anchor": c.extreme, "atr1h": a1h,
@@ -994,6 +1057,8 @@ def _trades(
                 }
             )  # fmt: skip
             if v2:
+                if c.first_bar >= 0:
+                    row["first_sweep_ts"] = int(ctx.b15.ts[c.first_bar])
                 row.update({"swing_ts": c.swing_ts, "mss_step": M15,
                             "sfp_refs": ";".join(f"{k}:{x:g}" for x, k in c.refs),
                             "delta_sum": c.dsum, "biasd": int(ctx.biasd[kd])})  # fmt: skip
@@ -1010,9 +1075,13 @@ def _pois_str(pois: list[POI]) -> str:
     return ";".join(seen)
 
 
+def _trigger(sp: Spec) -> str:
+    return "SFP3" if sp.v3 else "SFP2" if sp.v2 else "SFP"
+
+
 def _signal(symbol: str, sp: Spec, c: Cand, et: int, a_ts: int) -> dict[str, Any]:
     return {
-        "symbol": symbol, "config": sp.key, "trigger": "SFP2" if sp.v2 else "SFP", "direction": c.d,
+        "symbol": symbol, "config": sp.key, "trigger": _trigger(sp), "direction": c.d,
         "decision_ts": et, "a_ts": a_ts, "b_ts": c.mss_bar_ts, "far": c.extreme,
         "pois": _pois_str(c.pois), "extreme": c.extreme,
     }  # fmt: skip
@@ -1055,7 +1124,8 @@ def explain(
             "close": float(b15.c[int(np.searchsorted(b15.ts, ts))]),
             **{k: st[k] for k in ("bias", "premium", "poi", "sfp")},
             "pois": _pois_str(st["pois"]), "sfp_refs": ";".join(f"{k}:{x:g}" for x, k, _ in st["refs"]),
-            "swing_15m": st["swing"], "daily_b1": int(ctx.biasd[kd]) if kd >= 0 else None,
+            "swing_15m": st["swing"],
+            "first_sweep": int(b15.ts[st["first_sweep"]]) if st.get("first_sweep", -1) >= 0 else None, "daily_b1": int(ctx.biasd[kd]) if kd >= 0 else None,
             "daily_close": float(bd.c[kd]) if kd >= 0 else None,
             "daily_ema": float(ctx.emad[kd]) if kd >= 0 else None,
             "h4_b1": int(ctx.bias4[k4]) if k4 >= 0 else None,

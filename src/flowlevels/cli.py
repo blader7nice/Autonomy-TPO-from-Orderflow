@@ -848,22 +848,36 @@ def _cmd_iter8v2_run(args: argparse.Namespace) -> int:
     settings, cfg = _setup()
     t0 = time.perf_counter()
     stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
-    run_id = f"{stamp}-iter8v2-{config_hash(cfg)[:8]}"
+    run_id = f"{stamp}-iter8{'v3' if args.v3 else 'v2'}-{config_hash(cfg)[:8]}"
     out = settings.data_dir / "research/runs" / run_id
     out.mkdir(parents=True, exist_ok=True)
-    tr_raw, meta = iter8.v2_trades(cfg, settings.data_dir)
-    md, summary = iter8.report_v2(tr_raw, meta, cfg)
+    v3 = bool(args.v3)
+    key = "P8|v3" if v3 else "P8|v2"
+    tr_raw, meta = iter8.v2_trades(cfg, settings.data_dir, v3)
+    md, summary = iter8.report_v2(tr_raw, meta, cfg, v3)
     tr = apply_costs(tr_raw, cfg, only=("default",)) if tr_raw.height else tr_raw
-    shots = Path(args.screens)
+    shots = Path(args.screens or f"docs/screens/iter8{'v3' if v3 else 'v2'}")
     ex = (
-        iter8.example_charts(tr, cfg, settings.data_dir, shots, "P8|v2", shots.name)
+        iter8.example_charts(tr, cfg, settings.data_dir, shots, key, shots.name)
         if tr.height
         else ""
     )
     secs = time.perf_counter() - t0
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6
     head = (
-        f'# P8|v2 — paper variant f "Profesor v2" — informational backtest — run `{run_id}`\n\n'
+        f'# P8|v3 — "Profesor v3" (research, D-064) — run `{run_id}`\n\n'
+        f"Commit `{git_commit()}`, config `{config_hash(cfg)}`. Pre-registration: DECISIONS D-064, "
+        "committed before any v3 code ran (rules = P8|v2 / D-062 with two changes: the setup is "
+        "the second sweep of a London high / low or VAH / VAL swept before — second sweep from "
+        "10:00 UTC, at least 2 × 15m bars after the first, no close beyond in between — and the "
+        "TS level is the nearest internal 15m swing between the two sweeps). Windows A "
+        f"{cfg.plan.a_start} … {cfg.plan.a_end}, B {cfg.plan.b_start} … {cfg.plan.b_end}; the "
+        f"hold-out {cfg.plan.holdout_start} … {cfg.plan.holdout_end} is not run (0 runs). Six "
+        f"symbols. Costs `{cfg.costs.fee_profile}` + `{cfg.costs.slippage}` slippage per side; "
+        f"taker entry. Run time {secs:.0f} s, peak RSS {rss:.2f} GB (`nice -n 10`). Research "
+        "only; variants a–f unchanged. The decision below is the pre-registered one.\n\n"
+        if v3
+        else f'# P8|v2 — paper variant f "Profesor v2" — informational backtest — run `{run_id}`\n\n'
         f"Commit `{git_commit()}`, config `{config_hash(cfg)}`. Pre-registration: DECISIONS D-062, "
         "committed before any f code ran (rules = D-055 with changes a–e: daily-only bias, "
         "liquidity levels as POIs / SFP references, perp-delta orderflow alternative, 15m MSS "
@@ -882,11 +896,11 @@ def _cmd_iter8v2_run(args: argparse.Namespace) -> int:
     (out / "config.yaml").write_text(yaml.safe_dump(cfg.model_dump(mode="json"), sort_keys=False))
     info = {"summary": summary, "meta": meta, "commit": git_commit(), "rss_gb": rss, "secs": secs}
     (out / "meta.json").write_text(json.dumps(info, indent=2, default=str))
-    full = md + "\n## Example trades (`P8|v2`, 5 best and 5 worst by net R)\n\n" + ex
+    full = md + f"\n## Example trades (`{key}`, 5 best and 5 worst by net R)\n\n" + ex
     (out / "REPORT.md").write_text(full)
     dest = Path(args.copy_to)
     dest.mkdir(parents=True, exist_ok=True)
-    (dest / "ITER8-V2.md").write_text(full)
+    (dest / ("ITER8-V3.md" if v3 else "ITER8-V2.md")).write_text(full)
     print(md)
     print(f"Run dir: {out}")
     return 0
@@ -905,8 +919,11 @@ def _cmd_p8_explain(args: argparse.Namespace) -> int:
     from flowlevels.strategies import method8 as m8
 
     settings, cfg = _setup()
-    v = next(x for x in cfg.paper.variants if x.id == args.variant)
-    sp = m8.SPEC_BY_KEY[key_of(v)]
+    if args.variant == "v3":  # research configuration, not a paper variant (D-064)
+        sp, vid = m8.SPEC_V3, "v3"
+    else:
+        v = next(x for x in cfg.paper.variants if x.id == args.variant)
+        sp, vid = m8.SPEC_BY_KEY[key_of(v)], v.id
     sym = norm_symbol(args.symbol)
     t0, t1 = parse_ts(args.start), parse_ts(args.to)
     day = 86_400_000
@@ -919,11 +936,11 @@ def _cmd_p8_explain(args: argparse.Namespace) -> int:
     ctx = m8.prepare(m, start, end, cfg, sym)
     d = -1 if args.side == "short" else 1
     rows = m8.explain(ctx, cfg, sp, d, t0, t1)
-    print(f"{v.id} {sp.key} {sym} {args.side}: candles to "
+    print(f"{vid} {sp.key} {sym} {args.side}: candles to "
           f"{dt.datetime.fromtimestamp(end / 1000, dt.UTC):%Y-%m-%d %H:%M} UTC")  # fmt: skip
     for r in rows:
         r["bar"] = f"{dt.datetime.fromtimestamp(r['bar'] / 1000, dt.UTC):%m-%d %H:%M}"
-        for k in ("abs_ts", "mss_ts", "invalid_ts"):
+        for k in ("abs_ts", "mss_ts", "invalid_ts", "first_sweep"):
             if r.get(k) is not None:
                 r[k] = f"{dt.datetime.fromtimestamp(r[k] / 1000, dt.UTC):%H:%M}"
         print(json.dumps(r, default=str))
@@ -1533,9 +1550,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--screens", default="docs/screens/iter8")
     p = add("iter8v2-run", _cmd_iter8v2_run, "P8|v2 (variant f): informational backtest A/B")
     p.add_argument("--copy-to", default="docs/research")
-    p.add_argument("--screens", default="docs/screens/iter8v2")
+    p.add_argument("--screens", default=None, help="default docs/screens/iter8v2 (v3: iter8v3)")
+    p.add_argument("--v3", action="store_true", help="P8|v3 research configuration (D-064)")
     p = add("p8-explain", _cmd_p8_explain, "ITERATION-8 variant e/f: per-bar rule results")
-    p.add_argument("--variant", default="f", choices=["e", "f"])
+    p.add_argument("--variant", default="f", choices=["e", "f", "v3"])
     p.add_argument("--symbol", default="BTCUSDT")
     p.add_argument("--side", default="short", choices=["short", "long"])
     p.add_argument("--from", dest="start", required=True, help="UTC, e.g. 2026-12-01T10:00")

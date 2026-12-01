@@ -523,6 +523,22 @@ class Iteration8V2Config(_Strict):
     prior_configs: int = 89
 
 
+class Iteration8V3Config(_Strict):
+    """Research configuration `P8|v3` "Profesor v3" (DECISIONS D-064, pre-registered
+    2026-12-01): P8|v2 with a double sweep of the London high / low or a VAH / VAL as the setup
+    and the internal 15m swing between the two sweeps as the TS level. Research only."""
+
+    levels: list[str] = Field(
+        default_factory=lambda: ["london_hi", "london_lo", "pd_vah", "pd_val", "dev_vah", "dev_val"]
+    )
+    second_sweep_from_min: int = 600  # the second sweep bar opens at/after 10:00 UTC
+    min_bars_between: int = 2  # i >= a + 2
+    # pre-registered paper decision (window A pooled)
+    min_trades_a: int = 30
+    min_ci_lower_r: float = -0.1
+    prior_configs: int = 90
+
+
 class PaperVariant(_Strict):
     """One paper-test variant (docs/PAPER_TEST.md). stop 'far' = POI far edge - k x ATR(1h);
     'wick' = the 30m confirmation candle's wick extreme - k x ATR(1h) (T2 only).
@@ -678,6 +694,7 @@ class AppConfig(_Strict):
     iteration7: Iteration7Config = Iteration7Config()
     iteration8: Iteration8Config = Iteration8Config()
     iteration8v2: Iteration8V2Config = Iteration8V2Config()
+    iteration8v3: Iteration8V3Config = Iteration8V3Config()
     paper: PaperConfig = PaperConfig()
     shadow: ShadowConfig = ShadowConfig()
 

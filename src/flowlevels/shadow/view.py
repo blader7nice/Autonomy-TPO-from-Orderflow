@@ -13,7 +13,8 @@ from flowlevels.shadow import cvd, htf
 
 DAY = htf.DAY
 _lock = threading.Lock()
-_zones: dict[str, tuple[tuple[int, int], list[dict[str, Any]]]] = {}  # newest per symbol
+# newest per symbol: (zones, ATR(4h))
+_zones: dict[str, tuple[tuple[int, int], tuple[list[dict[str, Any]], float | None]]] = {}
 
 
 def htf_zones(
@@ -29,13 +30,14 @@ def htf_zones(
     if hit and hit[0] == key:
         allz = hit[1]
     else:
-        allz = [z.as_dict() for z in htf.zones(df, list(sc.htf_timeframes),
-                                                end - sc.lookback_days * DAY, end)]  # fmt: skip
+        zl = htf.zones(df, list(sc.htf_timeframes), end - sc.lookback_days * DAY, end)
+        allz = ([z.as_dict() for z in zl], htf.atr_4h(df, end))
         with _lock:
             _zones[symbol] = (key, allz)
-    shown = [z for z in allz if z["touch"] is None or z["touch"] >= shown_from]
-    return {"zones": shown, "lookback_days": sc.lookback_days,
-            "fresh": sum(1 for z in allz if z["touch"] is None)}  # fmt: skip
+    zs, atr4 = allz
+    shown = [z for z in zs if z["touch"] is None or z["touch"] >= shown_from]
+    return {"zones": shown, "lookback_days": sc.lookback_days, "atr4h": atr4,
+            "fresh": sum(1 for z in zs if z["touch"] is None)}  # fmt: skip
 
 
 def cvd_payload(
@@ -88,14 +90,30 @@ def cvd_payload(
     if mode == "day":
         out["spot_eod"] = cvd.day_totals_cov(sp, pts)
         out["perp_eod"] = cvd.day_totals_cov(pp, pts)
+    from flowlevels.xflow.view import bar_deltas, gaps
+
+    out["spot_gaps"], out["perp_gaps"] = gaps(sp, pts[0]), gaps(pp, pts[0])
     xc = sc.xflow
+    if symbol == xc.symbol:
+        out["spot_bd"], out["perp_bd"] = bar_deltas(sp, pts, step), bar_deltas(pp, pts, step)
     if symbol == xc.symbol:  # multi-exchange BTC lines (D-061)
+        from flowlevels.xflow import store as xstore
         from flowlevels.xflow import view as xview
 
         xd = xview.deltas(data_dir / "xflow", start, end, pp_df)
         out["x"] = {
-            k: {**xview.line(dl, pts, mode), "label": xview.LABELS[k]} for k, dl in xd.items()
+            k: {**xview.line(dl, pts, mode, step), "label": xview.LABELS[k]} for k, dl in xd.items()
         }
+        # per-venue perp lines and their sum over the venues present (display only)
+        vf = xview.venue_frames(data_dir / "xflow", start, end, pp_df)
+        for k, f in vf.items():
+            out["x"][k] = {**xview.line(cvd.Delta(f), pts, mode, step), "label": xview.LABELS[k]}
+        out["x"]["perp_sum"]["n"] = xview.venues_at(vf["perp_sum"], pts)
+        last = vf["perp_sum"].tail(1)
+        out["x"]["perp_sum"]["n_now"] = int(last["n"][0]) if last.height else 0
+        out["x"]["perp_sum"]["n_max"] = 1 + len(xview.VENUES)
+        for k in ("coinbase_spot", "bitfinex_spot", *xview.VENUES):
+            out["x"][k]["first"] = xstore.first_minute(data_dir / "xflow", k)
         out["margin"] = xview.margin(data_dir / "xflow", pts, mode)
         cb, px = xd["coinbase_spot"], xd["perp_all"]
         out["xbadge"] = cvd.badge(cb, px, sc.badge_window_min, sc.badge_min_imbalance,

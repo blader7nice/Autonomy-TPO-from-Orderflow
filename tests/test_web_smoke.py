@@ -193,18 +193,21 @@ def test_price_scale_follows_candles_and_cvd_resets_at_midnight(server: tuple[st
         # day's line ends at that 00:00 with the day's total
         runs = page.evaluate("() => window.__charts[1].lines.slice(1).map((s) => s.data()"
                              ".map((p) => [p.time, p.value]))")  # fmt: skip
-        styles = page.evaluate(
-            "() => window.__charts[1].lines.slice(1).map((s) => s.options().lineStyle)"
-        )
+        styles = page.evaluate("() => window.__charts[1].lines.slice(1).map((s) => "
+                               "[s.options().lineStyle, s.options().color])")  # fmt: skip
         br.close()
-    # partial windows are drawn (dashed), not hidden; exact values where coverage is complete
+    # partial windows are drawn (D-065: solid at a lower opacity, never dashed), not hidden;
+    # exact values where coverage is complete; the 10 missing minutes are a gap of the payload
     i_gap = [k for k, t in enumerate(payload["times"]) if gap[1] <= t * 1000 < m1 + DAY]
     assert i_gap and all(payload["spot"][k] is not None for k in i_gap)
-    assert any(payload["spot_cov"][k] < 0.98 for k in i_gap) and 2 in styles
+    assert any(payload["spot_cov"][k] < 0.98 for k in i_gap)
+    assert all(st == 0 for st, _ in styles) and any("0.45)" in col for _, col in styles)
+    assert payload["spot_gaps"] == [[gap[0], gap[1]]] and payload["perp_gaps"] == []
     assert all(c == 1.0 for c in payload["perp_cov"] if c is not None)
     times = payload["times"]
     eod = {(t, v) for k in ("spot_eod", "perp_eod")
            for t, v in zip(times, payload[k], strict=True) if v is not None}  # fmt: skip
+    runs = [r for r in runs if r]  # lines without data (no multi-exchange stores here)
     starts = [r for r in runs if r[0][0] % 86400 == 0]
     assert len(starts) >= 2  # spot and perp each start a day at 00:00
     assert all(r[0][1] == 0 for r in starts)
@@ -260,3 +263,72 @@ def test_mobile_layout_unchanged_by_wide_desktop_css(server: tuple[str, Path]) -
                    scroll: document.documentElement.scrollWidth, vw: innerWidth }; }""")
         br.close()
     assert 360 <= g["side"] <= 400 and g["chart"] > 0.7 * g["split"] and g["scroll"] <= g["vw"]
+
+
+HTF_CHECK = """async () => {
+  const m = await import('/static/charts.js');
+  // 12 supply zones above 100 and 12 demand zones below, some overlapping / near-touching
+  const zs = [];
+  for (let i = 0; i < 12; i++) {
+    zs.push({ dir: -1, tf: i % 3 ? '4h' : '1d', low: 101 + 2 * i, high: 101.8 + 2 * i,
+              created: i });
+    zs.push({ dir: 1, tf: '4h', low: 98.2 - 2 * i - (i % 2 ? 0.3 : 0), high: 99 - 2 * i,
+              created: i });
+  }
+  const atr = 2;  // gap 0.5: zones 1.2 apart stay apart, overlapping ones merge
+  zs.push({ dir: -1, tf: '4h', low: 101.5, high: 102.5, created: 99 });  // overlaps the first
+  const groups = m.mergeHtf(zs, 0.25 * atr);
+  const def = m.pickHtf(groups, 100, false), all = m.pickHtf(groups, 100, true);
+  const merged = groups.find((g) => g.zones.length > 1);
+  // labels of every band of the full set on a 300 px pane (1 price = 10 px): never overlap
+  const L = new m.PaneLabels();
+  L.series = { priceToCoordinate: (p) => 150 - (p - 100) * 10 };
+  L.items = all.shown.map((g) => ({ price: (g.low + g.high) / 2, span: [g.low, g.high],
+    group: 'htf' + g.dir, mergePx: 14, prio: 1, band: g,
+    fmt: (its) => 'strefa ' + m.htfTfs(its.flatMap((i) => i.band.zones)) }));
+  const ys = L.layout(300).map((g) => g.y).sort((a, b) => a - b);
+  return { def: def.shown.length, all: all.shown.length, groups: groups.length,
+    mergedTfs: m.htfTfs(merged.zones), d: merged.d,
+    minGap: Math.min(...ys.slice(1).map((y, i) => y - ys[i])),
+    above: def.shown.filter((g) => g.low > 100).length,
+    below: def.shown.filter((g) => g.high < 100).length };
+}"""
+PAGE_HTF = """async () => {
+  const m = await import('/static/charts.js');
+  const out = {};
+  const set = m.Bands.prototype.set;
+  m.Bands.prototype.set = function (b, ...r) {
+    out.bands = b.filter((x) => x.hgroup).length; return set.call(this, b, ...r); };
+  document.querySelector('#allhtf').click(); document.querySelector('#allhtf').click();
+  await new Promise((r) => setTimeout(r, 300));
+  m.Bands.prototype.set = set;
+  return out;
+}"""
+
+
+@needs_browser
+def test_htf_bands_default_nearest_merged_labels_apart(server: tuple[str, Path]) -> None:
+    """D-065: by default at most 3 HTF bands above and 3 below the price; zones of one side
+    that overlap or lie closer than 0.25 x ATR(4h) are one band ("D + 4H" wins D styling);
+    the right-edge labels never overlap."""
+    from playwright.sync_api import sync_playwright
+
+    url, _ = server
+    with sync_playwright() as pw:
+        br = pw.chromium.launch(args=["--disable-gpu"])
+        ctx = br.new_context(viewport={"width": 1440, "height": 900})
+        ctx.add_init_script(
+            "localStorage.setItem('symbol','BTCUSDT');localStorage.setItem('tf','1h')"
+        )
+        page = ctx.new_page()
+        page.goto(f"{url}/#/chart")
+        page.wait_for_selector("#allhtf")
+        page.wait_for_timeout(1500)
+        r = page.evaluate(HTF_CHECK)
+        live = page.evaluate(PAGE_HTF)
+        br.close()
+    assert r["def"] <= 6 and r["above"] == 3 and r["below"] == 3
+    assert r["all"] == r["groups"] > 6
+    assert r["mergedTfs"] == "D + 4H" and r["d"] is True
+    assert r["minGap"] >= 18  # one pill height (PH): merged or pushed apart, never overlapping
+    assert live["bands"] <= 6

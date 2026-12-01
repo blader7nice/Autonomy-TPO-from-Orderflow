@@ -1,6 +1,6 @@
 // Paper Terminal: single-page dashboard (no build step). Data from the read-only API; live
 // refresh when the WebSocket reports a database change.
-import { token, precision, baseChart, candles, emaSeries, Bands, poiBand, usedBand, htfBand, fmtQty, priceLine, sparkline, PaneLabels, stepTo, valueAt } from "./charts.js";
+import { token, precision, baseChart, candles, emaSeries, Bands, poiBand, usedBand, htfBand, mergeHtf, pickHtf, htfTfs, htfGroupBand, VBands, fmtQty, priceLine, sparkline, PaneLabels, stepTo, valueAt } from "./charts.js";
 
 // ------------------------------------------------------------------ icons
 const I = {
@@ -188,7 +188,21 @@ function zoneWhy(z) {
   return `Aktywny POI do ${t(z.expires)}.`;
 }
 const htfName = (z) => `Strefa ${z.dir > 0 ? "popytu" : "podaży"} ${z.tf === "1d" ? "D" : "4H"}`;
+// "61.6–62.2k" (BTC-sized prices in thousands), else both prices at the symbol's precision.
+function pxRange(sym, lo, hi) {
+  if (lo >= 1000) {
+    const d = hi - lo < 200 ? 2 : 1;
+    return `${(lo / 1000).toFixed(d)}–${(hi / 1000).toFixed(d)}k`;
+  }
+  return `${fPx(sym, lo)}–${fPx(sym, hi)}`;
+}
 function zoneTip(sym, b) {
+  if (b.hgroup) {
+    const g = b.hgroup, side = g.dir > 0 ? "popytu" : "podaży";
+    const rows = [...g.zones].sort((a, c) => c.high - a.high).map((z) => `<span class="num">${z.tf === "1d" ? "D" : "4H"} · ${fPx(sym, z.low)} – ${fPx(sym, z.high)}</span> · utworzona ${fTime(z.created)} UTC`).join("<br>");
+    const head = g.zones.length > 1 ? `Połączone strefy ${side} (${htfTfs(g.zones)})` : htfName(g.zones[0]);
+    return `<b>${head}</b><span class="st">świeża</span><br>${rows}<br><span class="muted">Aktywne do pierwszego dotknięcia. ${g.zones.length > 1 ? "Połączone: nachodzą na siebie lub odstęp < 0,25 × ATR(4h). " : ""}Tylko podgląd: żadna reguła wariantów a–e jej nie używa.</span>`;
+  }
   if (b.htf) {
     const z = b.htf;
     const why = z.touch
@@ -215,13 +229,19 @@ function zoneTip(sym, b) {
 // ------------------------------------------------------------------ chart page
 const LAZY_TFS = ["15m", "30m", "1h"]; // timeframes with lazy older history (D-061)
 const XFLOW_SYMBOL = "BTCUSDT"; // multi-exchange CVD lines (D-061)
-// CVD lines of the pane: [key, label in the header, short name in the readout, colour token]
+// CVD lines of the pane: [key, label in the header, short name in the readout, colour token].
+// BTC (D-065): spot venues in cool hues, perp venues in warm hues, "Perp suma" (off by
+// default) = the perp delta of the venues present in each minute.
 function cvdDefaults(symbol) {
   return symbol === XFLOW_SYMBOL
-    ? [["spot", "Binance spot", "Binance", "--cvd-spot"], ["coinbase_spot", "Coinbase spot", "Coinbase", "--cvd-cb"],
-      ["perp_all", "Perp (Binance+Bybit+OKX)", "Perp", "--cvd-perp"], ["bitfinex_spot", "Bitfinex spot", "Bitfinex", "--cvd-bfx"]]
+    ? [["spot", "Binance spot", "Binance spot", "--cvd-spot"], ["coinbase_spot", "Coinbase spot", "Coinbase", "--cvd-cb"],
+      ["bitfinex_spot", "Bitfinex spot", "Bitfinex", "--cvd-bfx"], ["perp", "Binance perp", "Binance perp", "--cvd-perp"],
+      ["bybit_perp", "Bybit perp", "Bybit", "--cvd-bybit"], ["okx_perp", "OKX perp", "OKX", "--cvd-okx"],
+      ["perp_sum", "Perp suma", "Perp suma", "--cvd-sum"]]
     : [["spot", "CVD spot", "spot", "--cvd-spot"], ["perp", "CVD perp", "perp", "--cvd-perp"]];
 }
+const CVD_OPT_IN = new Set(["perp_sum"]); // lines that are off until switched on
+const GAP_MIN_MS = 5 * 60000; // missing minutes from this long: shaded band, the line breaks
 const fade = (hex, a) => {
   const h = hex.replace("#", "");
   if (h.length !== 6) return hex;
@@ -239,6 +259,9 @@ const ChartPage = {
     this.cvdMode = LS.get("cvdMode", "day") === "24h" ? "24h" : "day";
     this.range4h = LS.get("range4h", "0") === "1";
     this.cvdHidden = new Set(LS.get("cvdHidden", "").split(",").filter(Boolean));
+    this.cvdShown = new Set(LS.get("cvdShown", "").split(",").filter(Boolean)); // opt-in lines switched on
+    this.cvdBars = LS.get("cvdBars", ""); // "słupki delta": the venue whose per-bar delta is drawn
+    this.allHtf = LS.get("allHtf", "0") === "1";
     const syms = S.summary?.symbols || ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT"];
     if (!syms.includes(this.symbol)) this.symbol = syms[0];
     el.innerHTML = `<div class="page">${demoBanner()}
@@ -246,15 +269,16 @@ const ChartPage = {
         <div class="chips sym" id="syms">${syms.map((s) => `<button class="chip${s === this.symbol ? " active" : ""}" data-s="${s}">${short(s)}</button>`).join("")}</div>
         <div class="seg" id="tfs">${["15m", "30m", "1h", "4h"].map((t) => `<button class="${t === this.tf ? "active" : ""}" data-t="${t}">${t}</button>`).join("")}</div>
         <button class="chip toggle${this.used ? " active" : ""}" id="used" aria-pressed="${this.used}" title="Przetestowane i unieważnione strefy z ostatnich dni, wyblakłe; najedź lub dotknij, by zobaczyć powód"><span class="tick">${this.used ? "✓" : ""}</span>pokaż zużyte strefy</button>
+        <button class="chip toggle${this.allHtf ? " active" : ""}" id="allhtf" aria-pressed="${this.allHtf}" title="Domyślnie najbliższe świeże strefy 4H / D: maks. 3 nad i 3 pod ceną. Włączone: wszystkie świeże strefy HTF"><span class="tick">${this.allHtf ? "✓" : ""}</span>wszystkie strefy HTF</button>
         <div id="bias-badge">${skel(36, "132px")}</div>
       </div>
       <div class="split">
         <div style="min-width:0"><div class="readout" id="ohlc"></div><div class="chart-wrap"><div class="chart-el" id="chart"></div><div class="zone-tip" id="ztip" hidden></div><button class="scale-btn r4h-btn${this.range4h ? " active" : ""}" id="r4h" aria-pressed="${this.range4h}" title="Na 15m / 30m / 1h zakres ceny jak na widoku 4H: widoczne świece 4H plus najbliższa strefa HTF powyżej i poniżej"${LAZY_TFS.includes(this.tf) ? "" : " hidden"}>zakres 4H</button><button class="scale-btn auto-btn active" id="autobtn" aria-pressed="true" title="Autoskala włączona">AUTO</button></div>
-          <div class="cvd-head"><span class="cvd-title">CVD</span><span id="cvd-keys"></span><span id="cvd-val"></span><span class="spacer"></span><span id="cvd-badge"></span><div class="seg" id="cvdm">${[["day", "dzień UTC"], ["24h", "24h"]].map(([m, l]) => `<button class="${m === this.cvdMode ? "active" : ""}" data-m="${m}">${l}</button>`).join("")}</div></div>
-          <div class="cvd-wrap"><div class="chart-el" id="cvd"></div></div>
-          <div id="mrg-block" hidden><div class="cvd-head"><span class="cvd-title">Bitfinex margin L/S</span><span class="key"><i style="border-color:${token("--green")}"></i>Δ longs</span><span class="key"><i style="border-color:${token("--red")}"></i>Δ shorts</span><span id="mrg-val"></span></div>
+          <div class="cvd-head"><span class="cvd-title">CVD</span><span id="cvd-keys"></span><span id="cvd-bars"></span><span id="cvd-val"></span><span class="spacer"></span><span id="cvd-badge"></span><div class="seg" id="cvdm">${[["day", "dzień UTC"], ["24h", "24h"]].map(([m, l]) => `<button class="${m === this.cvdMode ? "active" : ""}" data-m="${m}">${l}</button>`).join("")}</div></div>
+          <div class="cvd-wrap"><div class="chart-el" id="cvd"></div><div class="cvd-tip" id="cvd-tip" hidden></div></div>
+          <div id="mrg-block" hidden><div class="cvd-head"><span class="cvd-title">Bitfinex margin L/S</span><span class="key"><i class="bar" style="background:${token("--green")}"></i>Δ longs (w górę)</span><span class="key"><i class="bar" style="background:${token("--red")}"></i>Δ shorts (w dół)</span><span id="mrg-val"></span></div>
           <div class="cvd-wrap mrg-wrap"><div class="chart-el" id="mrg"></div></div></div>
-          <div class="legend"><span><i class="box htf" style="border-color:${token("--zone-htf-long-edge")};background:${token("--zone-htf-long")}"></i>strefa 4H / D (do 1. dotknięcia)</span><span><i style="border-color:${token("--green")}"></i>▲▼ entry (variant)</span><span><i style="border-color:${token("--ema4")}"></i>4H EMA50</span><span><i class="dash" style="border-color:${token("--emad")}"></i>Daily EMA50</span><span><i class="box" style="border-color:${token("--zone-long-edge")};background:${token("--zone-long")}"></i>Demand POI</span><span><i class="box" style="border-color:${token("--zone-short-edge")};background:${token("--zone-short")}"></i>Supply POI</span><span><i class="dash" style="border-color:${token("--level")}"></i>TPO level</span><span id="lg-used"${this.used ? "" : " hidden"}><i class="box used" style="border-color:${token("--zone-long-used-edge")};background:${token("--zone-long-used")}"></i>zużyta strefa</span><span>↑↓ value off-scale</span><span><i class="box" style="border-color:${token("--muted")};border-radius:50%;width:10px"></i>skipped setup</span></div>
+          <div class="legend"><span><i class="box htf" style="border-color:${token("--zone-htf-d-short-edge")};background:${token("--zone-htf-d-short")}"></i>strefa D</span><span><i class="box htf4" style="border-color:${token("--zone-htf-4h-short-edge")};background:${token("--zone-htf-4h-short")}"></i>strefa 4H</span><span title="Strefy jednej strony nachodzące na siebie lub bliżej niż 0,25 × ATR(4h): jedna strefa z etykietą, np. 4H ×3 albo D + 4H"><i class="box htf4" style="border-color:${token("--zone-htf-4h-long-edge")};background:${token("--zone-htf-4h-long")}"></i>połączone strefy (×n)</span><span><i style="border-color:${token("--green")}"></i>▲▼ entry (variant)</span><span><i style="border-color:${token("--ema4")}"></i>4H EMA50</span><span><i class="dash" style="border-color:${token("--emad")}"></i>Daily EMA50</span><span><i class="box" style="border-color:${token("--zone-long-edge")};background:${token("--zone-long")}"></i>Demand POI</span><span><i class="box" style="border-color:${token("--zone-short-edge")};background:${token("--zone-short")}"></i>Supply POI</span><span><i class="dash" style="border-color:${token("--level")}"></i>TPO level</span><span id="lg-used"${this.used ? "" : " hidden"}><i class="box used" style="border-color:${token("--zone-long-used-edge")};background:${token("--zone-long-used")}"></i>zużyta strefa</span><span>↑↓ value off-scale</span><span><i class="box" style="border-color:${token("--muted")};border-radius:50%;width:10px"></i>skipped setup</span></div>
         </div>
         <div class="grid" id="side">${skel(180)}${skel(120)}</div>
       </div></div>`;
@@ -281,6 +305,13 @@ const ChartPage = {
       el.querySelector("#lg-used").hidden = !this.used;
       if (this.data) { this.drawBands(); this.side(this.data); }
     });
+    el.querySelector("#allhtf").addEventListener("click", (e) => {
+      this.allHtf = !this.allHtf; LS.set("allHtf", this.allHtf ? "1" : "0");
+      const b = e.currentTarget;
+      b.classList.toggle("active", this.allHtf); b.setAttribute("aria-pressed", String(this.allHtf));
+      b.querySelector(".tick").textContent = this.allHtf ? "✓" : "";
+      if (this.data) this.render(this.data, this.symbol);
+    });
     el.querySelector("#r4h").addEventListener("click", (e) => {
       this.range4h = !this.range4h; LS.set("range4h", this.range4h ? "1" : "0");
       const b = e.currentTarget;
@@ -296,8 +327,22 @@ const ChartPage = {
       const b = e.target.closest("[data-k]");
       if (!b) return;
       const k = b.dataset.k;
-      if (this.cvdHidden.has(k)) this.cvdHidden.delete(k); else this.cvdHidden.add(k);
+      const set = CVD_OPT_IN.has(k) ? this.cvdShown : this.cvdHidden;
+      if (set.has(k)) set.delete(k); else set.add(k);
       LS.set("cvdHidden", [...this.cvdHidden].join(","));
+      LS.set("cvdShown", [...this.cvdShown].join(","));
+      if (this.cvdData) this.renderCvd(this.cvdData);
+    });
+    el.querySelector("#cvd-bars").addEventListener("click", (e) => {
+      if (!e.target.closest("#cvdbar-on")) return;
+      this.cvdBars = this.cvdBars ? "" : (this.cvdBarsLast || "perp");
+      LS.set("cvdBars", this.cvdBars);
+      if (this.cvdData) this.renderCvd(this.cvdData);
+    });
+    el.querySelector("#cvd-bars").addEventListener("change", (e) => {
+      if (e.target.id !== "cvdbar-src") return;
+      this.cvdBars = this.cvdBarsLast = e.target.value;
+      LS.set("cvdBars", this.cvdBars);
       if (this.cvdData) this.renderCvd(this.cvdData);
     });
     el.querySelector("#cvdm").addEventListener("click", (e) => {
@@ -337,8 +382,11 @@ const ChartPage = {
     const used = this.used ? this.usedZones().map(usedBand) : [];
     const live = d.overlay.pois.map((p) => ({ ...poiBand(p), tip: true }));
     for (const b of used) b.tip = true;
-    const htf = ((d.htf || {}).zones || []).filter((z) => z.status === "fresh" || this.used).map(htfBand);
-    this.bands.set([...htf, ...used, ...live], times, () => this.labels.drawnWidth ?? this.labels.maxWidth());
+    const usedHtf = this.used ? ((d.htf || {}).zones || []).filter((z) => z.status !== "fresh").map(htfBand) : [];
+    const htf = (this.htfPick?.shown || []).map(htfGroupBand);
+    // HTF first (lowest), D over 4H; then used zones, then the live H1 / M30 POIs on top
+    htf.sort((a, b) => a.lw - b.lw);
+    this.bands.set([...usedHtf, ...htf, ...used, ...live], times, () => this.labels.drawnWidth ?? this.labels.maxWidth());
   },
   // Zone tooltip under the crosshair (mouse hover or tap).
   tip(param) {
@@ -499,9 +547,19 @@ const ChartPage = {
       if (p.tp2 != null && p.exit2 !== "trail") add(p.tp2, "TP2", token("--green"), 2);
     }
     const lb = d.bars[d.bars.length - 1];
-    if (lb) {
-      for (const z of this.nearHtf(lb[4])) {
-        items.push({ price: z.near, name: z.tf === "1d" ? "strefa D" : "strefa 4H", text: fPx(sym, z.near), bg: token("--surface-3"), fg: token("--text-2"), lc: token(z.dir > 0 ? "--zone-htf-long-edge" : "--zone-htf-short-edge"), clamp: true, prio: 1, group: "htf" + z.dir });
+    this.htfPick = lb ? this.pickHtfBands(lb[4]) : null;
+    if (this.htfPick) {
+      // one label per band at the right edge; labels closer than 14 px merge ("strefa 4H ×2 ·
+      // 61.6–62.2k"); only the nearest band on each side keeps an edge pill when off-screen
+      const fmt = (its, clampDir, compact) => {
+        const zs = its.flatMap((i) => i.band.zones);
+        const lo = Math.min(...its.map((i) => i.band.low)), hi = Math.max(...its.map((i) => i.band.high));
+        const arrow = clampDir < 0 ? "↑ " : clampDir > 0 ? "↓ " : "";
+        return `${arrow}strefa ${htfTfs(zs)}${compact && !clampDir ? "" : ` · ${pxRange(sym, lo, hi)}`}`;
+      };
+      for (const g of this.htfPick.shown) {
+        const k = g.d ? "d" : "4h", side = g.dir > 0 ? "long" : "short";
+        items.push({ price: (g.low + g.high) / 2, span: [g.low, g.high], band: g, fmt, name: "", text: "", bg: token("--surface-3"), fg: token("--text-2"), lc: token(`--zone-htf-${k}-${side}-edge`), clamp: g === this.htfPick.up || g === this.htfPick.dn, prio: 1, group: "htf" + g.dir, mergePx: 14 });
       }
     }
     if (lb) items.push({ price: lb[4], name: "", text: fPx(sym, lb[4]), bg: lb[4] >= lb[1] ? token("--green") : token("--red"), fg: token("--bg"), prio: 9, price_always: true });
@@ -631,14 +689,16 @@ const ChartPage = {
     }
     return out;
   },
-  // Fresh HTF zones nearest to the price: the closest one above and the closest one below.
-  nearHtf(px) {
-    const z = ((this.data?.htf || {}).zones || []).filter((x) => x.status === "fresh");
-    const up = z.filter((x) => x.low > px).sort((a, b) => a.low - b.low)[0];
-    const dn = z.filter((x) => x.high < px).sort((a, b) => b.high - a.high)[0];
-    return [up, dn].filter(Boolean);
+  // Fresh HTF zones as displayed bands (D-065): merged per side when they overlap or lie
+  // closer than 0.25 x ATR(4h); the nearest 3 above and 3 below the price unless "wszystkie
+  // strefy HTF" is on.
+  pickHtfBands(px) {
+    const h = this.data?.htf || {};
+    const z = (h.zones || []).filter((x) => x.status === "fresh");
+    const groups = mergeHtf(z, h.atr4h ? 0.25 * h.atr4h : 0);
+    return pickHtf(groups, px, this.allHtf);
   },
-  // ---------------------------------------------------------------- CVD pane (D-058)
+  // ---------------------------------------------------------------- CVD pane (D-058, D-065)
   initCvd(host) {
     this.cvd = baseChart(host, { timeScale: { visible: false } });
     this.cvd.applyOptions({ rightPriceScale: { scaleMargins: { top: 0.12, bottom: 0.12 } }, handleScale: false, handleScroll: false });
@@ -647,7 +707,15 @@ const ChartPage = {
     // logical ranges line up), the zero line, and the crosshair anchor
     this.cvdBase = this.cvd.addLineSeries({ color: "rgba(0,0,0,0)", lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: this.cvdFmt });
     this.cvdBase.createPriceLine({ price: 0, color: token("--border-strong"), lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+    this.gapBands = new VBands(); // minutes missing at a source: shaded, with a tooltip
+    this.cvdBase.attachPrimitive(this.gapBands);
     this.cvdPool = {};
+    this.cvdLbl = {}; // per line: a one-point series carrying the axis label in the full colour
+    // "słupki delta": per-bar delta of one venue on its own (hidden) scale at the pane bottom,
+    // so it never changes the CVD axis
+    this.cvdHist = this.cvd.addHistogramSeries({ priceScaleId: "bd", priceLineVisible: false, lastValueVisible: false, priceFormat: this.cvdFmt });
+    this.cvd.priceScale("bd").applyOptions({ scaleMargins: { top: 0.7, bottom: 0.02 }, visible: false });
+    this.cvd.subscribeCrosshairMove((p) => { if (p.sourceEvent) this.cvdCross(p.point ? p : null, true); });
     let busy = false;
     this.chart.timeScale().subscribeVisibleLogicalRangeChange((r) => {
       if (!r || busy || !this.cvd) return;
@@ -657,40 +725,57 @@ const ChartPage = {
       busy = false;
     });
   },
-  // Bitfinex margin longs / shorts change pane (BTC only, D-061): created on first data.
+  // Bitfinex margin longs / shorts change pane (BTC only, D-061): created on first data. Bars
+  // (D-065): Δ longs green upwards, Δ shorts red downwards (a growing short book points down);
+  // where both point the same way the smaller bar is drawn in front of the larger one.
   initMargin() {
     const host = this.el.querySelector("#mrg");
     if (this.mrg || !host) return;
     this.mrg = baseChart(host, { timeScale: { visible: false } });
-    this.mrg.applyOptions({ rightPriceScale: { scaleMargins: { top: 0.15, bottom: 0.15 } }, handleScale: false, handleScroll: false });
+    this.mrg.applyOptions({ rightPriceScale: { scaleMargins: { top: 0.1, bottom: 0.1 } }, handleScale: false, handleScroll: false });
     this.mrgBase = this.mrg.addLineSeries({ color: "rgba(0,0,0,0)", lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: this.cvdFmt });
-    this.mrgBase.createPriceLine({ price: 0, color: token("--border-strong"), lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
-    this.mrgPool = { long: [], short: [] };
+    this.mrgBase.createPriceLine({ price: 0, color: token("--border-strong"), lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
+    const h = { priceLineVisible: false, lastValueVisible: false, priceFormat: this.cvdFmt };
+    this.mrgBack = this.mrg.addHistogramSeries(h);
+    this.mrgFront = this.mrg.addHistogramSeries(h);
   },
-  cvdKeys(defs) {
-    return defs.map(([k, label, , col]) => {
-      const on = !this.cvdHidden?.has(k);
-      return `<button class="key${on ? "" : " off"}" data-k="${k}" aria-pressed="${on}" title="${on ? "Ukryj" : "Pokaż"} linię ${esc(label)}"><i style="border-color:${token(col)}"></i>${esc(label)}</button>`;
+  cvdOn(k) {
+    return CVD_OPT_IN.has(k) ? this.cvdShown.has(k) : !this.cvdHidden.has(k);
+  },
+  // "HH:MM" today, else "MM-DD HH:MM" (UTC)
+  hhmm(ms) {
+    const s = fTime(ms);
+    return Math.floor(ms / 86400000) === Math.floor(Date.now() / 86400000) ? s.slice(6) : s;
+  },
+  cvdKeys(lines) {
+    return lines.map((l) => {
+      const on = this.cvdOn(l.key);
+      const wait = l.has ? "" : `<span class="collect">${l.first ? `zbieranie danych od ${this.hhmm(l.first)}` : "zbieranie danych"}</span>`;
+      const since = l.first ? ` Dane od ${fTime(l.first)} UTC.` : "";
+      return `<button class="key${on ? "" : " off"}" data-k="${l.key}" aria-pressed="${on}" title="${on ? "Ukryj" : "Pokaż"} linię ${esc(l.label)}.${since}"><i style="border-color:${l.color}${l.width > 2 ? ";border-top-width:3px" : ""}"></i>${esc(l.label)}${wait}</button>`;
     }).join("");
   },
-  // The lines of a CVD payload: values, share of minutes behind each, day-end totals, live value.
-  // BTC: multi-exchange lines that hold data; without any multi-exchange perp data (feed not
-  // running yet) the Binance perp line.
+  cvdBarsCtl(lines) {
+    const src = lines.filter((l) => l.bd);
+    if (!src.length) return "";
+    const on = !!this.cvdBars && src.some((l) => l.key === this.cvdBars);
+    const opts = on ? `<select id="cvdbar-src" aria-label="Giełda słupków delta">${src.map((l) => `<option value="${l.key}"${l.key === this.cvdBars ? " selected" : ""}>${esc(l.label)}</option>`).join("")}</select>` : "";
+    return `<button class="key${on ? "" : " off"}" id="cvdbar-on" aria-pressed="${on}" title="Delta każdej świecy (taker buy − sell) jednej giełdy, w jej kolorze"><i class="bar" style="background:${on ? src.find((l) => l.key === this.cvdBars).color : token("--muted")}"></i>słupki delta</button>${opts}`;
+  },
+  // The lines of a CVD payload: values, share of minutes behind each, day-end totals, live
+  // value, gaps, per-bar delta. BTC: Binance spot / perp plus the multi-exchange lines.
   cvdDefs(c) {
     if (!c.x) return cvdDefaults("");
-    const has = (l) => !!l && (l.now != null || (l.v || []).some((v) => v != null));
-    const defs = cvdDefaults(XFLOW_SYMBOL)
-      .map((d) => (d[0] === "perp_all" && !has(c.x.perp_all) ? ["perp", "Binance perp", "Perp", "--cvd-perp"] : d))
-      .filter((d) => d[0] === "spot" || d[0] === "perp" || has(c.x[d[0]]));
-    return defs.length > 2 || defs.some((d) => d[0] === "perp_all") ? defs : cvdDefaults(""); // none: as before
+    return cvdDefaults(XFLOW_SYMBOL).filter((d) => d[0] === "spot" || d[0] === "perp" || c.x[d[0]]);
   },
   cvdLines(c) {
     const x = c.x || {};
     return this.cvdDefs(c).map(([key, label, shortName, col]) => {
-      const base = { key, label, short: shortName, color: token(col) };
-      if (key === "spot" || key === "perp") return { ...base, v: c[key], cov: c[`${key}_cov`], eod: c[`${key}_eod`], now: c[`${key}_now`], end: c[`${key}_end`] };
-      const l = x[key] || {};
-      return { ...base, v: l.v || [], cov: l.cov || [], eod: l.eod, now: l.now, end: l.end };
+      const base = { key, label, short: shortName, color: token(col), width: key === "perp_sum" ? 2.5 : 2 };
+      const l = key === "spot" || key === "perp"
+        ? { v: c[key], cov: c[`${key}_cov`], eod: c[`${key}_eod`], now: c[`${key}_now`], end: c[`${key}_end`], gaps: c[`${key}_gaps`], bd: c[`${key}_bd`] }
+        : { ...(x[key] || {}), v: (x[key] || {}).v || [], cov: (x[key] || {}).cov || [] };
+      return { ...base, ...l, has: l.now != null || (l.v || []).some((v) => v != null) };
     });
   },
   async refreshCvd() {
@@ -716,13 +801,31 @@ const ChartPage = {
   renderCvd(c) {
     this.cvdData = c;
     const lines = this.cvdLines(c);
-    this.el.querySelector("#cvd-keys").innerHTML = this.cvdKeys(this.cvdDefs(c));
+    this.el.querySelector("#cvd-keys").innerHTML = this.cvdKeys(lines);
+    this.el.querySelector("#cvd-bars").innerHTML = this.cvdBarsCtl(lines);
     this.cvdBase.setData(c.times.map((t) => ({ time: t, value: 0 })));
     const minCov = c.min_coverage ?? 0.98;
     for (const k of Object.keys(this.cvdPool)) { // lines of another symbol
-      if (!lines.some((l) => l.key === k)) { for (const sr of this.cvdPool[k]) this.cvd.removeSeries(sr); delete this.cvdPool[k]; }
+      if (!lines.some((l) => l.key === k)) {
+        for (const sr of this.cvdPool[k]) this.cvd.removeSeries(sr);
+        delete this.cvdPool[k];
+        if (this.cvdLbl[k]) { this.cvd.removeSeries(this.cvdLbl[k]); delete this.cvdLbl[k]; }
+      }
     }
     for (const l of lines) this.cvdLine(l, c, minCov);
+    // gaps of the lines drawn: shaded bands (the tooltip names them)
+    this.cvdGaps = lines.filter((l) => this.cvdOn(l.key)).flatMap((l) => (l.gaps || []).map(([a, b]) => ({ from: a / 1000, to: b / 1000, label: l.label })));
+    const union = []; // one even shade where gaps of several lines overlap
+    for (const g of [...this.cvdGaps].sort((a, b) => a.from - b.from)) {
+      const u = union[union.length - 1];
+      if (u && g.from <= u.to) u.to = Math.max(u.to, g.to); else union.push({ from: g.from, to: g.to });
+    }
+    this.gapBands.set(union, c.times);
+    const bl = lines.find((l) => l.bd && l.key === this.cvdBars);
+    this.cvdHist.setData(bl ? c.times.map((t, i) => {
+      const v = bl.bd[i];
+      return v == null ? { time: t } : { time: t, value: v, color: v >= 0 ? bl.color : fade(bl.color, 0.55) };
+    }) : []);
     this.cvdIdx = new Map(c.times.map((t, i) => [t, i]));
     this.renderMargin(c);
     const r = this.chart.timeScale().getVisibleLogicalRange();
@@ -733,7 +836,7 @@ const ChartPage = {
     const xb = c.xbadge && c.xbadge.state ? c.xbadge : null;
     const b = xb || c.badge || {};
     const pct = (v) => `${v >= 0 ? "+" : MINUS}${Math.abs(100 * v).toFixed(1)}%`;
-    const names = { spot: "Binance spot", perp: "Binance perp", ...Object.fromEntries(lines.map((l) => [l.key, l.label])) };
+    const names = { spot: "Binance spot", perp: "Binance perp", perp_all: "Perp (Binance+Bybit+OKX)", ...Object.fromEntries(lines.map((l) => [l.key, l.label])) };
     let tipTxt = "";
     if (b.state) {
       const pair = xb ? "Coinbase spot vs perp (Binance+Bybit+OKX)" : c.x ? "Binance spot vs Binance perp" : "spot vs perp";
@@ -744,29 +847,35 @@ const ChartPage = {
     const partial = lines.filter((l) => l.now && l.now.cov != null && l.now.cov < 1).map((l) => `${l.label}: niepełne dane (${covPct(l.now.cov)})`);
     if (partial.length) tipTxt += ` Bieżące okno CVD: ${partial.join("; ")}.`;
     tipTxt += " Tylko podgląd, nie wpływa na reguły.";
-    const dotTok = { "spot prowadzi": "--cvd-spot", "perp prowadzi": "--cvd-perp", "Coinbase prowadzi": "--cvd-cb" }[b.state];
+    const dotTok = { "spot prowadzi": "--cvd-spot", "perp prowadzi": xb ? "--cvd-sum" : "--cvd-perp", "Coinbase prowadzi": "--cvd-cb" }[b.state];
     const label = b.state && !xb && c.x && b.state !== "zgodne" && b.state !== "rozbieżne" ? `Binance: ${b.state}` : b.state;
     const cov = (ms) => (ms ? `${fTime(ms - 60000)} UTC` : "brak");
-    const covTxt = `Dane do: ${lines.map((l) => `${l.short} ${cov(l.end)}`).join(", ")}.`;
+    const covTxt = `Dane do: ${lines.filter((l) => l.has).map((l) => `${l.short} ${cov(l.end)}`).join(", ")}.`;
     const newest = Math.max(...lines.map((l) => l.end || 0));
-    const stale = lines.filter((l) => !this.cvdHidden.has(l.key) && (l.end ? newest - l.end > 5 * 60000 : l.key === "spot" || l.key === "perp")).map((l) => l.short);
+    const stale = lines.filter((l) => this.cvdOn(l.key) && l.has && (l.end ? newest - l.end > 5 * 60000 : l.key === "spot" || l.key === "perp")).map((l) => l.short);
     this.el.querySelector("#cvd-badge").innerHTML = (b.state
       ? `<span class="cvd-badge${b.state === "rozbieżne" ? " warn" : ""}" title="${esc(tipTxt + " " + covTxt)}"><i${dotTok ? ` style="background:${token(dotTok)}"` : ""}></i>60 min: ${esc(label)}</span>`
       : `<span class="cvd-badge" title="${esc("Za mało danych w ostatniej godzinie. " + tipTxt + " " + covTxt)}"><i></i>60 min: brak danych</span>`)
       + (stale.length ? ` <span class="cov" title="${esc(covTxt)}">opóźnione: ${esc(stale.join(", "))}</span>` : "");
   },
   // Runs of one line: a v4 line would bridge a data gap with a straight segment, and a line has
-  // a single style. A run breaks at a gap, at a day start (day mode: every UTC day starts at
-  // exactly 0 at 00:00 and the previous day's run ends there with the day total) and where the
-  // value switches between complete (>= minCov of the window's minutes: solid) and partial
-  // (dimmed, dashed; D-061). A partial run starts at the last complete point so they join.
-  cvdRuns(times, vals, covs, eod, mode, minCov) {
+  // a single style. A run breaks at a missing value, at a gap of >= GAP_MIN_MS between two
+  // points (never connected across), at a day start (day mode: every UTC day starts at exactly
+  // 0 at 00:00 and the previous day's run ends there with the day total) and where the value
+  // switches between complete (>= minCov of the window's minutes) and partial (D-065: solid,
+  // lower opacity). A partial run starts at the last complete point so they join.
+  cvdRuns(times, vals, covs, eod, mode, minCov, gaps = []) {
     const runs = [];
-    let cur = null, prev = null;
+    let cur = null, prev = null, g = 0;
+    const gs = [...gaps].sort((a, b) => a[0] - b[0]);
     times.forEach((t, i) => {
       if (mode === "day" && t % 86400 === 0) {
         if (cur && eod && eod[i] != null) cur.pts.push({ time: t, value: eod[i] });
         cur = null; prev = null;
+      }
+      if (prev) { // a gap between the previous point and this one: no connecting segment
+        while (g < gs.length && gs[g][1] <= prev.time * 1000) g++;
+        if (g < gs.length && gs[g][0] < t * 1000) { cur = null; prev = null; }
       }
       const v = vals[i];
       if (v == null) { cur = null; prev = null; return; }
@@ -780,18 +889,25 @@ const ChartPage = {
     });
     return runs;
   },
-  drawRuns(chart, pool, runs, color) {
-    while (pool.length < runs.length) pool.push(chart.addLineSeries({ color, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerRadius: 3, priceFormat: this.cvdFmt }));
+  drawRuns(chart, pool, runs, color, width = 2) {
+    while (pool.length < runs.length) pool.push(chart.addLineSeries({ color, lineWidth: width, priceLineVisible: false, lastValueVisible: false, crosshairMarkerRadius: 3, priceFormat: this.cvdFmt }));
     while (pool.length > runs.length) chart.removeSeries(pool.pop());
     runs.forEach((r, i) => {
       pool[i].setData(r.pts);
-      pool[i].applyOptions({ color: r.part ? fade(color, 0.55) : color, lineStyle: r.part ? 2 : 0, lineWidth: r.part ? 1.5 : 2, lastValueVisible: i === runs.length - 1 });
+      pool[i].applyOptions({ color: r.part ? fade(color, 0.45) : color, lineStyle: 0, lineWidth: width });
     });
   },
   cvdLine(l, c, minCov) {
     const pool = (this.cvdPool[l.key] ||= []);
-    const runs = this.cvdHidden.has(l.key) ? [] : this.cvdRuns(c.times, l.v, l.cov, l.eod, c.mode, minCov);
-    this.drawRuns(this.cvd, pool, runs, l.color);
+    const on = this.cvdOn(l.key);
+    const runs = on ? this.cvdRuns(c.times, l.v, l.cov, l.eod, c.mode, minCov, l.gaps || []) : [];
+    this.drawRuns(this.cvd, pool, runs, l.color, l.width);
+    // axis label of the newest value in the line's full colour (a partial run is dimmed)
+    const last = runs.length ? runs[runs.length - 1].pts.slice(-1) : [];
+    let lbl = this.cvdLbl[l.key];
+    if (!lbl) lbl = this.cvdLbl[l.key] = this.cvd.addLineSeries({ color: l.color, lineVisible: false, lineWidth: 1, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, pointMarkersVisible: false, priceFormat: this.cvdFmt });
+    lbl.applyOptions({ color: l.color });
+    lbl.setData(last);
   },
   renderMargin(c) {
     const block = this.el.querySelector("#mrg-block");
@@ -801,8 +917,17 @@ const ChartPage = {
     if (block.hidden) return;
     this.initMargin();
     this.mrgBase.setData(c.times.map((t) => ({ time: t, value: 0 })));
-    this.drawRuns(this.mrg, this.mrgPool.long, this.cvdRuns(c.times, m.long, null, null, c.mode, 0), token("--green"));
-    this.drawRuns(this.mrg, this.mrgPool.short, this.cvdRuns(c.times, m.short, null, null, c.mode, 0), token("--red"));
+    const gr = token("--green"), rd = token("--red"), back = [], front = [];
+    c.times.forEach((t, i) => {
+      const its = [];
+      if (m.long[i] != null) its.push({ value: m.long[i], color: gr });
+      if (m.short[i] != null) its.push({ value: -m.short[i], color: rd });
+      if (its.length === 2 && Math.sign(its[0].value) === Math.sign(its[1].value) && Math.abs(its[1].value) > Math.abs(its[0].value)) its.reverse();
+      back.push(its[0] ? { time: t, ...its[0] } : { time: t });
+      front.push(its[1] ? { time: t, ...its[1] } : { time: t });
+    });
+    this.mrgBack.setData(back);
+    this.mrgFront.setData(front);
   },
   // The CVD pane's price axis as wide as the main chart's, so the two time axes line up.
   alignScales() {
@@ -815,29 +940,50 @@ const ChartPage = {
       this.syncAuto();
     });
   },
-  cvdCross(param) {
+  // Readout (and crosshair) of the CVD pane: the hovered bar from the price chart or from the
+  // pane itself (`own`), else the live values. A hovered gap shows "brak danych HH:MM–HH:MM".
+  cvdCross(param, own = false) {
     const c = this.cvdData, box = this.el.querySelector("#cvd-val");
     if (!c || !box || !this.cvd) return;
-    const lines = this.cvdLines(c).filter((l) => !this.cvdHidden.has(l.key));
+    const lines = this.cvdLines(c).filter((l) => this.cvdOn(l.key) && l.has);
     const t = param && param.time != null ? param.time : null;
     const hover = t != null && this.cvdIdx.has(t);
     let at, vals;
+    const step = TF_S[this.tf] || 900;
+    const inGap = (l) => (l.gaps || []).find(([a, b]) => a < (t + step) * 1000 && b > t * 1000);
+    const span2 = (a, b) => `${this.hhmm(a)}–${Math.floor(a / 86400000) === Math.floor((b - 1) / 86400000) ? fTime(b).slice(6) : fTime(b)}`;
     if (hover) { // value at the hovered bar's open time
       const i = this.cvdIdx.get(t);
-      vals = lines.map((l) => [l, l.v[i], l.cov ? l.cov[i] : 1]);
+      vals = lines.map((l) => [l, l.v[i], l.cov ? l.cov[i] : 1, l.n ? l.n[i] : null, inGap(l)]);
       at = t * 1000;
       const first = vals.find(([, v]) => v != null);
-      this.cvd.setCrosshairPosition(first ? first[1] : 0, t, this.cvdBase);
+      if (!own) this.cvd.setCrosshairPosition(first ? first[1] : 0, t, this.cvdBase);
     } else { // live: up to the newest stored minute of each source
       this.cvd.clearCrosshairPosition();
-      vals = lines.map((l) => [l, l.now?.value, l.now?.cov]);
+      vals = lines.map((l) => [l, l.now?.value, l.now?.cov, l.n ? l.n_now : null, null]);
       at = Math.min(...lines.map((l) => l.now?.to ?? Infinity));
-      if (!isFinite(at)) { box.textContent = ""; this.marginCross(null); return; }
+      if (!isFinite(at)) { box.textContent = ""; this.gapTip(null); this.marginCross(null); return; }
     }
     const hm = fTime(at).slice(6); // HH:MM (UTC)
     const span = c.mode === "day" ? `od 00:00 do ${hm} UTC` : `24 h do ${hm} UTC`;
-    box.innerHTML = `<span class="muted">${span}:</span> ` + vals.map(([l, v, cv]) => `${esc(l.short)} <b>${fmtQty(v)}</b>${v != null && cv != null && cv < 1 ? ` <span class="partial">niepełne dane (${covPct(cv)})</span>` : ""}`).join(" · ");
+    box.innerHTML = `<span class="muted">${span}:</span> ` + vals.map(([l, v, cv, n, gap]) => {
+      const venues = n != null && l.n_max && n < l.n_max ? ` <span class="partial">${n}/${l.n_max} giełd</span>` : "";
+      const part = v != null && cv != null && cv < 1 ? ` <span class="partial">niepełne dane (${covPct(cv)})</span>` : "";
+      const miss = gap ? ` <span class="partial">brak danych ${span2(gap[0], gap[1])}</span>` : "";
+      return `<span class="rk" style="border-color:${l.color}"></span>${esc(l.short)} <b>${fmtQty(v)}</b>${venues}${part}${miss}`;
+    }).join(" · ");
+    this.gapTip(hover ? vals.filter((x) => x[4]).map(([l, , , , g]) => `brak danych ${span2(g[0], g[1])} UTC · ${l.label}`) : null, param);
     this.marginCross(hover ? this.cvdIdx.get(t) : null);
+  },
+  gapTip(rows, param) {
+    const tip = this.el.querySelector("#cvd-tip");
+    if (!tip) return;
+    if (!rows || !rows.length || !param || !param.point) { tip.hidden = true; return; }
+    tip.innerHTML = rows.map(esc).join("<br>");
+    tip.hidden = false;
+    const W = tip.parentElement.clientWidth, x = param.point.x;
+    tip.style.top = "6px";
+    tip.style.left = `${Math.max(4, Math.min(W - tip.offsetWidth - 70, x + 12))}px`;
   },
   marginCross(i) {
     const c = this.cvdData, box = this.el.querySelector("#mrg-val"), m = c && c.margin;

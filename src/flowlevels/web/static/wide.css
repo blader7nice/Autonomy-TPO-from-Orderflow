@@ -14,4 +14,9 @@
 @media (min-width: 2000px) {
   .cvd-wrap { height: clamp(150px, 15vh, 280px); }
   .chart-wrap { height: calc(100vh - var(--statusbar-h) - 270px - clamp(150px, 15vh, 280px)); min-height: 520px; }
+  /* BTC: room for the Bitfinex margin pane below the CVD pane, so it is never cut off */
+  .split:has(#mrg-block:not([hidden])) .chart-wrap { height: calc(100vh - var(--statusbar-h) - 270px - clamp(150px, 15vh, 280px) - 170px); }
 }
+
+/* Bitfinex margin L/S pane: its own fixed height on every desktop width (D-065) */
+.cvd-wrap.mrg-wrap { height: 120px; }

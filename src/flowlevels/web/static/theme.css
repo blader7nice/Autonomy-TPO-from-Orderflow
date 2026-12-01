@@ -50,13 +50,29 @@
   --zone-htf-long-edge: rgba(46, 189, 133, 0.85);
   --zone-htf-short: rgba(246, 70, 93, 0.07);
   --zone-htf-short-edge: rgba(246, 70, 93, 0.85);
+  /* HTF bands (D-065): D = stronger fill + 2px border, 4H = lighter fill + 1px border */
+  --zone-htf-d-long: rgba(46, 189, 133, 0.13);
+  --zone-htf-d-long-edge: rgba(46, 189, 133, 0.95);
+  --zone-htf-d-short: rgba(246, 70, 93, 0.13);
+  --zone-htf-d-short-edge: rgba(246, 70, 93, 0.95);
+  --zone-htf-4h-long: rgba(46, 189, 133, 0.07);
+  --zone-htf-4h-long-edge: rgba(46, 189, 133, 0.75);
+  --zone-htf-4h-short: rgba(246, 70, 93, 0.07);
+  --zone-htf-4h-short-edge: rgba(246, 70, 93, 0.75);
   --zone-htf-long-used-edge: rgba(46, 189, 133, 0.4);
   --zone-htf-short-used-edge: rgba(246, 70, 93, 0.4);
-  /* spot vs perp CVD lines (validated on --surface: CVD dE 25.0, normal 29.5, contrast 5.7) */
-  --cvd-spot: #2f9be0;
-  --cvd-perp: #dd7a1c;
-  --cvd-cb: #e24d8b;   /* Coinbase spot (D-061; palette validated: CVD dE 13.2, normal dE 17.6) */
-  --cvd-bfx: #e8e3a0;  /* Bitfinex spot */
+  /* CVD lines (D-065): spot = cool hues, perp = warm hues, "Perp suma" light grey (thicker).
+     Validated on --surface (OKLab dE x100, Machado CVD simulation): every pair normal dE >= 15.0,
+     deuteranopia / protanopia dE >= 8.7, tritanopia >= 7.4; contrast >= 4.55:1; dE >= 9.5 to
+     the variant colours a-f and the status green / red. */
+  --cvd-spot: #3687f9;   /* Binance spot */
+  --cvd-cb: #42f8fd;     /* Coinbase spot */
+  --cvd-bfx: #a56db7;    /* Bitfinex spot */
+  --cvd-perp: #d56920;   /* Binance perp */
+  --cvd-bybit: #f27ca2;  /* Bybit perp */
+  --cvd-okx: #bbb43d;    /* OKX perp */
+  --cvd-sum: #cfc3bf;    /* Perp suma */
+  --gap-band: rgba(226, 232, 240, 0.07); /* CVD: minutes missing at a source */
   /* variant identity (validated: worst CVD dE 13.4, normal 20.3; always direct-labeled) */
   --v-a: #9887ef;
   --v-b: #22d3ee;
@@ -329,6 +345,11 @@ tbody tr:last-child td { border-bottom: 0; }
 .cvd-head button.key:hover { color: var(--text); }
 .cvd-head button.key.off { color: var(--muted); text-decoration: line-through; }
 .cvd-head button.key.off i { opacity: 0.35; }
+.cvd-head .key i.bar { width: 8px; height: 10px; border: 0; border-radius: 1px; }
+.cvd-head .collect { font-size: var(--fs-xs); color: var(--muted); margin-left: 4px; }
+.cvd-head .rk { display: inline-block; width: 10px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 4px; }
+.cvd-head select { font: inherit; font-size: var(--fs-xs); color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r2, 6px); padding: 2px 4px; }
+.cvd-tip { position: absolute; z-index: 5; pointer-events: none; padding: 4px 8px; font-size: var(--fs-xs); color: var(--text); background: var(--surface-3); border: 1px solid var(--border-strong); border-radius: 6px; white-space: nowrap; }
 .cvd-head .partial { font-size: var(--fs-xs); color: var(--amber); white-space: nowrap; }
 .mrg-wrap { height: 90px; }
 /* price-scale buttons in the time-axis strip: AUTO in the corner under the price axis,

@@ -1,6 +1,6 @@
-# P8|v2 — paper variant f "Profesor v2" — informational backtest — run `20261201T154259Z-iter8v2-afcdda21`
+# P8|v2 — paper variant f "Profesor v2" — informational backtest — run `20261201T163949Z-iter8v2-62ef5c75`
 
-Commit `79c3b9569d07-dirty`, config `afcdda219b94ae21`. Pre-registration: DECISIONS D-062, committed before any f code ran (rules = D-055 with changes a–e: daily-only bias, liquidity levels as POIs / SFP references, perp-delta orderflow alternative, 15m MSS within 90 min, liquidity levels and HTF zones among the targets). Windows A 2024-12-28 … 2025-12-27, B 2026-09-28 … 2026-11-26; the hold-out 2025-12-28 … 2026-09-27 is not run (0 runs). Six symbols. Costs `okx_eu_inverse` + `bucket1` slippage per side; taker entry. Run time 179 s, peak RSS 0.55 GB (`nice -n 10`). **Informational only: no tuning, no verdict that changes anything; variant f runs in paper regardless (owner decision); variants a–e unchanged.** Orderflow = 1m delta from the Binance kline taker-buy volume (D-054).
+Commit `f6199411013e-dirty`, config `62ef5c75ebd93722`. Pre-registration: DECISIONS D-062, committed before any f code ran (rules = D-055 with changes a–e: daily-only bias, liquidity levels as POIs / SFP references, perp-delta orderflow alternative, 15m MSS within 90 min, liquidity levels and HTF zones among the targets). Windows A 2024-12-28 … 2025-12-27, B 2026-09-28 … 2026-11-26; the hold-out 2025-12-28 … 2026-09-27 is not run (0 runs). Six symbols. Costs `okx_eu_inverse` + `bucket1` slippage per side; taker entry. Run time 249 s, peak RSS 0.54 GB (`nice -n 10`). **Informational only: no tuning, no verdict that changes anything; variant f runs in paper regardless (owner decision); variants a–e unchanged.** Orderflow = 1m delta from the Binance kline taker-buy volume (D-054).
 
 ## Funnel — candidates surviving each rule (pooled over the six symbols)
 
@@ -28,21 +28,21 @@ Informational (D-062): f runs in paper regardless; nothing is tuned or promoted 
 
 | group | N | win | BE exits | mean R | median R | mean bps | 90 % CI mean R | max DD R | trades / month | stop / RT cost bps | MDE R |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| pooled A | 496 | 41.1% | 13.3% | -0.183 | -1.068 | -20.0 | [-0.278, -0.085] | 106.2 | 41.4 | 113 / 13.1 | 0.146 |
-| pooled B | 76 | 43.4% | 14.5% | -0.192 | -1.129 | -3.4 | [-0.432, +0.058] | 25.4 | 38.6 | 89 / 15.5 | 0.375 |
-| pooled A+B | 572 | 41.4% | 13.5% | -0.184 | -1.071 | -17.8 | [-0.272, -0.095] | 112.3 | 41.0 | 110 / 13.4 | 0.133 |
-| BTCUSDT A | 98 | 43.9% | 12.2% | -0.164 | -1.075 | -10.7 | [-0.372, +0.056] | 27.3 | 8.2 | 80 / 12.0 | 0.317 |
-| BTCUSDT B | 12 | 41.7% | 16.7% | -0.115 | -1.180 | +0.2 | [-0.835, +0.755] | 5.7 | 6.1 | 58 / 12.7 | 1.206 |
-| ETHUSDT A | 82 | 47.6% | 14.6% | -0.061 | -1.047 | -13.8 | [-0.283, +0.164] | 15.1 | 6.8 | 121 / 13.5 | 0.338 |
-| ETHUSDT B | 13 | 38.5% | 7.7% | -0.331 | -1.147 | +0.2 | [-0.854, +0.218] | 8.3 | 6.6 | 86 / 14.4 | 0.806 |
-| SOLUSDT A | 83 | 37.3% | 8.4% | -0.132 | -1.070 | -15.8 | [-0.392, +0.143] | 21.2 | 6.9 | 137 / 13.6 | 0.403 |
-| SOLUSDT B | 13 | 23.1% | 0.0% | -0.586 | -1.160 | -58.3 | [-0.999, -0.012] | 9.2 | 6.6 | 111 / 16.2 | 0.749 |
-| BNBUSDT A | 79 | 36.7% | 19.0% | -0.462 | -1.103 | -35.9 | [-0.644, -0.271] | 36.9 | 6.6 | 83 / 13.1 | 0.282 |
-| BNBUSDT B | 9 | 55.6% | 33.3% | +0.005 | +0.417 | +9.3 | [-0.661, +0.675] | 2.5 | 4.6 | 64 / 13.3 | 1.006 |
-| XRPUSDT A | 78 | 32.1% | 9.0% | -0.374 | -1.074 | -66.2 | [-0.595, -0.149] | 34.2 | 6.5 | 128 / 13.4 | 0.337 |
-| XRPUSDT B | 12 | 50.0% | 25.0% | -0.322 | -0.534 | +2.4 | [-0.788, +0.155] | 6.1 | 6.1 | 104 / 16.4 | 0.703 |
-| DOGEUSDT A | 76 | 48.7% | 17.1% | +0.092 | -1.038 | +20.8 | [-0.178, +0.379] | 14.8 | 6.3 | 138 / 13.1 | 0.419 |
-| DOGEUSDT B | 17 | 52.9% | 11.8% | +0.148 | +0.359 | +22.6 | [-0.401, +0.706] | 2.9 | 8.6 | 101 / 18.3 | 0.839 |
+| pooled A | 496 | 41.1% | 13.3% | -0.183 | -1.068 | -20.0 | [-0.275, -0.089] | 106.2 | 41.4 | 113 / 13.1 | 0.142 |
+| pooled B | 76 | 43.4% | 14.5% | -0.192 | -1.129 | -3.4 | [-0.435, +0.059] | 25.4 | 38.6 | 89 / 15.5 | 0.373 |
+| pooled A+B | 572 | 41.4% | 13.5% | -0.184 | -1.071 | -17.8 | [-0.272, -0.094] | 112.3 | 41.0 | 110 / 13.4 | 0.135 |
+| BTCUSDT A | 98 | 43.9% | 12.2% | -0.164 | -1.075 | -10.7 | [-0.375, +0.053] | 27.3 | 8.2 | 80 / 12.0 | 0.318 |
+| BTCUSDT B | 12 | 41.7% | 16.7% | -0.115 | -1.180 | +0.2 | [-0.856, +0.727] | 5.7 | 6.1 | 58 / 12.7 | 1.209 |
+| ETHUSDT A | 82 | 47.6% | 14.6% | -0.061 | -1.047 | -13.8 | [-0.282, +0.165] | 15.1 | 6.8 | 121 / 13.5 | 0.339 |
+| ETHUSDT B | 13 | 38.5% | 7.7% | -0.331 | -1.147 | +0.2 | [-0.861, +0.205] | 8.3 | 6.6 | 86 / 14.4 | 0.796 |
+| SOLUSDT A | 83 | 37.3% | 8.4% | -0.132 | -1.070 | -15.8 | [-0.389, +0.137] | 21.2 | 6.9 | 137 / 13.6 | 0.396 |
+| SOLUSDT B | 13 | 23.1% | 0.0% | -0.586 | -1.160 | -58.3 | [-0.999, -0.018] | 9.2 | 6.6 | 111 / 16.2 | 0.745 |
+| BNBUSDT A | 79 | 36.7% | 19.0% | -0.462 | -1.103 | -35.9 | [-0.649, -0.271] | 36.9 | 6.6 | 83 / 13.1 | 0.282 |
+| BNBUSDT B | 9 | 55.6% | 33.3% | +0.005 | +0.417 | +9.3 | [-0.648, +0.669] | 2.5 | 4.6 | 64 / 13.3 | 0.998 |
+| XRPUSDT A | 78 | 32.1% | 9.0% | -0.374 | -1.074 | -66.2 | [-0.589, -0.146] | 34.2 | 6.5 | 128 / 13.4 | 0.333 |
+| XRPUSDT B | 12 | 50.0% | 25.0% | -0.322 | -0.534 | +2.4 | [-0.783, +0.154] | 6.1 | 6.1 | 104 / 16.4 | 0.706 |
+| DOGEUSDT A | 76 | 48.7% | 17.1% | +0.092 | -1.038 | +20.8 | [-0.175, +0.378] | 14.8 | 6.3 | 138 / 13.1 | 0.418 |
+| DOGEUSDT B | 17 | 52.9% | 11.8% | +0.148 | +0.359 | +22.6 | [-0.392, +0.706] | 2.9 | 8.6 | 101 / 18.3 | 0.832 |
 
 ### Top-3 dependence (net R, default costs)
 
@@ -61,7 +61,7 @@ Cost sensitivity (mean net R; identical trades):
 | slip_okx_2tick | -0.157 | -0.152 | -0.156 | -15.7 |
 | slip_okx_4tick | -0.169 | -0.181 | -0.170 | -17.0 |
 
-Exits {'stop': 329, 'time': 16, 'tp1+be': 77, 'tp1+time': 7, 'tp1+tp2': 143}; TP1 kinds {'asia_hi': 41, 'asia_lo': 63, 'dev_vah': 17, 'dev_val': 33, 'htf_1d': 24, 'htf_4h': 69, 'london_hi': 13, 'london_lo': 28, 'npoc': 8, 'ny_hi': 7, 'ny_lo': 4, 'pd_asia_hi': 21, 'pd_asia_lo': 23, 'pd_london_hi': 23, 'pd_london_lo': 31, 'pd_ny_hi': 40, 'pd_ny_lo': 50, 'pd_vah': 21, 'pd_val': 27, 'today_poc': 29}; orderflow confirmation {'abs': 10, 'abs+delta': 42, 'delta': 340, 'div': 7, 'div+abs': 2, 'div+abs+delta': 25, 'div+delta': 146} (div = CVD divergence, abs = absorption, delta = perp delta since the sweep); direction {-1: short, 1: long} {-1: 355, 1: 217}; SFP references swept: dev_vah 206, dev_val 163, swing_15m 139, london_hi 102, london_lo 59, ny_hi 58, ny_lo 28, asia_hi 24, asia_lo 7, pd_vah 6, pd_ny_hi 3, pd_london_hi 2, pd_val 1, pd_ny_lo 1, pd_asia_lo 1; POI kinds: liq_dev_vah 137, liq_dev_val 113, liq_london_hi 107, zone_30m 80, liq_london_lo 65, week_vwap 53, liq_ny_hi 50, zone_1h 44, liq_asia_hi 28, liq_ny_lo 20, liq_asia_lo 9, liq_pd_vah 6, day_vah 6, liq_pd_ny_hi 4, npoc 3, liq_pd_london_hi 2, day_val 2, liq_pd_val 2, liq_pd_london_lo 1, liq_pd_asia_hi 1, day_poc 1, week_vah 1, liq_pd_asia_lo 1, liq_pd_ny_lo 1; median TP1 1.30 R; closed at a window end: 0.
+Exits {'stop': 329, 'time': 16, 'tp1+be': 77, 'tp1+time': 7, 'tp1+tp2': 143}; TP1 kinds {'asia_hi': 41, 'asia_lo': 63, 'dev_vah': 17, 'dev_val': 33, 'htf_1d': 24, 'htf_4h': 69, 'london_hi': 13, 'london_lo': 28, 'npoc': 8, 'ny_hi': 7, 'ny_lo': 4, 'pd_asia_hi': 21, 'pd_asia_lo': 23, 'pd_london_hi': 23, 'pd_london_lo': 31, 'pd_ny_hi': 40, 'pd_ny_lo': 50, 'pd_vah': 21, 'pd_val': 27, 'today_poc': 29}; orderflow confirmation {'abs': 10, 'abs+delta': 42, 'delta': 340, 'div': 7, 'div+abs': 2, 'div+abs+delta': 25, 'div+delta': 146} (div = CVD divergence, abs = absorption, delta = perp delta since the sweep); direction {-1: short, 1: long} {-1: 355, 1: 217}; SFP references swept: dev_vah 206, dev_val 163, swing_15m 139, london_hi 102, london_lo 59, ny_hi 58, ny_lo 28, asia_hi 24, asia_lo 7, pd_vah 6, pd_ny_hi 3, pd_london_hi 2, pd_val 1, pd_asia_lo 1, pd_ny_lo 1; POI kinds: liq_dev_vah 137, liq_dev_val 113, liq_london_hi 107, zone_30m 80, liq_london_lo 65, week_vwap 53, liq_ny_hi 50, zone_1h 44, liq_asia_hi 28, liq_ny_lo 20, liq_asia_lo 9, day_vah 6, liq_pd_vah 6, liq_pd_ny_hi 4, npoc 3, day_val 2, liq_pd_london_hi 2, liq_pd_val 2, liq_pd_asia_hi 1, liq_pd_asia_lo 1, liq_pd_ny_lo 1, liq_pd_london_lo 1, week_vah 1, day_poc 1; median TP1 1.30 R; closed at a window end: 0.
 
 **Cumulative configurations tried in the in-sample windows: 89 + 1 = 90.** Hold-out runs: 0.
 

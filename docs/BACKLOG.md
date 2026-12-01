@@ -61,3 +61,4 @@
   51 of 572 `P8|v2` in-sample trades (8.9 %, mean −0.396 R). A rule "the MSS swing must lie
   inside the sweep leg (below the extreme)" would be a new pre-registered configuration (+1),
   only at a paper review, never as a tweak of f.
+- (2026-12-01, D-065) Data gaps seen in the new CVD gap bands, not investigated (display only): Binance perp minutes missing 11-30 00:00–14:45 UTC in the CVD perp source; OKX perp 11-29 16:00 → 12-01 13:52 and Bybit perp 12-01 00:00–13:52 in the xflow store (feed restart?). Check `make`-level coverage and whether the xflow backfill should close them.

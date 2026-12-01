@@ -3,7 +3,10 @@
 - "coinbase_spot", "bitfinex_spot": that exchange's taker delta.
 - "perp_all": Binance + Bybit + OKX perp delta, only over minutes all three hold (a minute
   missing at any of them is a coverage gap: the line is then drawn as partial, never mixed
-  from fewer venues).
+  from fewer venues). Kept for the badge and the shadow log; the pane draws the venues.
+- "bybit_perp", "okx_perp": that venue's perp delta (Binance perp is the payload's "perp").
+- "perp_sum": the perp delta summed over the venues present in each minute (1-3), with the
+  venue count of the minute ending at each point ("n").
 - margin: Bitfinex margin longs / shorts change since the CVD window start, from the samples
   strictly before each time point (sample time = Bitfinex MTS).
 """
@@ -22,7 +25,9 @@ from flowlevels.xflow import store
 MIN = 60_000
 DAY = 86_400_000
 LABELS = {"coinbase_spot": "Coinbase spot", "bitfinex_spot": "Bitfinex spot",
-          "perp_all": "Perp (Binance+Bybit+OKX)"}  # fmt: skip
+          "perp_all": "Perp (Binance+Bybit+OKX)", "bybit_perp": "Bybit perp",
+          "okx_perp": "OKX perp", "perp_sum": "Perp suma"}  # fmt: skip
+VENUES = ("bybit_perp", "okx_perp")
 
 
 def frames(root: Path, start: int, end: int, binance_perp: pl.DataFrame) -> dict[str, pl.DataFrame]:
@@ -43,14 +48,70 @@ def frames(root: Path, start: int, end: int, binance_perp: pl.DataFrame) -> dict
     return out
 
 
+def venue_frames(
+    root: Path, start: int, end: int, binance_perp: pl.DataFrame
+) -> dict[str, pl.DataFrame]:
+    """Display only (the shadow log reads `frames`): Bybit / OKX perp minute frames and
+    "perp_sum" (minute_ts, volume, taker_buy_volume, n = venues present in the minute)."""
+    out = {s: store.as_delta_frame(store.load_minutes(root, s, start, end)) for s in VENUES}
+    parts = [cvd._norm(binance_perp).select("minute_ts", "volume", "taker_buy_volume")]
+    parts += [out[s] for s in VENUES]
+    f64 = [pl.col("volume").cast(pl.Float64), pl.col("taker_buy_volume").cast(pl.Float64)]
+    allv = pl.concat([p.with_columns(f64) for p in parts])
+    out["perp_sum"] = (
+        allv.group_by("minute_ts")
+        .agg(pl.col("volume").sum(), pl.col("taker_buy_volume").sum(), pl.len().alias("n"))
+        .sort("minute_ts")
+    )
+    return out
+
+
+def venues_at(frame: pl.DataFrame, pts: list[int]) -> list[int]:
+    """Venues behind "perp_sum" in the minute ending at each point (0 = none)."""
+    n = dict(zip(frame["minute_ts"].to_list(), frame["n"].to_list(), strict=True))
+    return [int(n.get(t - MIN, 0)) for t in pts]
+
+
 def deltas(root: Path, start: int, end: int, binance_perp: pl.DataFrame) -> dict[str, cvd.Delta]:
     """Delta objects over [start, end) for the extra lines (empty Delta when no data)."""
     return {k: cvd.Delta(f) for k, f in frames(root, start, end, binance_perp).items()}
 
 
-def line(dl: cvd.Delta, pts: list[int], mode: str) -> dict[str, Any]:
+def bar_deltas(dl: cvd.Delta, pts: list[int], step: int) -> list[float | None]:
+    """Taker delta inside each chart bar [t, t + step) (None when no minute is stored)."""
+    out: list[float | None] = []
+    for t in pts:
+        d, _, n = dl.window(t, t + step)
+        out.append(round(d, 4) if n else None)
+    return out
+
+
+GAP_MIN_MS = 5 * MIN  # missing runs from this long are drawn as a gap (the line breaks)
+
+
+def gaps(dl: cvd.Delta, t0: int, min_ms: int = GAP_MIN_MS) -> list[list[int]]:
+    """Runs of missing minutes [a, b) of at least `min_ms` between stored minutes, clipped to
+    start at t0 (before a source's first minute nothing is missing: it was not collected yet;
+    after its last minute the data is late, not missing)."""
+    ts = dl.ts
+    if len(ts) < 2:
+        return []
+    d = np.diff(ts)
+    i = np.nonzero(d - MIN >= min_ms)[0]
+    out = []
+    for k in i:
+        a, b = int(ts[k]) + MIN, int(ts[k + 1])
+        if b > t0:
+            out.append([max(a, t0), b])
+    return out
+
+
+def line(dl: cvd.Delta, pts: list[int], mode: str, step: int | None = None) -> dict[str, Any]:
     v, c = cvd.series_cov(dl, pts, mode)
     out: dict[str, Any] = {"v": v, "cov": c, "end": dl.end}
+    if step:
+        out["bd"] = bar_deltas(dl, pts, step)
+        out["gaps"] = gaps(dl, pts[0]) if pts else []
     if dl.end is not None:
         nv: float | None
         nc: float | None

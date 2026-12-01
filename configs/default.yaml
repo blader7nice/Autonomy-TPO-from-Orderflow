@@ -427,6 +427,16 @@ iteration8v2:
   htf_target_timeframes: [4h, 1d]   # (e) fresh HTF zone near edges among the targets
   prior_configs: 89          # cumulative in-sample configurations before P8|v2
 
+# ---- Research configuration P8|v3 "Profesor v3" (DECISIONS D-064, pre-registered 2026-12-01):
+# P8|v2 + double sweep of the London high/low or a VAH/VAL + internal 15m TS. Research only.
+iteration8v3:
+  levels: [london_hi, london_lo, pd_vah, pd_val, dev_vah, dev_val]   # double-sweep levels
+  second_sweep_from_min: 600 # second sweep bar opens at/after 10:00 UTC (end of the London open)
+  min_bars_between: 2        # second sweep at least 2 x 15m bars after the first
+  min_trades_a: 30           # paper decision: A pooled N >= 30, mean > 0, CI lower > -0.1 R
+  min_ci_lower_r: -0.1
+  prior_configs: 90          # cumulative in-sample configurations before P8|v3
+
 paper:
   variants:
     - {id: a, trigger: T2, stop: far, k: 0.5, exit2: trail}

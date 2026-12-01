@@ -162,8 +162,10 @@ def boot_mean(df: pl.DataFrame, reps: int, seed: int, level: float) -> tuple[flo
     (lo, hi, se)."""
     if df.height < 2:
         return float("nan"), float("nan"), float("nan")
-    g = df.group_by("symbol", "session").agg(
-        pl.col("net_r_default").sum().alias("s"), pl.len().alias("n")
+    g = (
+        df.group_by("symbol", "session")
+        .agg(pl.col("net_r_default").sum().alias("s"), pl.len().alias("n"))
+        .sort("symbol", "session")  # fixed cluster order: the seed alone fixes the CI (D-065)
     )
     s, n = g["s"].to_numpy(), g["n"].to_numpy().astype(float)
     rng = np.random.default_rng(seed)
@@ -511,8 +513,11 @@ def example_charts(tr: pl.DataFrame, cfg: AppConfig, data_dir: Path, out_dir: Pa
 # --------------------------------------------------------------------------- P8|v2 (D-062)
 
 
-def v2_trades(cfg: AppConfig, data_dir: Path) -> tuple[pl.DataFrame, dict[str, Any]]:
-    """P8|v2 (paper variant f) on A and B, six symbols; same data path as `iter8_trades`."""
+def v2_trades(
+    cfg: AppConfig, data_dir: Path, v3: bool = False
+) -> tuple[pl.DataFrame, dict[str, Any]]:
+    """P8|v2 (paper variant f) or P8|v3 (research, D-064) on A and B, six symbols; same data
+    path as `iter8_trades`."""
     from flowlevels.strategies import method8 as m8
 
     kroot, troot = data_dir / "klines", data_dir / "klines_taker"
@@ -522,7 +527,7 @@ def v2_trades(cfg: AppConfig, data_dir: Path) -> tuple[pl.DataFrame, dict[str, A
         for s in cfg.iteration8.symbols:
             m = load_window8(kroot, troot, s, cfg, w)
             assert int(m["minute_ts"][-1]) < end
-            r, mt = m8.run_symbol(m, start, end, cfg, s, [m8.SPEC_V2])
+            r, mt = m8.run_symbol(m, start, end, cfg, s, [m8.SPEC_V3 if v3 else m8.SPEC_V2])
             for x in r:
                 x["window"] = w
             rows += r
@@ -542,50 +547,81 @@ def top_dependence(x: pl.DataFrame, k: int = 3) -> dict[str, Any]:
             "top_sum": float(r[:k].sum()), "total": float(r.sum())}  # fmt: skip
 
 
+def decision_v3(a: dict[str, Any], cfg: AppConfig) -> tuple[str, str]:
+    """D-064: add P8|v3 to paper as variant g only if window A pooled has N >= 30, mean net
+    R > 0 and the 90 % CI lower bound > -0.1 R; otherwise KILL."""
+    v3 = cfg.iteration8v3
+    if a["n"] < v3.min_trades_a:
+        return "KILL", f"{a['n']} pooled trades in A < {v3.min_trades_a}"
+    if not a["mean"] > 0:
+        return "KILL", f"mean net R in A {a['mean']:+.3f} ≤ 0"
+    if not a["lo"] > v3.min_ci_lower_r:
+        return "KILL", f"90 % CI lower bound in A {a['lo']:+.3f} R ≤ {v3.min_ci_lower_r:+.1f} R"
+    return "ADD TO PAPER (g — Profesor v3)", (
+        f"N {a['n']} ≥ {v3.min_trades_a}, mean {a['mean']:+.3f} R > 0, CI lower bound "
+        f"{a['lo']:+.3f} > {v3.min_ci_lower_r:+.1f} R"
+    )
+
+
 def report_v2(
-    tr_raw: pl.DataFrame, meta: dict[str, Any], cfg: AppConfig
+    tr_raw: pl.DataFrame, meta: dict[str, Any], cfg: AppConfig, v3: bool = False
 ) -> tuple[str, dict[str, Any]]:
-    """ITER-8 report format for P8|v2 (informational, D-062) + top-3 dependence."""
+    """ITER-8 report format + top-3 dependence for P8|v2 (informational, D-062) or P8|v3
+    (with the pre-registered paper decision, D-064)."""
     from flowlevels.research.iter4 import _sens
     from flowlevels.research.report import apply_costs
     from flowlevels.strategies import method8 as m8
 
-    i8, v2 = cfg.iteration8, cfg.iteration8v2
-    key = m8.SPEC_V2.key
+    i8 = cfg.iteration8
+    sp = m8.SPEC_V3 if v3 else m8.SPEC_V2
+    key, name = sp.key, sp.name
+    prior = cfg.iteration8v3.prior_configs if v3 else cfg.iteration8v2.prior_configs
     wins = windows(cfg)
     days = {w: (e - s) / DAY_MS for w, (s, e) in wins.items()}
     days["A+B"] = days["A"] + days["B"]
-    out: dict[str, Any] = {"cumulative_configs": v2.prior_configs + 1}
+    out: dict[str, Any] = {"cumulative_configs": prior + 1}
     L = ["## Funnel — candidates surviving each rule (pooled over the six symbols)", "",
          "A candidate is a closed 15m candle × direction; rules in the pre-registered order "
          "(bias = daily only; POI and SFP include the liquidity levels; orderflow = perp delta "
-         "or D-055 divergence / absorption; mss = 15m MSS within 90 min).", ""]  # fmt: skip
+         "or D-055 divergence / absorption; mss = 15m MSS within 90 min"
+         + ("; v3: sfp = second sweep of a London high / low or VAH / VAL swept before, mss = "
+            "close beyond the internal 15m swing between the two sweeps" if v3 else "")
+         + ").", ""]  # fmt: skip
     stages = m8.STAGES
     L += ["| window | " + " | ".join(stages) + " |", "|---|" + "---|" * len(stages)]
     funnel: dict[str, Any] = {}
     for w in ("A", "B"):
-        tot = {st: sum(mt["funnel"]["v2"][st] for k, mt in meta.items() if k.startswith(w))
+        tot = {st: sum(mt["funnel"][name][st] for k, mt in meta.items() if k.startswith(w))
                for st in stages}  # fmt: skip
         funnel[w] = tot
         L.append(f"| {w} | " + " | ".join(f"{tot[st]:,}" for st in stages) + " |")
     L += ["", "Per symbol (A + B):", "", "| symbol | " + " | ".join(stages) + " |",
           "|---|" + "---|" * len(stages)]  # fmt: skip
     for s in i8.symbols:
-        tot = {st: sum(meta[f"{w} {s}"]["funnel"]["v2"][st] for w in ("A", "B")) for st in stages}
+        tot = {st: sum(meta[f"{w} {s}"]["funnel"][name][st] for w in ("A", "B")) for st in stages}
         L.append(f"| {s} | " + " | ".join(f"{tot[st]:,}" for st in stages) + " |")
     L.append("")
     out["funnel"] = funnel
     if tr_raw.height == 0:
+        if v3:
+            out.update(decision="KILL", reason="0 pooled trades in A")
+            L += ["## Decision (pre-registered, D-064): **KILL** — 0 pooled trades in A.", ""]
         L.append("**No trades.**")
         return "\n".join(L) + "\n", out
     tr = apply_costs(tr_raw, cfg, only=tuple(cfg.plan.sensitivities))
     a = block(tr.filter(pl.col("window") == "A"), days["A"], cfg)
-    v, why = verdict(a, cfg) if a["n"] else ("INCONCLUSIVE", "0 pooled trades in A")
-    out.update(reference_verdict=v, reason=why)
-    L += [f"## Reference only — D-055 verdict thresholds applied to `{key}`, window A pooled: "
-          f"**{v}** — {why}.", "",
-          "Informational (D-062): f runs in paper regardless; nothing is tuned or promoted from "
-          "this table.", "", HEAD]  # fmt: skip
+    if v3:
+        v, why = decision_v3(a, cfg)
+        out.update(decision=v, reason=why)
+        L += [f"## Decision (pre-registered, D-064, `{key}`, window A pooled): **{v}** — {why}.",
+              "", HEAD]  # fmt: skip
+    else:
+        v, why = verdict(a, cfg) if a["n"] else ("INCONCLUSIVE", "0 pooled trades in A")
+        out.update(reference_verdict=v, reason=why)
+        L += [f"## Reference only — D-055 verdict thresholds applied to `{key}`, window A pooled: "
+              f"**{v}** — {why}.", "",
+              "Informational (D-062): f runs in paper regardless; nothing is tuned or promoted "
+              "from this table.", "", HEAD]  # fmt: skip
     stats: dict[str, Any] = {}
     for w in ("A", "B", "A+B"):
         xw = tr if w == "A+B" else tr.filter(pl.col("window") == w)
@@ -631,8 +667,8 @@ def report_v2(
         f"median TP1 {float(tr['tp1_r'].median()):.2f} R; closed at a window end: "  # type: ignore[arg-type]
         f"{int(tr['window_end_close'].sum())}.",
         "",
-        f"**Cumulative configurations tried in the in-sample windows: {v2.prior_configs} + 1 = "
-        f"{v2.prior_configs + 1}.** Hold-out runs: 0.",
+        f"**Cumulative configurations tried in the in-sample windows: {prior} + 1 = "
+        f"{prior + 1}.** Hold-out runs: 0.",
         "",
     ]
     return "\n".join(L) + "\n", out

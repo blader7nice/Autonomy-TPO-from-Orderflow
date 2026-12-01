@@ -1,6 +1,6 @@
 # PROGRESS
 
-Current phase: **LIVE PAPER FORWARD TEST running** (installed by the owner on 2026-11-28; ledgers start at the first systemd start). Dashboard fixes + verification layer (D-048) and Telegram redesign (D-049) done 2026-11-28; deploy = restart `flowlevels-paper` and `flowlevels-web`. FINAL-KILL stands; ITERATION-6 (imbalance filter) and ITERATION-7 (Initial Balance filter), research only, both rejected 2026-11-29. ITERATION-8 "El Profesor replica" INCONCLUSIVE (29 trades in A < 30) 2026-11-30; paper variant e (fidelity check) live with the Profesor call journal; paper variant f "Profesor v2" (D-062/D-063, backtest negative, informational) added 2026-12-01. Cumulative in-sample configurations 90. Hold-out runs: 0.
+Current phase: **LIVE PAPER FORWARD TEST running** (installed by the owner on 2026-11-28; ledgers start at the first systemd start). Dashboard fixes + verification layer (D-048) and Telegram redesign (D-049) done 2026-11-28; deploy = restart `flowlevels-paper` and `flowlevels-web`. FINAL-KILL stands; ITERATION-6 (imbalance filter) and ITERATION-7 (Initial Balance filter), research only, both rejected 2026-11-29. ITERATION-8 "El Profesor replica" INCONCLUSIVE (29 trades in A < 30) 2026-11-30; paper variant e (fidelity check) live with the Profesor call journal; paper variant f "Profesor v2" (D-062/D-063, backtest negative, informational) added 2026-12-01; research configuration `P8|v3` "Profesor v3" (D-064/D-065) KILLED by its pre-registered rule 2026-12-01 (no variant g). HTF bands and per-venue CVD pane redesigned (D-065, display only). Cumulative in-sample configurations 91. Hold-out runs: 0.
 
 ## Phase 0 — Repo skeleton ✅ (2026-11-25)
 - Done: uv project (Python 3.12, `uv.lock`), package layout `src/flowlevels/*`, typed settings
@@ -573,3 +573,23 @@ No rule change: hashes a–e unchanged, no ledger reset.
   B N 76, −0.192 R; top-3 dependence: A −0.216 R without the 3 best. Reference verdict (D-055
   thresholds): KILL. f runs in paper anyway (owner). Cumulative configurations 90; hold-out 0.
 - Deploy: restart `flowlevels-paper` and `flowlevels-web`.
+
+## `P8|v3` "Profesor v3" + chart / CVD redesign (owner, 2026-12-01) — D-064 (pre-registration), D-065
+- Research: `P8|v3` = f with (1) the setup = second sweep of a London high / low or VAH / VAL
+  (from 10:00 UTC, ≥ 2 × 15m after the first, no close beyond in between) and (2) the TS = the
+  nearest internal 15m swing between the two sweeps. `flowlevels iter8v2-run --v3`,
+  `flowlevels p8-explain --variant v3`. Replay of the 2026-12-01 call: not taken (change 1:
+  the 11:00 bar is not a second sweep). Backtest (`docs/research/ITER8-V3.md`): A N 123,
+  +0.000 R, 90 % CI [−0.200, +0.203]; B N 16, −0.010 R. **KILL** by the D-064 rule (mean ≤ 0
+  and CI lower bound ≤ −0.1 R): no paper variant g. Bootstrap cluster order made deterministic
+  (re-run, same decision); cumulative configurations 91; hold-out runs 0.
+- Chart: HTF 4H / D zones merged per side (gap < 0.25 × ATR(4h)), nearest 3 above / 3 below
+  by default (toggle „wszystkie strefy HTF”), D vs 4H styling, right-edge labels only (merged
+  under 14 px), edge pills for the nearest off-screen band, tooltip lists the zones.
+- CVD (BTC): Binance / Bybit / OKX perp lines, optional „Perp suma” (n/3 giełd), validated
+  palette (spot cool, perp warm), partial = dimmed solid, gaps ≥ 5 min shaded with a tooltip
+  and never bridged, „zbieranie danych od HH:MM”, optional „słupki delta”; Bitfinex margin
+  pane as mirrored bars with a fixed height.
+- Tests: `tests/test_iter8_v3.py` (rules, no lookahead, a–f unchanged), browser tests for
+  ≤ 6 HTF bands / no overlapping labels and the new CVD styling; QA on real data at 390 /
+  1440 / 2560 px (6 symbols × 4 timeframes). Deploy: restart `flowlevels-web` only.

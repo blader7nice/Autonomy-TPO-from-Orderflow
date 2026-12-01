@@ -171,8 +171,8 @@ export class Bands {
               ctx.fillRect(Math.round(x1 * hr), Math.round(top * vr), Math.round((x2 - x1) * hr), Math.round(h * vr));
               ctx.fillStyle = b.edge;
               const ny = b.dir > 0 ? top : top + h; // near edge line (where price arrives)
-              if (b.outline && h >= 4) { // HTF zone: 2px border all round (dashed when used)
-                const lw = Math.max(2, Math.round(2 * hr));
+              if (b.outline && h >= 4) { // HTF zone: border all round (D 2px, 4H 1px; dashed when used)
+                const lw = Math.max(b.lw ?? 2, Math.round((b.lw ?? 2) * hr));
                 ctx.strokeStyle = b.edge;
                 ctx.lineWidth = lw;
                 ctx.setLineDash(b.dash ? [5 * hr, 4 * hr] : []);
@@ -248,6 +248,98 @@ export function htfBand(z) {
     text: token("--text-2"), label: used ? "" : name, // mitigated: unlabeled (tooltip names it)
     outline: true, dash: used, minPx: 4, htf: z, tip: true,
   };
+}
+
+// HTF zones on the price chart (display only, D-065). Zones of one side (supply / demand)
+// that overlap or lie closer than `gap` (0.25 x ATR(4h)) form one displayed band.
+export function mergeHtf(zones, gap) {
+  const out = [];
+  for (const dir of [-1, 1]) {
+    let cur = null;
+    for (const z of zones.filter((x) => x.dir === dir).sort((a, b) => a.low - b.low)) {
+      if (cur && z.low - cur.high < gap) {
+        cur.zones.push(z);
+        cur.high = Math.max(cur.high, z.high);
+        cur.created = Math.min(cur.created, z.created);
+      } else {
+        cur = { dir, low: z.low, high: z.high, created: z.created, zones: [z] };
+        out.push(cur);
+      }
+    }
+  }
+  for (const g of out) g.d = g.zones.some((z) => z.tf === "1d");
+  return out;
+}
+
+// The bands to draw: by default the nearest `n` above and `n` below the price (a band holding
+// the price counts on its side: supply above, demand below), else all. `up` / `dn` are the
+// nearest band on each side (they keep an edge pill when off-screen).
+export function pickHtf(groups, px, all = false, n = 3) {
+  const above = (g) => g.low > px || (g.high >= px && g.dir < 0);
+  const up = groups.filter(above).sort((a, b) => a.low - b.low);
+  const dn = groups.filter((g) => !above(g)).sort((a, b) => b.high - a.high);
+  return { shown: all ? [...dn.reverse(), ...up] : [...dn.slice(0, n).reverse(), ...up.slice(0, n)], up: up[0] || null, dn: dn[0] || null };
+}
+
+// "D ×2 + 4H" (the timeframes and counts of a band or of several merged labels).
+export function htfTfs(zones) {
+  const n = (tf) => zones.filter((z) => z.tf === tf).length;
+  return [["D", n("1d")], ["4H", n("4h")]].filter(([, k]) => k).map(([t, k]) => (k > 1 ? `${t} ×${k}` : t)).join(" + ");
+}
+
+// A displayed HTF band: D styling (stronger fill, 2px border) when it holds a daily zone,
+// else 4H (lighter fill, 1px border); drawn from its oldest zone to the right edge, no label
+// inside the chart (the right-edge label names it).
+export function htfGroupBand(g) {
+  const long = g.dir > 0, k = g.d ? "d" : "4h";
+  return {
+    top: g.high, bottom: g.low, from: Math.floor(g.created / 1000), to: null, dir: g.dir,
+    fill: token(`--zone-htf-${k}-${long ? "long" : "short"}`), edge: token(`--zone-htf-${k}-${long ? "long" : "short"}-edge`),
+    text: token("--text-2"), label: "", outline: true, lw: g.d ? 2 : 1, minPx: 4, hgroup: g, tip: true,
+  };
+}
+
+// Shaded vertical bands over the whole pane (CVD data gaps, D-065): `ranges` in seconds,
+// placed between the bar coordinates (a gap inside one bar still gets 3 px).
+export class VBands {
+  constructor() { this.ranges = []; this.times = []; }
+  attached({ chart, requestUpdate }) { this.chart = chart; this.req = requestUpdate; }
+  detached() {}
+  set(ranges, times) { this.ranges = ranges; this.times = times; if (this.req) this.req(); }
+  updateAllViews() {}
+  x(t) {
+    const ts = this.times, n = ts.length, sc = this.chart.timeScale();
+    if (!n) return null;
+    if (t <= ts[0]) return sc.timeToCoordinate(ts[0]);
+    let lo = 0, hi = n - 1;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (ts[m] <= t) lo = m; else hi = m - 1; }
+    const x0 = sc.timeToCoordinate(ts[lo]);
+    if (x0 == null) return null;
+    const x1 = lo + 1 < n ? sc.timeToCoordinate(ts[lo + 1]) : null;
+    const w = x1 != null ? x1 - x0 : sc.options().barSpacing;
+    const span = lo + 1 < n ? ts[lo + 1] - ts[lo] : (n > 1 ? ts[n - 1] - ts[n - 2] : 1);
+    return x0 + ((t - ts[lo]) / span) * w;
+  }
+  paneViews() {
+    const self = this;
+    return [{
+      zOrder: () => "bottom",
+      renderer: () => ({
+        draw(target) {
+          target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+            if (!self.chart) return;
+            ctx.fillStyle = token("--gap-band");
+            for (const r of self.ranges) {
+              let a = self.x(r.from), b = self.x(r.to);
+              if (a == null || b == null) continue;
+              if (b - a < 3) { const m = (a + b) / 2; a = m - 1.5; b = m + 1.5; }
+              ctx.fillRect(a, 0, b - a, mediaSize.height);
+            }
+          });
+        },
+      }),
+    }];
+  }
 }
 
 // Compact signed quantity (base asset) for the CVD pane: 1 234 -> 1.23k, 5e6 -> 5.00M.
@@ -328,6 +420,10 @@ export class PaneLabels {
   set(items, compact) { this.items = items; this.compact = compact; if (this.req) this.req(); }
   updateAllViews() {}
   text(g) {
+    if (g.items[0].fmt) { // own formatter (HTF bands): edge pills show the nearest item only
+      const its = g.clampDir ? [...g.items].sort((a, b) => (a.price - b.price) * -g.clampDir).slice(0, 1) : g.items;
+      return its[0].fmt(its, g.clampDir, this.compact);
+    }
     // merged position labels read "a·b entry"; other merged labels "pdVAL · pwVAL"
     const tags = [...new Set(g.items.map((i) => i.tag).filter(Boolean))];
     const base = [...new Set(g.items.map((i) => i.name).filter(Boolean))].join(" · ");
@@ -347,15 +443,19 @@ export class PaneLabels {
     if (H && this.series && this.series.priceToCoordinate(this.items[0]?.price ?? 0) != null) {
       for (const g of this.layout(H)) w = Math.max(w, textWidth(this.text(g)));
     } else {
-      for (const i of this.items) w = Math.max(w, textWidth(this.compact && !i.price_always ? `${i.tag || ""} ${i.name}` : `↑ ${i.tag || ""} ${i.name} ${i.text}`));
+      for (const i of this.items) w = Math.max(w, textWidth(i.fmt ? i.fmt([i], -1, this.compact) : this.compact && !i.price_always ? `${i.tag || ""} ${i.name}` : `↑ ${i.tag || ""} ${i.name} ${i.text}`));
     }
     return Math.ceil(w) + 12;
   }
   layout(H) {
     const pts = [];
     for (const it of this.items) {
-      const y0 = this.series.priceToCoordinate(it.price);
+      let y0 = this.series.priceToCoordinate(it.price);
       if (y0 == null) continue;
+      if (it.span) { // a band: the label sits at the middle of its visible part
+        const ya = this.series.priceToCoordinate(it.span[1]), yb = this.series.priceToCoordinate(it.span[0]);
+        if (ya != null && yb != null && yb >= 0 && ya <= H) y0 = (Math.max(ya, 0) + Math.min(yb, H)) / 2;
+      }
       let clampDir = 0;
       if (y0 < 0 || y0 > H) {
         if (!it.clamp) continue;

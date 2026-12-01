@@ -95,6 +95,18 @@ def load_minutes(root: Path, source: str, start: int, end: int) -> pl.DataFrame:
     return _load(root / source, "minute_ts", SCHEMA, start, end)  # type: ignore[arg-type]
 
 
+def first_minute(root: Path, source: str) -> int | None:
+    """The oldest stored minute of a source (ms), None when nothing is stored."""
+    files = sorted((root / source).glob("*.parquet"))
+    if not files:
+        return None
+    try:
+        v = pl.scan_parquet(files).select(pl.col("minute_ts").min()).collect().item()
+    except FileNotFoundError:  # a concurrent atomic replace: the caller shows no date
+        return None
+    return None if v is None else int(v)
+
+
 def load_margin(root: Path, start: int, end: int) -> pl.DataFrame:
     return _load(root / MARGIN, "ts", MSCHEMA, start, end)  # type: ignore[arg-type]
 

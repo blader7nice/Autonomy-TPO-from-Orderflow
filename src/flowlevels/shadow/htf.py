@@ -111,6 +111,26 @@ def zones(m: pl.DataFrame, tfs: list[str], since: int, end: int) -> list[HtfZone
     return out
 
 
+def atr_4h(m: pl.DataFrame, end: int, period: int = 14) -> float | None:
+    """ATR(4h) = SMA(period) of the true range of the complete 4H bars before `end` (display
+    only: the chart merges HTF zones closer than a fraction of it, D-065)."""
+    step = TF_MS["4h"]
+    h = (
+        _clip(m, end // step * step)
+        .with_columns((pl.col("minute_ts") // step * step).alias("b"))
+        .group_by("b")
+        .agg(pl.col("high").max(), pl.col("low").min(), pl.col("close").last())
+        .sort("b")
+        .tail(period + 1)
+    )
+    if h.height < period + 1:
+        return None
+    hi, lo, cl = (h[c].to_numpy().astype(float) for c in ("high", "low", "close"))
+    pc = cl[:-1]
+    tr = np.maximum(hi[1:] - lo[1:], np.maximum(abs(hi[1:] - pc), abs(lo[1:] - pc)))
+    return float(tr.mean())
+
+
 # --------------------------------------------------------------------------- swings
 
 
