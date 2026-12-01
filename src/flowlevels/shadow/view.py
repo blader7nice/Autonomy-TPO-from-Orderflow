@@ -56,7 +56,8 @@ def cvd_payload(
     end = int(bar_times_s[-1]) * 1000 + step
     start = t_first // DAY * DAY - DAY
     sp = cvd.Delta(cvd.load_spot(data_dir / "spot_klines", symbol, start, end))
-    pp = cvd.Delta(cvd.load_perp(data_dir, symbol, start, end, tail))
+    pp_df = cvd.load_perp(data_dir, symbol, start, end, tail)
+    pp = cvd.Delta(pp_df)
     pts = [int(t) * 1000 for t in bar_times_s]
     cov = sc.cvd_min_coverage
 
@@ -64,15 +65,14 @@ def cvd_payload(
         if dl.end is None:
             return None
         if mode == "day" and dl.end % DAY == 0:
-            return {"to": dl.end, "value": 0.0}  # the new day has just started
+            return {"to": dl.end, "value": 0.0, "cov": 1.0}  # the new day has just started
         t0 = dl.end // DAY * DAY if mode == "day" else dl.end - DAY
-        return {"to": dl.end, "value": cvd.value_at(dl, dl.end, mode, cov, t0=t0)}
+        v, c = cvd.value_cov(dl, dl.end, mode, t0=t0)
+        return {"to": dl.end, "value": v, "cov": c}
 
     out: dict[str, Any] = {
         "mode": mode,
         "times": [int(t) for t in bar_times_s],
-        "spot": cvd.series(sp, pts, mode, cov),
-        "perp": cvd.series(pp, pts, mode, cov),
         "spot_end": sp.end,
         "perp_end": pp.end,
         "spot_now": now(sp),
@@ -80,7 +80,36 @@ def cvd_payload(
         "badge": cvd.badge(sp, pp, sc.badge_window_min, sc.badge_min_imbalance,
                            sc.badge_lead_factor),
     }  # fmt: skip
+    # Part 2 (D-061): partial windows are shown too (dashed), with the share of minutes behind
+    # each value; exact (solid) where coverage >= cvd_min_coverage.
+    out["spot"], out["spot_cov"] = cvd.series_cov(sp, pts, mode)
+    out["perp"], out["perp_cov"] = cvd.series_cov(pp, pts, mode)
+    out["min_coverage"] = cov
     if mode == "day":
-        out["spot_eod"] = cvd.day_totals(sp, pts, cov)
-        out["perp_eod"] = cvd.day_totals(pp, pts, cov)
+        out["spot_eod"] = cvd.day_totals_cov(sp, pts)
+        out["perp_eod"] = cvd.day_totals_cov(pp, pts)
+    xc = sc.xflow
+    if symbol == xc.symbol:  # multi-exchange BTC lines (D-061)
+        from flowlevels.xflow import view as xview
+
+        xd = xview.deltas(data_dir / "xflow", start, end, pp_df)
+        out["x"] = {
+            k: {**xview.line(dl, pts, mode), "label": xview.LABELS[k]} for k, dl in xd.items()
+        }
+        out["margin"] = xview.margin(data_dir / "xflow", pts, mode)
+        cb, px = xd["coinbase_spot"], xd["perp_all"]
+        out["xbadge"] = cvd.badge(cb, px, sc.badge_window_min, sc.badge_min_imbalance,
+                                  sc.badge_lead_factor, ("Coinbase", "perp"))  # fmt: skip
+        out["xbadge"]["sources"] = {
+            k: _imb(dl, sc.badge_window_min) for k, dl in [("spot", sp), ("perp", pp), *xd.items()]
+        }
     return out
+
+
+def _imb(dl: cvd.Delta, minutes: int) -> dict[str, Any] | None:
+    """Delta and imbalance over the last `minutes` a source holds (badge tooltip)."""
+    if dl.end is None:
+        return None
+    t1 = dl.end
+    d, v, n = dl.window(t1 - minutes * 60_000, t1)
+    return {"delta": d, "imb": d / v if v > 0 else 0.0, "cov": n / minutes, "end": t1}

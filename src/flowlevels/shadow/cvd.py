@@ -103,6 +103,40 @@ def value_at(
     return d if n >= min_coverage * want else None
 
 
+def value_cov(
+    dl: Delta, t: int, mode: str, t0: int | None = None
+) -> tuple[float | None, float | None]:
+    """(cumulative delta over [t0, t), share of the window's minutes present). The value is
+    given whenever at least one minute is present (exact only at coverage 1.0); a day start
+    is (0.0, 1.0) when the minute starting at t is stored. (None, None) without data."""
+    if dl.end is None or t > dl.end:
+        return None, None
+    t0 = anchor(t, mode) if t0 is None else t0
+    want = (t - t0) // MIN
+    if want <= 0:
+        return (0.0, 1.0) if dl.window(t, t + MIN)[2] else (None, None)
+    d, _, n = dl.window(t0, t)
+    return (d, n / want) if n else (None, None)
+
+
+def series_cov(
+    dl: Delta, points: list[int], mode: str
+) -> tuple[list[float | None], list[float | None]]:
+    """`series` without the coverage cut: values plus the share of minutes behind each."""
+    vals: list[float | None] = []
+    covs: list[float | None] = []
+    for t in points:
+        v, c = value_cov(dl, t, mode, t0=t if mode == "day" and t % DAY == 0 else None)
+        vals.append(v)
+        covs.append(None if c is None else round(c, 4))
+    return vals, covs
+
+
+def day_totals_cov(dl: Delta, points: list[int]) -> list[float | None]:
+    """`day_totals` without the coverage cut (the end of each day's line, partial or not)."""
+    return [value_cov(dl, t, "day")[0] if t % DAY == 0 else None for t in points]
+
+
 def series(dl: Delta, points: list[int], mode: str, min_coverage: float) -> list[float | None]:
     """CVD at each time point (ms, a bar open time): the delta of [UTC day start, t) ("day",
     so 00:00 is exactly 0) or of [t - 24 h, t) ("24h")."""
@@ -121,7 +155,10 @@ def day_totals(dl: Delta, points: list[int], min_coverage: float) -> list[float 
     return [value_at(dl, t, "day", min_coverage) if t % DAY == 0 else None for t in points]
 
 
-def badge(spot: Delta, perp: Delta, minutes: int, min_imb: float, lead: float) -> dict[str, Any]:
+def badge(
+    spot: Delta, perp: Delta, minutes: int, min_imb: float, lead: float,
+    names: tuple[str, str] = ("spot", "perp"),
+) -> dict[str, Any]:  # fmt: skip
     """Spot vs perp over the last `minutes` both sources hold. Imbalance = delta / volume.
 
     - "rozbieżne": opposite signs, both |imbalance| >= min_imb;
@@ -139,17 +176,18 @@ def badge(spot: Delta, perp: Delta, minutes: int, min_imb: float, lead: float) -
     rs = s[0] / s[1] if s[1] > 0 else 0.0
     rp = p[0] / p[1] if p[1] > 0 else 0.0
     return {
-        "state": classify(rs, rp, min_imb, lead), "end": t1, "minutes": minutes,
+        "state": classify(rs, rp, min_imb, lead, names), "end": t1, "minutes": minutes,
         "spot_delta": s[0], "perp_delta": p[0], "spot_imb": rs, "perp_imb": rp,
     }  # fmt: skip
 
 
-def classify(rs: float, rp: float, min_imb: float, lead: float) -> str:
+def classify(rs: float, rp: float, min_imb: float, lead: float,
+             names: tuple[str, str] = ("spot", "perp")) -> str:  # fmt: skip
     a, b = abs(rs), abs(rp)
     if a >= min_imb and b >= min_imb and rs * rp < 0:
         return "rozbieżne"
     if a >= min_imb and a >= lead * b:
-        return "spot prowadzi"
+        return f"{names[0]} prowadzi"
     if b >= min_imb and b >= lead * a:
-        return "perp prowadzi"
+        return f"{names[1]} prowadzi"
     return "zgodne"

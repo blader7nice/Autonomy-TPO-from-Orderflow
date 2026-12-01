@@ -75,6 +75,21 @@ class SpotFeed:
         return n
 
 
+def xflow_inputs(cfg: AppConfig, data_dir: Path, symbol: str, start: int, end: int,
+                 perp: pl.DataFrame) -> dict[str, Any] | None:  # fmt: skip
+    """Minute deltas of the multi-exchange lines and the Bitfinex margin samples (D-061)."""
+    if symbol != cfg.shadow.xflow.symbol:
+        return None
+    from flowlevels.xflow import store
+    from flowlevels.xflow import view as xview
+
+    root = data_dir / "xflow"
+    return {
+        "deltas": xview.frames(root, start, end, perp),
+        "margin": store.load_margin(root, start, end),
+    }
+
+
 def cycle(cfg: AppConfig, data_dir: Path, db: ShadowDb, candles: Candles) -> dict[str, Any]:
     """Recompute and upsert the shadow log of every symbol."""
     sc = cfg.shadow
@@ -87,7 +102,7 @@ def cycle(cfg: AppConfig, data_dir: Path, db: ShadowDb, candles: Candles) -> dic
         m = candles.disk(s, anchor)
         sp = cvd.load_spot(spot_root(data_dir), s, start, end)
         pp = cvd.load_perp(data_dir, s, start, end)
-        z, w = compute(cfg, s, m, sp, pp, end)
+        z, w = compute(cfg, s, m, sp, pp, end, xflow_inputs(cfg, data_dir, s, start, end, pp))
         db.upsert("htf_zone_touches", ZONE_KEY, z)
         db.upsert("htf_swing_events", SWING_KEY, w)
         out[s] = {"zone_touches": len(z), "swing_events": len(w)}

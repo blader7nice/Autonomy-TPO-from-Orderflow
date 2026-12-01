@@ -55,6 +55,8 @@
   /* spot vs perp CVD lines (validated on --surface: CVD dE 25.0, normal 29.5, contrast 5.7) */
   --cvd-spot: #2f9be0;
   --cvd-perp: #dd7a1c;
+  --cvd-cb: #e24d8b;   /* Coinbase spot (D-061; palette validated: CVD dE 13.2, normal dE 17.6) */
+  --cvd-bfx: #e8e3a0;  /* Bitfinex spot */
   /* variant identity (validated: worst CVD dE 13.4, normal 20.3; always direct-labeled) */
   --v-a: #9887ef;
   --v-b: #22d3ee;
@@ -321,6 +323,22 @@ tbody tr:last-child td { border-bottom: 0; }
 .cvd-head .cvd-title { font-weight: 600; color: var(--text); }
 .cvd-head .key { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .cvd-head .key i { width: 14px; height: 0; border-top: 2px solid; display: inline-block; }
+/* line toggles (D-061) */
+#cvd-keys { display: contents; }
+.cvd-head button.key { font: inherit; line-height: inherit; color: inherit; background: none; border: 0; padding: 0; min-height: 0; cursor: pointer; }
+.cvd-head button.key:hover { color: var(--text); }
+.cvd-head button.key.off { color: var(--muted); text-decoration: line-through; }
+.cvd-head button.key.off i { opacity: 0.35; }
+.cvd-head .partial { font-size: var(--fs-xs); color: var(--amber); white-space: nowrap; }
+.mrg-wrap { height: 90px; }
+/* price-scale buttons in the time-axis strip: AUTO in the corner under the price axis,
+   "zakres 4H" left of it (D-061) */
+.scale-btn { position: absolute; bottom: 0; z-index: 4; height: 28px; padding: 0 8px; border: 0; border-left: 1px solid var(--border); border-top: 1px solid var(--border); background: var(--surface-2); color: var(--muted); font: 600 10px/1 var(--font); letter-spacing: 0.04em; white-space: nowrap; cursor: pointer; }
+.scale-btn:hover { color: var(--text); }
+.auto-btn { right: 0; width: 64px; padding: 0; }
+.r4h-btn { right: 64px; }
+.scale-btn.active { color: var(--accent-strong); background: var(--accent-bg); }
+.auto-btn:not(.active) { color: var(--amber); background: var(--amber-bg); }
 .cvd-head .spacer { flex: 1; }
 .cvd-head .seg button { min-height: 26px; padding: 0 10px; font-size: var(--fs-xs); }
 .cvd-head .cov { font-size: var(--fs-xs); color: var(--muted); }
@@ -439,6 +457,7 @@ p.note code { font-family: var(--mono); color: var(--text-2); }
   .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
   .chart-wrap { height: 54vh; min-height: 320px; }
   .cvd-wrap { height: 120px; }
+  .mrg-wrap { height: 80px; }
   .cvd-head { gap: 6px 10px; font-size: var(--fs-xs); }
   .cvd-head .spacer { display: none; }
   .chips.sym { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); width: 100%; gap: 6px; }

@@ -42,8 +42,9 @@ export function baseChart(el, opts = {}) {
       horzLine: { color: token("--border-strong"), labelBackgroundColor: token("--surface-3"), width: 1, style: 3 },
     },
     localization: { locale: "en-US" },
-    // The price axis is not draggable: a drag (easy to do by accident on a phone) switches the
-    // scale's autoscale off for good and leaves the candles squeezed into a strip.
+    // The price axis is not draggable by default: a drag switches the scale's autoscale off,
+    // which is only acceptable where an AUTO button shows that state and restores it (the main
+    // chart, D-061 - it passes its own handleScale).
     handleScale: { axisPressedMouseMove: { time: true, price: false } },
     ...opts.chart,
   });
@@ -67,11 +68,15 @@ export function nearRange(lo, hi, values, share = NEAR_SHARE) {
 }
 
 // `near()` returns the indicator values in the visible range (e.g. the 4H EMA); see nearRange.
-export function candles(chart, symbol, lastPrice, near = () => []) {
+// `fixed()` may return a { minValue, maxValue } range that replaces the autoscale range (the
+// "zakres 4H" view, D-061); null = follow the visible candles.
+export function candles(chart, symbol, lastPrice, near = () => [], fixed = () => null) {
   const p = precision(symbol, lastPrice);
   return chart.addCandlestickSeries({
     autoscaleInfoProvider: (base) => {
+      const f = fixed();
       const r = base();
+      if (f) return { ...(r || {}), priceRange: f };
       if (!r || !r.priceRange) return r;
       return { ...r, priceRange: nearRange(r.priceRange.minValue, r.priceRange.maxValue, near()) };
     },

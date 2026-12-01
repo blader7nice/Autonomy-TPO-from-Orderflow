@@ -475,4 +475,28 @@ shadow:
   badge_window_min: 60       # dashboard badge: spot vs perp delta over the last N minutes
   badge_min_imbalance: 0.05  # |delta / volume| below this counts as flat
   badge_lead_factor: 2.0     # one side "leads" when its |imbalance| is >= 2x the other's
-  cvd_min_coverage: 0.98     # chart CVD point shown only when >= 98 % of its window's minutes exist
+  cvd_min_coverage: 0.98     # chart CVD: solid when >= 98 % of the window's minutes exist, else dashed
+  # multi-exchange BTC taker flow (D-061): public trade streams -> 1m taker buy / sell (BTC)
+  xflow:
+    symbol: BTCUSDT
+    coinbase_ws_url: wss://ws-feed.exchange.coinbase.com   # "matches": side = MAKER side
+    coinbase_product: BTC-USD
+    bybit_ws_url: wss://stream.bybit.com/v5/public/linear  # publicTrade: S = taker side, v = BTC
+    bybit_symbol: BTCUSDT
+    bybit_ping_s: 20.0
+    bybit_archive_url: https://public.bybit.com/trading   # daily trade files, UTC days, T+1
+    okx_ws_url: wss://ws.okx.com/ws/v5/public              # trades: side = taker, sz = contracts
+    okx_rest_url: https://www.okx.com                      # archive (module 1): UTC+8 days, T+2
+    okx_inst: BTC-USDT-SWAP
+    okx_ct_val: 0.01           # BTC per contract (checked against /public/instruments at start)
+    okx_ping_s: 20.0
+    bitfinex_ws_url: wss://api-pub.bitfinex.com/ws/2       # trades: amount sign = taker side
+    bitfinex_rest_url: https://api-pub.bitfinex.com        # stats1 pos.size (15 req/min)
+    bitfinex_symbol: tBTCUSD
+    grace_s: 2.0               # a minute is final once a message 2 s past its end arrives
+    flush_s: 60.0              # persist finished minutes
+    reconnect_max_s: 60.0      # reconnect back-off cap
+    margin_every_min: 5        # Bitfinex margin longs / shorts on a 5-minute grid
+    rest_pace_s: 5.0           # seconds between Bitfinex stats requests
+    backfill_start: 2026-09-28 # Bybit / OKX archive backfill from here (= log_start)
+    backfill_every_h: 6.0      # look for newly published archive days

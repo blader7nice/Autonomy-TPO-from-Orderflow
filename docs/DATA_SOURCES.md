@@ -106,6 +106,32 @@ the two partial edge minutes).
 | data.binance.vision `data/spot/daily/klines/<S>/1m/<S>-1m-<YYYY-MM-DD>.zip` and `data/spot/monthly/klines/<S>/1m/<S>-1m-<YYYY-MM>.zip` with `.CHECKSUM` (sha256) | VERIFIED 2026-12-01 (daily for 2026-09-28 … 2026-11-30, monthly 2026-10) |
 | Spot archive CSV: **no header**, open / close time in **microseconds** (USD-M: milliseconds); converted to ms by `shadow.spot.parse_csv` (older ms files also accepted) | VERIFIED 2026-12-01 (`1795824000000000,…`) |
 
+## Multi-exchange BTC taker flow (D-061: display and research only)
+
+Public endpoints only, no keys. Each verified 2026-12-01 against the official docs and live
+(side mapping: tick test of the reported taker side vs the price move from the previous trade,
+plus our 1-minute volume vs the exchange's own 1m candles, `flowlevels xflow-validate`).
+
+| Assumption | Status |
+|---|---|
+| Coinbase Exchange WS `wss://ws-feed.exchange.coinbase.com`, `{"type":"subscribe","product_ids":["BTC-USD"],"channels":["matches","heartbeat"]}`; `match`: `trade_id`, `side`, `size` (BTC), `price`, `time` (ISO, µs); heartbeat every 1 s with `time` and `last_trade_id` | VERIFIED docs + live 2026-12-01 |
+| Coinbase `side` is the **MAKER** order side ("The side field indicates the maker order side"): `side = "sell"` => taker **buy** | VERIFIED: tick test 90.9 % with this mapping; live 1m volume = `/products/BTC-USD/candles` volume (max rel. diff 9e-15, 28 min) |
+| Coinbase: no free trade archive used; **forward-only** from the feed's start (2026-12-01 13:52 UTC) | by design |
+| Bybit v5 WS `wss://stream.bybit.com/v5/public/linear`, topic `publicTrade.BTCUSDT`; `T` ms, `S` = taker side (Buy / Sell), `v` BTC; ping `{"op":"ping"}` every 20 s | VERIFIED docs + live: tick test 97.3 %; live 1m volume = `/v5/market/kline` volume (max rel. diff 1.5e-14) |
+| Bybit archive `https://public.bybit.com/trading/BTCUSDT/BTCUSDT<YYYY-MM-DD>.csv.gz`: UTC day, published T+1, ~69 MB; `timestamp` (s, fractional), `side` (taker), `size` (BTC) | VERIFIED: 6 h of 2026-11-29 = kline volume exactly (max rel. diff 2.2e-16), archive tick test 98.2 % |
+| OKX v5 WS `wss://ws.okx.com/ws/v5/public` (port 8443 being retired, notice 64010), `{"channel":"trades","instId":"BTC-USDT-SWAP"}`; `side` = taker side, `sz` in **contracts**, `ts` ms, `tradeId` = last id of an aggregated push, `count` = matches aggregated; text `ping` when idle < 30 s | VERIFIED docs + live: tick test 99.6 %; ids continuous (`tradeId - count` = previous id) |
+| OKX `BTC-USDT-SWAP` `ctVal` = **0.01 BTC** (`ctValCcy` BTC), checked against `/api/v5/public/instruments` at every service start (refuses to run on a mismatch) | VERIFIED 2026-12-01 |
+| OKX archive: `GET /api/v5/public/market-data-history?module=1&instType=SWAP&instFamilyList=BTC-USDT&dateAggrType=daily&begin&end` (<= 10 days per query) lists `BTC-USDT-SWAP-trades-<D>.zip`; T+2; CSV `instrument_name, trade_id, side, price, size, created_time` with `size` in **contracts** and the file of day D covering **[D-1 16:00, D 16:00) UTC** (UTC+8 days) | VERIFIED: 6 h of 2026-11-29 = `history-candles` `volCcy` exactly (2.2e-16); 99.1 % tick test; urllib is refused (403), httpx works |
+| Bitfinex WS `wss://api-pub.bitfinex.com/ws/2`, `{"event":"subscribe","channel":"trades","symbol":"tBTCUSD"}`; snapshot (skipped), then each trade as `te` **and** `tu` `[ID, MTS, AMOUNT, PRICE]` (counted once per ID); AMOUNT > 0 = taker buy; heartbeat `hb` every 15 s (no time); info 20051 / 20060 = reconnect | VERIFIED docs + live: tick test 85.5 % (quiet book, 112 trades / 150 s); live 1m volume = `/v2/candles/trade:1m:tBTCUSD` (max rel. diff 6e-16); delta vs candle return 0.09 over 28 min (weak, too few trades to confirm the sign this way) |
+| Bitfinex margin `GET /v2/stats1/pos.size:1m:tBTCUSD:{long,short}/hist?start&end&limit<=10000&sort=1`: `[MTS, BTC]`; 15 req/min limit (we pace 5 s); history back to at least 2026-09-28 | VERIFIED live 2026-12-01 (longs ~91,000 BTC, shorts ~300 BTC) |
+| Bitfinex spot trades: no archive used; **forward-only** like Coinbase | by design |
+
+Coverage on 2026-12-01: Bybit and OKX perp from 2026-09-28 (archive) plus live from 13:52 UTC
+(OKX archive days end at 16:00 UTC and lag 2 days, so the combined perp line is partial from
+2026-11-29 16:00 until the live feed's start); Coinbase and Bitfinex from 13:52 UTC; Bitfinex
+margin from 2026-09-28 on a 5-minute grid. A minute is stored only when the feed saw all of it
+(a reconnect loses the minute in progress: a gap, never a partial value).
+
 ## REST (fapi)
 
 | Fact | Status |

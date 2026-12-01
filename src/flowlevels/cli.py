@@ -1322,6 +1322,67 @@ def _cmd_cvd_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_xflow(args: argparse.Namespace) -> int:
+    """Live multi-exchange BTC taker flow + archive backfill (D-061)."""
+    from flowlevels.xflow import service
+
+    settings, cfg = _setup()
+    asyncio.run(service.run(cfg, settings.data_dir, backfill_on=not args.no_backfill))
+    return 0
+
+
+def _cmd_xflow_backfill(args: argparse.Namespace) -> int:
+    """Bybit / OKX archive minutes and Bitfinex margin history (stop `flowlevels-xflow` first)."""
+    import datetime as dt
+
+    import httpx
+
+    from flowlevels.shadow.spot import writer_lock
+    from flowlevels.xflow import backfill, store
+
+    settings, cfg = _setup()
+    xc = cfg.shadow.xflow
+    root = settings.data_dir / "xflow"
+    start = dt.date.fromisoformat(args.start) if args.start else xc.backfill_start
+    end = dt.date.fromisoformat(args.end) if args.end else dt.datetime.now(dt.UTC).date()
+    tmp = root / "_tmp"
+    tmp.mkdir(parents=True, exist_ok=True)
+    with writer_lock(root), httpx.Client(timeout=httpx.Timeout(120, connect=20),
+                                         follow_redirects=True) as http:  # fmt: skip
+        if "bybit" in args.sources:
+            print("bybit minutes:", backfill.backfill_bybit(xc, root, start, end, tmp, http))
+        if "okx" in args.sources:
+            print("okx minutes:", backfill.backfill_okx(xc, root, start, end, tmp, http))
+        if "margin" in args.sources:
+            t0 = int(dt.datetime.combine(start, dt.time(), dt.UTC).timestamp() * 1000)
+            t1 = int(dt.datetime.combine(end, dt.time(), dt.UTC).timestamp() * 1000) + 86_400_000
+            df = backfill.margin_hist(xc, http, t0, t1)
+            store.write_margin(root, df)
+            print("margin samples:", df.height)
+    return 0
+
+
+def _cmd_xflow_validate(args: argparse.Namespace) -> int:
+    """xflow minutes vs each exchange's 1m candles (D-061 step 7)."""
+    import datetime as dt
+    from pathlib import Path
+
+    from flowlevels.xflow import validate
+
+    settings, cfg = _setup()
+    utc = dt.UTC
+    t0 = int(dt.datetime.fromisoformat(args.start).replace(tzinfo=utc).timestamp() * 1000)
+    t1 = int(dt.datetime.fromisoformat(args.end).replace(tzinfo=utc).timestamp() * 1000)
+    res = validate.run(cfg.shadow.xflow, settings.data_dir / "xflow", t0, t1)
+    out = {"commit": git_commit(), "config_hash": config_hash(cfg), "from_ms": t0, "to_ms": t1,
+           "results": res}  # fmt: skip
+    print(json.dumps(res, indent=1))
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(json.dumps(out, indent=1))
+    return 0
+
+
 Handler = Callable[[argparse.Namespace], int]
 
 
@@ -1401,6 +1462,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--symbols", nargs="+", default=["BTCUSDT", "ETHUSDT"])
     p.add_argument("--minutes", type=int, default=60)
     p.add_argument("--out", default=None, help="write the JSON result here")
+    p = add("xflow", _cmd_xflow, "Live multi-exchange BTC taker flow (D-061)")
+    p.add_argument("--no-backfill", action="store_true")
+    p = add("xflow-backfill", _cmd_xflow_backfill, "Bybit / OKX archives, Bitfinex margin (D-061)")
+    p.add_argument("--start", default=None)
+    p.add_argument("--end", default=None)
+    p.add_argument("--sources", nargs="+", default=["bybit", "okx", "margin"],
+                   choices=["bybit", "okx", "margin"])  # fmt: skip
+    p = add("xflow-validate", _cmd_xflow_validate, "xflow minutes vs exchange 1m candles (D-061)")
+    p.add_argument("--start", required=True, help="UTC, e.g. 2026-12-01T14:00")
+    p.add_argument("--end", required=True)
+    p.add_argument("--out", default=None)
     p = add("cvd-check", _cmd_cvd_check, "Plotted CVD vs spot / perp aggTrades (D-059)")
     p.add_argument("--symbols", nargs="+", default=["BTCUSDT", "ETHUSDT"])
     p.add_argument("--start", required=True, help="UTC, e.g. 2026-11-30T23:00")

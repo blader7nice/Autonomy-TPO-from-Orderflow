@@ -30,14 +30,14 @@ from flowlevels.paper.engine import clean, ledger_stats
 from flowlevels.paper.store import Store, now_ms
 from flowlevels.paper.variants import label_of
 from flowlevels.shadow import view as shadow_view
-from flowlevels.web import readout
+from flowlevels.web import history, readout
 
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
 MIN = 60_000
 TF_MS = {"15m": 900_000, "30m": 1_800_000, "1h": 3_600_000, "4h": 14_400_000}
 # Frontend assets whose content sets the version in their URLs (cache busting, see index()).
-VERSIONED = ("app.js", "charts.js", "theme.css")
+VERSIONED = ("app.js", "charts.js", "theme.css", "wide.css")
 CLIENT_ERRORS_PER_MIN = 30
 
 
@@ -55,7 +55,7 @@ def index_html() -> str:
     new app.js with a stale charts.js: that pairing fails to link and blanks the whole app."""
     v = asset_version()
     html = (STATIC / "index.html").read_text()
-    for name in ("theme.css", "app.js"):
+    for name in ("theme.css", "wide.css", "app.js"):
         html = html.replace(f'/static/{name}"', f'/static/{name}?v={v}"')
     imap = json.dumps({"imports": {"/static/charts.js": f"/static/charts.js?v={v}"}})
     return html.replace("<!--importmap-->", f'<script type="importmap">{imap}</script>')
@@ -433,9 +433,31 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
             "htf": hz,
         })  # fmt: skip
 
+    def floor_4h(s: Any, symbol: str) -> tuple[int, dict[str, Any]] | None:
+        """(first bar time of the 4H chart, its payload): the lazy-history limit (D-061)."""
+        r4 = s.one("SELECT payload FROM chart_cache WHERE symbol=? AND tf='4h'", (symbol,))
+        if r4 is None:
+            return None
+        h4 = json.loads(r4["payload"])
+        return (int(h4["bars"][0][0]), h4) if h4.get("bars") else None
+
+    @app.get("/api/bars/{symbol}/{tf}")
+    def older_bars(symbol: str, tf: str, before: int, limit: int = 400) -> JSONResponse:
+        """Bars before `before` (s) for lazy history on 15m / 30m / 1h, back to the 4H chart's
+        first bar (D-061)."""
+        if symbol not in symbols or tf not in history.LAZY_TFS or not 1 <= limit <= 2000:
+            raise HTTPException(404, "unknown symbol or timeframe")
+        s = store()
+        fl, anchor = floor_4h(s, symbol), verify.anchor_of(s)
+        if fl is None or anchor is None:
+            return _j({"bars": [], "done": True})
+        df, _ = candles.get(symbol, anchor)
+        return _j(history.older(df, TF_MS[tf], before, fl[0], limit, fl[1]))
+
     @app.get("/api/cvd/{symbol}/{tf}")
-    def cvd(symbol: str, tf: str, mode: str = "day") -> JSONResponse:
-        """Spot vs perp CVD at each chart bar's close + the last-hour badge (D-058)."""
+    def cvd(symbol: str, tf: str, mode: str = "day", start: int | None = None) -> JSONResponse:
+        """Spot vs perp CVD at each chart bar's close + the last-hour badge (D-058); with
+        `start` (s), also at the lazily loaded older bars from there (D-061)."""
         if symbol not in symbols or tf not in TF_MS or mode not in ("day", "24h"):
             raise HTTPException(404, "unknown symbol, timeframe or mode")
         s = store()
@@ -447,8 +469,12 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
         tail = None
         if anchor is not None:
             with contextlib.suppress(Exception):  # REST tail is optional (stored minutes first)
-                candles.get(symbol, anchor)
+                df, _ = candles.get(symbol, anchor)
                 tail = candles.taker_tail(symbol)
+                fl = floor_4h(s, symbol)
+                if start is not None and fl is not None and times and tf in history.LAZY_TFS:
+                    old = history.bars_between(df, TF_MS[tf], max(start, fl[0]), times[0])
+                    times = [int(b[0]) for b in old] + times
         return _j(shadow_view.cvd_payload(cfg, data_dir, symbol, TF_MS[tf], times, mode, tail))
 
     @app.get("/api/positions")

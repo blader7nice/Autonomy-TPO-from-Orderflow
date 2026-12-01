@@ -27,11 +27,38 @@ VIEWPORTS = {
                              "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 "
                              "Mobile/15E148 Safari/604.1"},
     "desktop": {"viewport": {"width": 1440, "height": 900}, "device_scale_factor": 1},
+    "wide": {"viewport": {"width": 2560, "height": 1440}, "device_scale_factor": 1},
 }  # fmt: skip
 MIME = {"script": "javascript", "stylesheet": "text/css"}
 # the page hosts in the view (one per navigation): [page id, text length]
 HOSTS = """() => [...document.querySelectorAll('#view > .view-host')]
   .map((h) => [h.dataset.page, h.innerText.trim().length])"""
+
+
+# layout: horizontal scroll, and overlapping header / CVD-head / tab-bar labels (D-061)
+LAYOUT = """() => {
+  const out = [], doc = document.documentElement;
+  if (doc.scrollWidth > window.innerWidth + 1)
+    out.push(`horizontal scroll ${doc.scrollWidth} > ${window.innerWidth}`);
+  // labels within one bar must not overlap (the fixed tab bar over scrolled content is fine)
+  for (const bar of document.querySelectorAll(".page-head, .cvd-head, .tabbar, .statusbar")) {
+    const els = [...bar.querySelectorAll(":scope > *, #cvd-keys > *")].filter((e) => {
+      const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+      return r.width > 0 && r.height > 0 && cs.display !== "contents"
+        && cs.visibility !== "hidden";
+    });
+    for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) {
+      const a = els[i], b = els[j];
+      if (a.contains(b) || b.contains(a)) continue;
+      const p = a.getBoundingClientRect(), q = b.getBoundingClientRect();
+      const w = Math.min(p.right, q.right) - Math.max(p.left, q.left);
+      const h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
+      const name = (e) => e.id || e.className || e.tagName;
+      if (w > 1 && h > 1) out.push(`overlap: ${name(a)} / ${name(b)}`);
+    }
+  }
+  return out;
+}"""
 
 
 def first_trade_id(url: str) -> int | None:
@@ -84,6 +111,8 @@ def run(url: str, engine: str = "chromium", settle_ms: int = 1500) -> list[str]:
                                   ".trim().length")  # fmt: skip
                 if not n:
                     add("empty page: #view has no text")
+                for msg in page.evaluate(LAYOUT):
+                    add(msg)
                 if vp == "mobile":
                     tabs = page.evaluate("() => document.querySelectorAll('#tabbar a').length")
                     if not tabs:

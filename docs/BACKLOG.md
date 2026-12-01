@@ -50,3 +50,8 @@
   D-058). Decide from the shadow log (spot / perp delta in the 60 min before / after each HTF
   zone touch and 4H swing SFP / breakout, with the reaction) whether to test it; only as a
   pre-registered iteration.
+- **30-trade review — Coinbase vs perp divergence and Bitfinex margin changes at HTF zones**
+  (owner, 2026-12-01, D-061). Evaluate at the 30-trade review from the shadow data
+  (`cb_delta_*`, `perpx_delta_*`, `bfx_long_chg_*`, `bfx_short_chg_*` in `htf_zone_touches` /
+  `htf_swing_events`; Coinbase / Bitfinex spot from 2026-12-01 only); only as a pre-registered
+  iteration.

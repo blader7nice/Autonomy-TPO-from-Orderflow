@@ -109,13 +109,21 @@ SHARE = """() => {
 }"""
 
 
-def _write_cvd_stores(root: Path, t0: int, t1: int) -> None:
-    """Synthetic spot / perp minutes for BTCUSDT over [t0, t1) (different deltas per source)."""
+def _write_cvd_stores(
+    root: Path, t0: int, t1: int, spot_gap: tuple[int, int] | None = None
+) -> None:
+    """Synthetic spot / perp minutes for BTCUSDT over [t0, t1) (different deltas per source);
+    spot minutes in `spot_gap` [a, b) are left out."""
     n = (t1 - t0) // MIN
     i = pl.int_range(0, n, eager=True)
+    spot = pl.DataFrame({"minute_ts": t0 + i * MIN, "volume": 5.0 + i % 3,
+                         "taker_buy_volume": 1.0 + i % 4})  # fmt: skip
+    if spot_gap:
+        spot = spot.filter(
+            (pl.col("minute_ts") < spot_gap[0]) | (pl.col("minute_ts") >= spot_gap[1])
+        )
     frames = {
-        "spot_klines": pl.DataFrame({"minute_ts": t0 + i * MIN, "volume": 5.0 + i % 3,
-                                     "taker_buy_volume": 1.0 + i % 4}),
+        "spot_klines": spot,
         "klines_taker": pl.DataFrame({"minute_ts": t0 + i * MIN, "volume": 20.0 + i % 5,
                                       "taker_buy_volume": 12.0 - i % 7}),
     }  # fmt: skip
@@ -138,7 +146,9 @@ def test_price_scale_follows_candles_and_cvd_resets_at_midnight(server: tuple[st
         bars = json.load(r)["bars"]
     t_first, t_last = bars[0][0] * 1000, bars[-1][0] * 1000
     assert t_last // DAY > t_first // DAY, "the synthetic chart must span a midnight"
-    _write_cvd_stores(data_dir, t_first // DAY * DAY - DAY, t_last + DAY)
+    m1 = (t_first // DAY + 1) * DAY  # first midnight on the chart
+    gap = (m1 + 60 * MIN, m1 + 70 * MIN)  # 10 spot minutes missing: that day's CVD is partial
+    _write_cvd_stores(data_dir, t_first // DAY * DAY - DAY, t_last + DAY, gap)
     with urllib.request.urlopen(f"{url}/api/cvd/BTCUSDT/15m?mode=day") as r:
         payload = json.load(r)
     with sync_playwright() as pw:
@@ -151,17 +161,31 @@ def test_price_scale_follows_candles_and_cvd_resets_at_midnight(server: tuple[st
         page.goto(f"{url}/#/chart")
         page.wait_for_function("window.__charts?.[1]?.lines.length > 1", timeout=15000)
         page.wait_for_timeout(500)
-        # price scale: candles only (+ indicators near them); a drag on the axis keeps it so
+        # price scale: candles only (+ indicators near them); a drag on the price axis switches
+        # autoscale off VISIBLY (AUTO button), a click or a double-click on the axis restores it
         st = page.evaluate(SHARE)
         assert st["auto"] and st["share"] > 0.5
+        lit = "() => document.querySelector('#autobtn').classList.contains('active')"
+        assert page.evaluate(lit) is True
         box = page.locator("#chart").bounding_box()
         assert box is not None
         ax = box["x"] + box["width"] - 25
-        page.mouse.move(ax, box["y"] + 100)
-        page.mouse.down()
-        page.mouse.move(ax, box["y"] + 300, steps=8)
-        page.mouse.up()
-        assert page.evaluate(SHARE)["auto"] is True
+
+        def drag() -> None:
+            page.mouse.move(ax, box["y"] + 100)
+            page.mouse.down()
+            page.mouse.move(ax, box["y"] + 300, steps=8)
+            page.mouse.up()
+            page.wait_for_timeout(100)
+
+        drag()
+        assert page.evaluate(SHARE)["auto"] is False and page.evaluate(lit) is False
+        page.click("#autobtn")
+        assert page.evaluate(SHARE)["auto"] is True and page.evaluate(lit) is True
+        drag()
+        page.mouse.dblclick(ax, box["y"] + 200)
+        page.wait_for_timeout(100)
+        assert page.evaluate(SHARE)["auto"] is True and page.evaluate(lit) is True
         near = page.evaluate("async () => (await import('/static/charts.js')).nearRange("
                              "100, 110, [111, 130, 95, null])")  # fmt: skip
         assert near == {"minValue": 100, "maxValue": 111}  # 130 and 95 are > 15 % away
@@ -169,7 +193,15 @@ def test_price_scale_follows_candles_and_cvd_resets_at_midnight(server: tuple[st
         # day's line ends at that 00:00 with the day's total
         runs = page.evaluate("() => window.__charts[1].lines.slice(1).map((s) => s.data()"
                              ".map((p) => [p.time, p.value]))")  # fmt: skip
+        styles = page.evaluate(
+            "() => window.__charts[1].lines.slice(1).map((s) => s.options().lineStyle)"
+        )
         br.close()
+    # partial windows are drawn (dashed), not hidden; exact values where coverage is complete
+    i_gap = [k for k, t in enumerate(payload["times"]) if gap[1] <= t * 1000 < m1 + DAY]
+    assert i_gap and all(payload["spot"][k] is not None for k in i_gap)
+    assert any(payload["spot_cov"][k] < 0.98 for k in i_gap) and 2 in styles
+    assert all(c == 1.0 for c in payload["perp_cov"] if c is not None)
     times = payload["times"]
     eod = {(t, v) for k in ("spot_eod", "perp_eod")
            for t, v in zip(times, payload[k], strict=True) if v is not None}  # fmt: skip
@@ -182,3 +214,49 @@ def test_price_scale_follows_candles_and_cvd_resets_at_midnight(server: tuple[st
                    for k, (t, _) in enumerate(r))  # fmt: skip
         if r[-1][0] % 86400 == 0 and len(r) > 1:
             assert (r[-1][0], r[-1][1]) in eod  # the day total of that source
+
+
+# geometry of the main elements per tab: [selector, index, x, y, width, height]
+GEOMETRY = """() => [...document.querySelectorAll(
+  '.page, .page-head, .page-head > *, .split > *, .chart-wrap, .cvd-wrap, .cvd-head, .card, '
+  + '.tabbar, table')].map((e, i) => { const r = e.getBoundingClientRect();
+  return [e.className || e.tagName, i, Math.round(r.x), Math.round(r.y), Math.round(r.width),
+          Math.round(r.height)]; })"""
+
+
+@needs_browser
+def test_mobile_layout_unchanged_by_wide_desktop_css(server: tuple[str, Path]) -> None:
+    """D-061: the full-width desktop rules live in wide.css (media min-width 861px); on a phone
+    every element keeps its exact geometry with that stylesheet removed."""
+    from playwright.sync_api import sync_playwright
+
+    from flowlevels.web.smoke import VIEWPORTS
+
+    url, _ = server
+    with sync_playwright() as pw:
+        br = pw.chromium.launch(args=["--disable-gpu"])
+        ctx = br.new_context(**VIEWPORTS["mobile"])
+        page = ctx.new_page()
+        for tab in ("chart", "positions", "trades", "performance", "compare", "health"):
+            page.goto(f"{url}/#/{tab}")
+            page.wait_for_load_state("networkidle")
+            page.wait_for_timeout(400)
+            assert page.evaluate("() => !!document.querySelector('#wide-css')")
+            with_wide = page.evaluate(GEOMETRY)
+            page.evaluate("() => { document.querySelector('#wide-css').disabled = true; }")
+            page.wait_for_timeout(200)
+            without = page.evaluate(GEOMETRY)
+            page.evaluate("() => { document.querySelector('#wide-css').disabled = false; }")
+            assert with_wide == without, tab
+        # desktop: the chart column takes the width, the side panel stays fixed
+        dctx = br.new_context(viewport={"width": 2560, "height": 1440})
+        dp = dctx.new_page()
+        dp.goto(f"{url}/#/chart")
+        dp.wait_for_load_state("networkidle")
+        dp.wait_for_timeout(400)
+        g = dp.evaluate("""() => { const w = (q) => document.querySelector(q)
+            .getBoundingClientRect().width;
+          return { split: w('.split'), side: w('#side'), chart: w('.chart-wrap'),
+                   scroll: document.documentElement.scrollWidth, vw: innerWidth }; }""")
+        br.close()
+    assert 360 <= g["side"] <= 400 and g["chart"] > 0.7 * g["split"] and g["scroll"] <= g["vw"]

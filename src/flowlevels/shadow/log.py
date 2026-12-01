@@ -17,6 +17,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import polars as pl
 
 from flowlevels.config import AppConfig
@@ -26,10 +27,15 @@ from flowlevels.shadow.cvd import Delta
 MIN = 60_000
 HOUR = 60 * MIN
 DAY = 24 * HOUR
+MARGIN_MAX_AGE = 15 * MIN  # a margin sample older than this does not count
 METRICS = [f"{k}_{h}h" for h in (4, 12, 24) for k in ("mfe", "mae")]
 FLOW = ["spot_delta_pre", "perp_delta_pre", "spot_delta_post", "perp_delta_post",
         "spot_vol_pre", "perp_vol_pre", "spot_vol_post", "perp_vol_post"]  # fmt: skip
-_M = ", ".join(f"{c} REAL" for c in METRICS + FLOW)
+# multi-exchange BTC flow around the event (D-061; NULL for other symbols or missing data):
+# Coinbase / Bitfinex spot and Binance+Bybit+OKX perp delta, Bitfinex margin longs / shorts change
+XFLOW = [f"{k}_{tag}" for k in ("cb_delta", "bfx_delta", "perpx_delta", "bfx_long_chg",
+                                "bfx_short_chg") for tag in ("pre", "post")]  # fmt: skip
+_M = ", ".join(f"{c} REAL" for c in METRICS + FLOW + XFLOW)
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS htf_zone_touches (
   id INTEGER PRIMARY KEY,
@@ -93,6 +99,12 @@ class ShadowDb:
             self.db.execute("PRAGMA journal_mode=WAL")
             self.db.execute("PRAGMA synchronous=NORMAL")
             self.db.executescript(SCHEMA)
+            for table in ("htf_zone_touches", "htf_swing_events"):  # columns added later (D-061)
+                have = {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}
+                for c in XFLOW:
+                    if c not in have:
+                        self.db.execute(f"ALTER TABLE {table} ADD COLUMN {c} REAL")
+            self.db.commit()
         self.db.row_factory = sqlite3.Row
 
     def close(self) -> None:
@@ -136,6 +148,38 @@ def _flow(spot: Delta, perp: Delta, t: int, w: int) -> dict[str, float | None]:
     return out
 
 
+def _xflow(x: dict[str, Any] | None, t: int, w: int) -> dict[str, float | None]:
+    """D-061 columns: deltas of [t - w, t) / [t, t + w) when every minute is present; margin
+    change between the newest samples strictly before t - w, t and t + w (Bitfinex MTS)."""
+    out: dict[str, float | None] = dict.fromkeys(XFLOW)
+    if not x:
+        return out
+    for col, key in (("cb_delta", "coinbase_spot"), ("bfx_delta", "bitfinex_spot"),
+                     ("perpx_delta", "perp_all")):  # fmt: skip
+        dl = x["deltas"].get(key)
+        if dl is None:
+            continue
+        for tag, (t0, t1) in (("pre", (t - w, t)), ("post", (t, t + w))):
+            c = dl.complete(t0, t1)
+            out[f"{col}_{tag}"] = c[0] if c else None
+    mg = x.get("margin")
+    if mg is not None and mg.height:
+        ts = mg["ts"].to_numpy()
+        for side in ("long", "short"):
+            v = mg[side].to_numpy()
+
+            def at(q: int, _v: Any = v) -> float | None:
+                i = int(np.searchsorted(ts, q, side="left")) - 1
+                return None if i < 0 or q - int(ts[i]) > MARGIN_MAX_AGE else float(_v[i])
+
+            # post only once a sample at or after t + w exists (the window is over)
+            a, b = at(t - w), at(t)
+            c = at(t + w) if int(ts[-1]) >= t + w else None
+            out[f"bfx_{side}_chg_pre"] = None if a is None or b is None else b - a
+            out[f"bfx_{side}_chg_post"] = None if b is None or c is None else c - b
+    return out
+
+
 def _complete(t: int, mins: htf.Minutes, spot: Delta, perp: Delta, w: int, hz: int) -> int:
     """1 when nothing can change any more: candles cover the longest horizon and both delta
     sources reach past the post window (a missing minute inside stays a permanent gap)."""
@@ -150,9 +194,12 @@ def compute(
     spot: pl.DataFrame,
     perp: pl.DataFrame,
     end: int,
+    xflow: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """(zone touch rows, swing event rows) of one symbol from 1m perp candles `m`, spot and
-    perp minute deltas, as of `end` (exclusive). Only events at or after `log_start`."""
+    perp minute deltas, as of `end` (exclusive). Only events at or after `log_start`.
+    `xflow` (BTC, D-061): {"deltas": {name: Delta}, "margin": frame ts/long/short}, read
+    before `end` only."""
     sc = cfg.shadow
     start = day_ms(sc.log_start)
     m = m.filter(pl.col("minute_ts") < end)
@@ -165,6 +212,10 @@ def compute(
     atr = htf.Atr1h(m, cfg.levels.atr_period_1h)
     w = sc.delta_window_min * MIN
     hz = max(sc.horizons_h)
+    if xflow is not None:  # nothing at or after `end`
+        mg = xflow.get("margin")
+        xflow = {"deltas": {k: Delta(_cut(d, start, end)) for k, d in xflow["deltas"].items()},
+                 "margin": None if mg is None else mg.filter(pl.col("ts") < end)}  # fmt: skip
     upd = now_ms()
     zrows = []
     for z in htf.zones(m, list(sc.htf_timeframes), end - sc.lookback_days * DAY, end):
@@ -176,7 +227,8 @@ def compute(
             "zone_low": z.low, "zone_high": z.high, "near": z.near, "far": z.far,
             "created_ts": z.created, "touch_ts": z.touch, "atr1h": a,
             **_metrics(mins, z.touch, z.near, z.direction, a, sc.horizons_h),
-            **_flow(sd, pd_, z.touch, w), "delta_window_min": sc.delta_window_min,
+            **_flow(sd, pd_, z.touch, w), **_xflow(xflow, z.touch, w),
+            "delta_window_min": sc.delta_window_min,
             "complete": _complete(z.touch, mins, sd, pd_, w, hz), "updated_ts": upd,
         })  # fmt: skip
     srows = []
@@ -189,11 +241,16 @@ def compute(
             "symbol": symbol, "swing_side": e.side, "swing_ts": e.swing_ts,
             "swing_price": e.level, "confirmed_ts": e.confirmed, "event_ts": e.event_ts,
             "kind": e.kind, "classify_ts": e.classify_ts, "direction": d, "atr1h": a,
-            **met, **_flow(sd, pd_, e.event_ts, w), "delta_window_min": sc.delta_window_min,
+            **met, **_flow(sd, pd_, e.event_ts, w), **_xflow(xflow, e.event_ts, w),
+            "delta_window_min": sc.delta_window_min,
             "complete": int(d is not None) * _complete(e.event_ts, mins, sd, pd_, w, hz),
             "updated_ts": upd,
         })  # fmt: skip
     return zrows, srows
+
+
+def _cut(df: pl.DataFrame, start: int, end: int) -> pl.DataFrame:
+    return df.filter((pl.col("minute_ts") >= start) & (pl.col("minute_ts") < end))
 
 
 def _metrics(mins: htf.Minutes, t: int, level: float, d: int, atr: float | None,

@@ -573,6 +573,35 @@ class PaperConfig(_Strict):
     ci_lower_min_r: float = -0.1
 
 
+class XflowConfig(_Strict):
+    """Multi-exchange BTC taker flow (D-061): public trade streams aggregated to 1-minute taker
+    buy / sell volume (BTC), Bybit / OKX archive backfill, Bitfinex margin position sizes.
+    Display and shadow logging only. Protocol facts are verified in docs/DATA_SOURCES.md."""
+
+    symbol: str = "BTCUSDT"  # the dashboard / shadow-log symbol these sources belong to
+    coinbase_ws_url: str = "wss://ws-feed.exchange.coinbase.com"
+    coinbase_product: str = "BTC-USD"
+    bybit_ws_url: str = "wss://stream.bybit.com/v5/public/linear"
+    bybit_symbol: str = "BTCUSDT"
+    bybit_ping_s: float = Field(default=20.0, ge=5.0, le=25.0)
+    bybit_archive_url: str = "https://public.bybit.com/trading"
+    okx_ws_url: str = "wss://ws.okx.com/ws/v5/public"
+    okx_rest_url: str = "https://www.okx.com"
+    okx_inst: str = "BTC-USDT-SWAP"
+    okx_ct_val: float = Field(default=0.01, gt=0)  # BTC per contract; checked at startup
+    okx_ping_s: float = Field(default=20.0, ge=5.0, le=29.0)
+    bitfinex_ws_url: str = "wss://api-pub.bitfinex.com/ws/2"
+    bitfinex_rest_url: str = "https://api-pub.bitfinex.com"
+    bitfinex_symbol: str = "tBTCUSD"
+    grace_s: float = Field(default=2.0, ge=0.0, le=30.0)  # a minute is final this long after it
+    flush_s: float = Field(default=60.0, ge=10.0, le=600.0)
+    reconnect_max_s: float = Field(default=60.0, ge=5.0, le=600.0)
+    margin_every_min: int = Field(default=5, ge=1, le=60)  # Bitfinex pos.size sample grid
+    rest_pace_s: float = Field(default=5.0, ge=1.0)  # Bitfinex stats: 15 req/min limit
+    backfill_start: dt.date = dt.date(2026, 9, 28)  # = shadow.log_start
+    backfill_every_h: float = Field(default=6.0, ge=1.0, le=48.0)
+
+
 class ShadowConfig(_Strict):
     """HTF (4H/1D) zones + spot-vs-perp CVD: display overlays and a research shadow log
     (DECISIONS D-058). Display and logging only: no rule, ledger or alert reads it, and it is
@@ -603,6 +632,7 @@ class ShadowConfig(_Strict):
     badge_min_imbalance: float = Field(default=0.05, gt=0, lt=1)
     badge_lead_factor: float = Field(default=2.0, ge=1.0)
     cvd_min_coverage: float = Field(default=0.98, gt=0, le=1)  # chart: min share of minutes
+    xflow: XflowConfig = Field(default_factory=XflowConfig)
 
 
 class AppConfig(_Strict):

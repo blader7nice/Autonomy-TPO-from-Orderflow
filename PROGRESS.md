@@ -540,3 +540,19 @@ No rule change: hashes a–e unchanged, no ledger reset.
   navigation; the smoke test gained a rapid tab-switching pass. Real-data smoke: 3/3 PASS.
 - Deploy: restart `flowlevels-web`.
 
+## Price-scale control, CVD gaps, multi-exchange BTC flow, full-width desktop (owner, 2026-12-01) — D-061
+No rule change: hashes a–e unchanged, no ledger reset.
+- Chart: AUTO button (drag on the price axis switches autoscale off visibly; click / double-click
+  restores), "zakres 4H" on 15m / 30m / 1h, lazy older bars on scroll-left back to the 4H chart's
+  start (CVD follows).
+- CVD: partial windows drawn dimmed / dashed with "niepełne dane (X%)" instead of hidden.
+- New service `flowlevels-xflow` (BTC): Coinbase / Bybit / OKX / Bitfinex taker flow per minute,
+  Bitfinex margin L/S; Bybit / OKX backfilled from 2026-09-28; Coinbase / Bitfinex from
+  2026-12-01 13:52 UTC. Validation vs exchange candles: volume exact (rel. diff <= 1.9e-14);
+  reports `data/reports/xflow-validate-*.json`. Dashboard: four toggled CVD lines, margin pane,
+  extended badge; shadow log gains the new delta / margin columns.
+- Desktop full width (side panel 380 px); mobile layout unchanged (geometry test + baseline diff 0).
+- Smoke: 390×844, 1440×900, 2560×1440 on real data PASS (no horizontal scroll, no overlapping
+  labels in the bars).
+- Deploy: install and start `flowlevels-xflow` (new unit), restart `flowlevels-web` and
+  `flowlevels-shadow`.

@@ -1,0 +1,36 @@
+# Multi-exchange BTC taker flow (DECISIONS D-061). Display and research only: public trade
+# streams of Coinbase (spot), Bybit and OKX (perp), Bitfinex (spot) aggregated to 1-minute taker
+# buy / sell volume (no raw trades stored), Bitfinex margin longs / shorts every 5 min, and the
+# Bybit / OKX archive backfill (in a short-lived child process, every 6 h). Never reads or
+# writes the paper ledger or any rule input. Writes data/xflow only.
+[Unit]
+Description=flowlevels multi-exchange BTC taker flow (display / research only)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=flow
+Group=flow
+WorkingDirectory=/home/flow/Autonomy-TPO-from-Orderflow
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/flow/Autonomy-TPO-from-Orderflow/.venv/bin/flowlevels xflow
+Restart=always
+RestartSec=30
+TimeoutStopSec=60
+Nice=10
+# feed ~110 MB; the archive child peaks at ~470 MB while it parses a day (measured 2026-12-01)
+MemoryHigh=700M
+MemoryMax=900M
+CPUQuota=30%
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/home/flow/Autonomy-TPO-from-Orderflow/data
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target
