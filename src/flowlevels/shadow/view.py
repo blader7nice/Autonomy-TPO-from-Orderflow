@@ -47,7 +47,8 @@ def cvd_payload(
     mode: str,
     tail: pl.DataFrame | None,
 ) -> dict[str, Any]:
-    """Spot and perp cumulative delta at each chart bar's close (base asset) and the badge."""
+    """Spot and perp CVD at each chart bar's open time (base asset), the day totals that end
+    each day's line (day mode), the live value at each source's coverage end, and the badge."""
     sc = cfg.shadow
     if not bar_times_s:
         return {"times": [], "spot": [], "perp": [], "badge": {"state": None}}
@@ -56,14 +57,30 @@ def cvd_payload(
     start = t_first // DAY * DAY - DAY
     sp = cvd.Delta(cvd.load_spot(data_dir / "spot_klines", symbol, start, end))
     pp = cvd.Delta(cvd.load_perp(data_dir, symbol, start, end, tail))
-    closes = [int(t) * 1000 + step for t in bar_times_s]
-    return {
+    pts = [int(t) * 1000 for t in bar_times_s]
+    cov = sc.cvd_min_coverage
+
+    def now(dl: cvd.Delta) -> dict[str, Any] | None:
+        if dl.end is None:
+            return None
+        if mode == "day" and dl.end % DAY == 0:
+            return {"to": dl.end, "value": 0.0}  # the new day has just started
+        t0 = dl.end // DAY * DAY if mode == "day" else dl.end - DAY
+        return {"to": dl.end, "value": cvd.value_at(dl, dl.end, mode, cov, t0=t0)}
+
+    out: dict[str, Any] = {
         "mode": mode,
         "times": [int(t) for t in bar_times_s],
-        "spot": cvd.series(sp, closes, mode, sc.cvd_min_coverage),
-        "perp": cvd.series(pp, closes, mode, sc.cvd_min_coverage),
+        "spot": cvd.series(sp, pts, mode, cov),
+        "perp": cvd.series(pp, pts, mode, cov),
         "spot_end": sp.end,
         "perp_end": pp.end,
+        "spot_now": now(sp),
+        "perp_now": now(pp),
         "badge": cvd.badge(sp, pp, sc.badge_window_min, sc.badge_min_imbalance,
                            sc.badge_lead_factor),
     }  # fmt: skip
+    if mode == "day":
+        out["spot_eod"] = cvd.day_totals(sp, pts, cov)
+        out["perp_eod"] = cvd.day_totals(pp, pts, cov)
+    return out

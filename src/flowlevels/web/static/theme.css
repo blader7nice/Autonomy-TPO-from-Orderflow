@@ -468,3 +468,4 @@ p.note code { font-family: var(--mono); color: var(--text-2); }
   .table-wrap { margin: 0 calc(-1 * var(--s2)); }
 }
 .boot-err { white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-2); background: var(--surface-2); border-radius: var(--r1); padding: 8px; margin: 8px 0 12px; }
+.view-host { display: contents; }

@@ -524,3 +524,19 @@ No rule change: hashes a–e unchanged, no ledger reset.
   swing 2026-09-28 00:19 stays null by design (pre-window before `log_start`).
 - Deploy: restart `flowlevels-web` (new app code, `/api/client-error`). No other service.
 
+## CVD day reset + price-chart autoscale (owner, 2026-12-01) — D-060
+No rule change: hashes a–e unchanged, no ledger reset.
+- CVD points are now the value at each bar's open time: 00:00 UTC is exactly 0 for spot and
+  perp, and each day is its own line ending with the day total at the next 00:00. No missing or
+  duplicated minutes around 2026-12-01 00:00 (BTC / ETH, both sources). The perp drop after
+  00:00 and the jump about 01:45–02:00 are real flow (aggTrades agree).
+- `flowlevels cvd-check`: plotted CVD vs aggTrades, BTC / ETH 2026-11-30 23:00 – 12-01 01:00 UTC,
+  max deviation 7.3e-12 (ETH perp), 0.0 at 00:00 (`data/reports/cvd-check-20261201.json`).
+- Price chart: autoscale = candles + indicators near them only; the price axis cannot be
+  dragged (a drag had switched autoscale off: candles squeezed to 26 % of the height).
+- Tests: CVD value / day-total / payload tests, aggTrades cross-check test, browser test (scale
+  share, axis drag, `nearRange`, CVD lines start at 0 at each 00:00); smoke test PASS.
+- Navigation race (a stale refresh writing into the next page) fixed with a fresh host per
+  navigation; the smoke test gained a rapid tab-switching pass. Real-data smoke: 3/3 PASS.
+- Deploy: restart `flowlevels-web`.
+

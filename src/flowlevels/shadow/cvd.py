@@ -81,24 +81,44 @@ class Delta:
         return (d, v) if n == (t1 - t0) // MIN else None
 
 
-def series(dl: Delta, closes: list[int], mode: str, min_coverage: float) -> list[float | None]:
-    """Cumulative delta at each bar close (ms): since the UTC day start ("day") or over the
-    24 h before ("24h"). A close after the data is cut at the coverage end; a window with fewer
-    than `min_coverage` of its minutes present is None (gap)."""
+def anchor(t: int, mode: str) -> int:
+    """Start of the CVD window ending at t: the UTC day start of the minute before t ("day":
+    t = 00:00 closes the previous day) or t - 24 h ("24h")."""
+    return (t - 1) // DAY * DAY if mode == "day" else t - DAY
+
+
+def value_at(
+    dl: Delta, t: int, mode: str, min_coverage: float, t0: int | None = None
+) -> float | None:
+    """Cumulative delta over [t0, t) (t0 = `anchor(t, mode)` by default), or None when t is
+    past the stored data or fewer than `min_coverage` of the window's minutes are present.
+    An empty window (a day start) is exactly 0.0 when the minute starting at t is stored."""
+    if dl.end is None or t > dl.end:
+        return None
+    t0 = anchor(t, mode) if t0 is None else t0
+    want = (t - t0) // MIN
+    if want <= 0:
+        return 0.0 if dl.window(t, t + MIN)[2] else None
+    d, _, n = dl.window(t0, t)
+    return d if n >= min_coverage * want else None
+
+
+def series(dl: Delta, points: list[int], mode: str, min_coverage: float) -> list[float | None]:
+    """CVD at each time point (ms, a bar open time): the delta of [UTC day start, t) ("day",
+    so 00:00 is exactly 0) or of [t - 24 h, t) ("24h")."""
     out: list[float | None] = []
-    for c in closes:
-        if dl.end is None:
-            out.append(None)
-            continue
-        t1 = min(c, dl.end)
-        t0 = (c - 1) // DAY * DAY if mode == "day" else c - DAY
-        want = (t1 - t0) // MIN
-        if want <= 0:  # no minute of the window stored yet
-            out.append(None)
-            continue
-        d, _, n = dl.window(t0, t1)
-        out.append(d if n >= min_coverage * want else None)
+    for t in points:
+        if mode == "day" and t % DAY == 0:
+            out.append(value_at(dl, t, mode, min_coverage, t0=t))  # new day: 0
+        else:
+            out.append(value_at(dl, t, mode, min_coverage))
     return out
+
+
+def day_totals(dl: Delta, points: list[int], min_coverage: float) -> list[float | None]:
+    """Day mode: at each point that is a UTC day start, the previous day's full total (the
+    end of that day's line); None elsewhere."""
+    return [value_at(dl, t, "day", min_coverage) if t % DAY == 0 else None for t in points]
 
 
 def badge(spot: Delta, perp: Delta, minutes: int, min_imb: float, lead: float) -> dict[str, Any]:

@@ -1276,6 +1276,52 @@ def _cmd_spot_validate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_cvd_check(args: argparse.Namespace) -> int:
+    """Plotted CVD (day mode) vs spot / perp aggTrades over a window containing midnight."""
+    import datetime as dt
+    import tempfile
+    from pathlib import Path
+
+    from flowlevels.shadow import cvd, spot, validate
+    from flowlevels.shadow.view import cvd_payload
+
+    settings, cfg = _setup()
+    utc = dt.UTC
+    t0 = int(dt.datetime.fromisoformat(args.start).replace(tzinfo=utc).timestamp() * 1000)
+    t1 = int(dt.datetime.fromisoformat(args.end).replace(tzinfo=utc).timestamp() * 1000)
+    step = 15 * 60_000
+    times = [t // 1000 for t in range(t0 - 2 * step, t1 + step, step)]
+    rest = spot.SpotRest(cfg.shadow.spot_rest_url, cfg.shadow.spot_weight_budget_1m)
+    out: dict[str, Any] = {"commit": git_commit(), "config_hash": config_hash(cfg),
+                           "from_ms": t0, "to_ms": t1, "tf": "15m", "mode": "day", "results": []}  # fmt: skip
+
+    async def go() -> None:
+        adapter = _adapter(settings)
+        try:
+            for s in args.symbols:
+                payload = cvd_payload(cfg, settings.data_dir, s, step, times, "day", None)
+                with tempfile.TemporaryDirectory(dir=settings.data_dir) as tmp:
+                    pm, meta = await validate.perp_minutes(adapter, s, t0, t1, Path(tmp))
+                sm = validate.spot_minutes(rest, s, t0, t1)
+                store_p = cvd.load_perp(settings.data_dir, s, t0, t1)
+                store_s = cvd.load_spot(settings.data_dir / "spot_klines", s, t0, t1)
+                r = {"symbol": s, "perp_source": meta,
+                     "spot": validate.compare_cvd(store_s, sm, payload, "spot", t0, t1),
+                     "perp": validate.compare_cvd(store_p, pm, payload, "perp", t0, t1)}  # fmt: skip
+                out["results"].append(r)
+                brief = {k: {x: v for x, v in r[k].items() if x != "points"}
+                         for k in ("spot", "perp")}  # fmt: skip
+                print(json.dumps({"symbol": s, **brief, "perp_source": meta}))
+        finally:
+            await adapter.aclose()
+
+    asyncio.run(go())
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(json.dumps(out, indent=1))
+    return 0
+
+
 Handler = Callable[[argparse.Namespace], int]
 
 
@@ -1354,6 +1400,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("spot-validate", _cmd_spot_validate, "Spot kline delta vs spot aggTrades (D-058)")
     p.add_argument("--symbols", nargs="+", default=["BTCUSDT", "ETHUSDT"])
     p.add_argument("--minutes", type=int, default=60)
+    p.add_argument("--out", default=None, help="write the JSON result here")
+    p = add("cvd-check", _cmd_cvd_check, "Plotted CVD vs spot / perp aggTrades (D-059)")
+    p.add_argument("--symbols", nargs="+", default=["BTCUSDT", "ETHUSDT"])
+    p.add_argument("--start", required=True, help="UTC, e.g. 2026-11-30T23:00")
+    p.add_argument("--end", required=True, help="UTC, after one midnight")
     p.add_argument("--out", default=None, help="write the JSON result here")
     p = add("paper-run", _cmd_paper_run, "Live paper engine (no orders): klines -> rules -> ledger")
     p.add_argument("--db", default=None, help="SQLite path (default data/paper/paper.sqlite)")

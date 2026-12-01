@@ -42,15 +42,39 @@ export function baseChart(el, opts = {}) {
       horzLine: { color: token("--border-strong"), labelBackgroundColor: token("--surface-3"), width: 1, style: 3 },
     },
     localization: { locale: "en-US" },
-    handleScale: { axisPressedMouseMove: { time: true, price: true } },
+    // The price axis is not draggable: a drag (easy to do by accident on a phone) switches the
+    // scale's autoscale off for good and leaves the candles squeezed into a strip.
+    handleScale: { axisPressedMouseMove: { time: true, price: false } },
     ...opts.chart,
   });
   return chart;
 }
 
-export function candles(chart, symbol, lastPrice) {
+// An indicator value joins the price scale only when it lies within this share of the visible
+// candles' range beyond it; anything farther (HTF zones, levels, a distant daily EMA) is shown
+// as an edge label instead of squeezing the candles.
+export const NEAR_SHARE = 0.15;
+
+// Autoscale range: the visible candles, widened by the indicator values near them.
+export function nearRange(lo, hi, values, share = NEAR_SHARE) {
+  const pad = share * (hi - lo);
+  let a = lo, b = hi;
+  for (const v of values) {
+    if (v == null || !isFinite(v) || v < lo - pad || v > hi + pad) continue;
+    a = Math.min(a, v); b = Math.max(b, v);
+  }
+  return { minValue: a, maxValue: b };
+}
+
+// `near()` returns the indicator values in the visible range (e.g. the 4H EMA); see nearRange.
+export function candles(chart, symbol, lastPrice, near = () => []) {
   const p = precision(symbol, lastPrice);
   return chart.addCandlestickSeries({
+    autoscaleInfoProvider: (base) => {
+      const r = base();
+      if (!r || !r.priceRange) return r;
+      return { ...r, priceRange: nearRange(r.priceRange.minValue, r.priceRange.maxValue, near()) };
+    },
     upColor: token("--green"),
     downColor: token("--red"),
     borderVisible: false,
@@ -304,7 +328,11 @@ export class PaneLabels {
     const base = [...new Set(g.items.map((i) => i.name).filter(Boolean))].join(" · ");
     const names = tags.length ? `${tags.join("·")} ${base}` : base;
     if (this.compact && !g.clampDir && !g.items.some((i) => i.price_always)) return names;
-    const prices = [...new Set(g.items.map((i) => i.text))].join(" / ");
+    let its = g.items;
+    if (g.clampDir && its.length > 1) { // an edge pill shows the nearest price only
+      its = [...its].sort((a, b) => (a.price - b.price) * -g.clampDir).slice(0, 1);
+    }
+    const prices = [...new Set(its.map((i) => i.text))].join(" / ");
     return `${g.clampDir < 0 ? "↑ " : g.clampDir > 0 ? "↓ " : ""}${names} ${prices}`.trim();
   }
   // Width the labels need: from the real layout once the chart has a price scale (merged
@@ -335,7 +363,9 @@ export class PaneLabels {
     for (const p of pts) {
       const g = groups[groups.length - 1];
       const near = p.it.mergePx ?? PH; // closer than this: one label; else offset with a leader
-      const same = g && p.it.group && g.group === p.it.group && !p.clampDir && !g.clampDir && p.y - g.ys[g.ys.length - 1] < near;
+      const same = g && p.it.group && g.group === p.it.group && (p.clampDir
+        ? g.clampDir === p.clampDir // off-range labels of one group: one edge pill
+        : !g.clampDir && p.y - g.ys[g.ys.length - 1] < near);
       if (same && (!p.it.exact || g.items.every((i) => i.text === p.it.text))) {
         g.items.push(p.it); g.ys.push(p.y);
         g.prio = Math.max(g.prio, p.it.prio || 0);

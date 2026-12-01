@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 from pathlib import Path
 
+import numpy as np
 import polars as pl
 import pytest
 
@@ -139,13 +140,55 @@ def test_cvd_series_day_reset_and_rolling_24h() -> None:
     n = 2 * 1440
     df = pl.DataFrame({"minute_ts": [T0 + i * MIN for i in range(n)], "volume": [1.0] * n,
                        "taker_buy_volume": [1.0] * n})  # +1 per minute  # fmt: skip
-    d = cvd.Delta(df)
-    closes = [T0 + HOUR, T0 + DAY, T0 + DAY + HOUR, T0 + 2 * DAY + 5 * HOUR]
-    # last close: its UTC day has no stored minute yet -> gap
-    assert cvd.series(d, closes, "day", 1.0) == [60.0, 1440.0, 60.0, None]
-    assert cvd.series(d, closes, "24h", 1.0) == [None, 1440.0, 1440.0, 1140.0]  # cut at data
-    assert cvd.series(d, closes, "24h", 0.5)[0] is None  # 60 of 1440 minutes
-    assert cvd.series(d, [T0 + 2 * DAY + HOUR], "24h", 0.5) == [1380.0]
+    d = cvd.Delta(df)  # data [T0, T0 + 2 days)
+    q = 15 * MIN
+    pts = [T0, T0 + HOUR, T0 + DAY - q, T0 + DAY, T0 + DAY + q, T0 + 2 * DAY, T0 + 2 * DAY + q]
+    # CVD at time t = delta of [UTC day start, t): every day starts at exactly 0 at 00:00;
+    # T0 + 2 days has no stored minute yet, the point after it is past the data
+    assert cvd.series(d, pts, "day", 1.0) == [0.0, 60.0, 1425.0, 0.0, 15.0, None, None]
+    assert cvd.day_totals(d, pts, 1.0) == [None, None, None, 1440.0, None, 1440.0, None]
+    assert cvd.series(d, pts, "24h", 1.0) == [None, None, None, 1440.0, 1440.0, 1440.0, None]
+    assert cvd.series(d, [T0 + HOUR], "24h", 0.04) == [60.0]  # 60 of 1440 minutes >= 4 %
+    gap = cvd.Delta(df.filter(pl.col("minute_ts") != T0 + DAY + 5 * MIN))  # one missing minute
+    assert cvd.series(gap, [T0 + DAY + q], "day", 1.0) == [None]
+    assert cvd.series(gap, [T0 + DAY + q], "day", 0.9) == [14.0]
+
+
+def test_cvd_payload_resets_both_series_at_midnight(tmp_path: Path) -> None:
+    """Every plotted point equals the delta summed minute by minute over [00:00, t); spot and
+    perp are both exactly 0 at 00:00 and the previous day's line ends with the day total."""
+    from flowlevels.shadow.view import cvd_payload
+
+    start, n = T0 - DAY, 3 * 1440
+    i = pl.int_range(0, n, eager=True)
+    sp = pl.DataFrame({"minute_ts": start + i * MIN, "volume": 5.0 + i % 3,
+                       "taker_buy_volume": 1.0 + i % 4})  # fmt: skip
+    pp = pl.DataFrame({"minute_ts": start + i * MIN, "volume": 20.0 + i % 5,
+                       "taker_buy_volume": 12.0 - i % 7 + (i % 11) * 0.5})  # fmt: skip
+    month = dt.datetime.fromtimestamp(start / 1000, dt.UTC).strftime("%Y-%m")
+    for sub, df in (("spot_klines", sp), ("klines_taker", pp)):
+        (tmp_path / sub / "BTCUSDT").mkdir(parents=True)
+        df.write_parquet(tmp_path / sub / "BTCUSDT" / f"{month}.parquet")
+    step = 15 * MIN
+    times = [(T0 - 2 * HOUR + k * step) // 1000 for k in range(16)]  # 22:00 .. 01:45
+    c = cvd_payload(CFG, tmp_path, "BTCUSDT", step, times, "day", None)
+
+    def total(df: pl.DataFrame, t0: int, t1: int) -> float:
+        w = df.filter((pl.col("minute_ts") >= t0) & (pl.col("minute_ts") < t1))
+        return float((2 * w["taker_buy_volume"] - w["volume"]).sum())
+
+    mid = times.index(T0 // 1000)
+    for key, df in (("spot", sp), ("perp", pp)):
+        assert c[key][mid] == 0.0
+        for k, t in enumerate(times):  # [UTC day start, t)
+            assert c[key][k] == pytest.approx(total(df, t * 1000 // DAY * DAY, t * 1000))
+        eod = c[f"{key}_eod"]
+        assert eod[mid] == pytest.approx(total(df, T0 - DAY, T0))  # the full previous day
+        assert [x for k, x in enumerate(eod) if k != mid] == [None] * (len(times) - 1)
+    now = c["perp_now"]  # live value: up to the end of the last bar (02:00)
+    assert now["to"] == T0 + 2 * HOUR and now["value"] == pytest.approx(
+        total(pp, T0, T0 + 2 * HOUR)
+    )
 
 
 @pytest.mark.parametrize(
@@ -245,3 +288,41 @@ def test_spot_archive_microseconds_and_rest_backfill(tmp_path: Path) -> None:
     assert cvd.load_spot(tmp_path, "BTCUSDT", T0, T0 + DAY).height == 6
     with spot.writer_lock(tmp_path), pytest.raises(BlockingIOError), spot.writer_lock(tmp_path):
         pass
+
+
+def test_cvd_cross_check_against_trades(tmp_path: Path) -> None:
+    """The aggTrades cross-check (D-059): seller-aggressor trades count negative, the plotted
+    points match trade sums (absolute after midnight, steps before it)."""
+    from flowlevels.shadow import validate
+    from flowlevels.shadow.view import cvd_payload
+
+    rng = np.random.default_rng(7)
+    t0, t1 = T0 - HOUR, T0 + HOUR
+    n = 20_000
+    tr = pl.DataFrame({"ts_ms": np.sort(rng.integers(T0 - DAY, t1, n)),
+                       "qty": rng.uniform(0.01, 2.0, n),
+                       "aggressor": rng.choice(["B", "S"], n)})  # fmt: skip
+    m = validate.minutes_from_trades(tr, T0 - DAY, t1)
+    assert m["delta"].sum() == pytest.approx(
+        float(tr.filter(pl.col("aggressor") == "B")["qty"].sum()
+              - tr.filter(pl.col("aggressor") == "S")["qty"].sum()))  # fmt: skip
+    # a store built from the same trades: klines carry volume + taker-buy (aggressor B) volume
+    full = pl.DataFrame({"minute_ts": [T0 - DAY + i * MIN for i in range((t1 - T0 + DAY) // MIN)]})
+    kl = (
+        full.join(m, on="minute_ts", how="left")
+        .with_columns(pl.col("volume", "delta").fill_null(0.0))
+        .select(
+            "minute_ts",
+            "volume",
+            ((pl.col("volume") + pl.col("delta")) / 2).alias("taker_buy_volume"),
+        )
+    )
+    month = dt.datetime.fromtimestamp((T0 - DAY) / 1000, dt.UTC).strftime("%Y-%m")
+    (tmp_path / "spot_klines" / "BTCUSDT").mkdir(parents=True)
+    kl.write_parquet(tmp_path / "spot_klines" / "BTCUSDT" / f"{month}.parquet")
+    step = 15 * MIN
+    times = [t // 1000 for t in range(t0 - 2 * step, t1 + step, step)]
+    c = cvd_payload(CFG, tmp_path, "BTCUSDT", step, times, "day", None)
+    r = validate.compare_cvd(kl, validate.minutes_from_trades(tr, t0, t1), c, "spot", t0, t1)
+    assert r["midnight_value"] == 0.0 and r["plotted_points_checked"] == 9
+    assert r["max_abs_plotted_diff"] < 1e-9 and r["max_abs_minute_diff"] < 1e-9

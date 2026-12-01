@@ -387,6 +387,7 @@ const ChartPage = {
       return;
     }
     if (sym !== this.symbol || tf !== this.tf) return; // a newer selection is loading
+    if (!this.chart || !this.el?.isConnected) return; // the page was left meanwhile
     if (d.empty) {
       this.el.querySelector("#side").innerHTML = `<div class="card">${empty("No chart data yet", "The engine writes the first chart after its first computation.")}</div>`;
       return;
@@ -405,7 +406,7 @@ const ChartPage = {
     if (!this.cs || this.csSym !== sym) {
       if (this.cs) { this.chart.removeSeries(this.cs); this.chart.removeSeries(this.e4); this.chart.removeSeries(this.ed); }
       for (const c of [this.chart, this.cvd]) c?.applyOptions({ rightPriceScale: { minimumWidth: 0 } }); // re-measured by alignScales
-      this.cs = candles(this.chart, sym, last);
+      this.cs = candles(this.chart, sym, last, () => this.nearValues());
       this.cs.attachPrimitive(this.bands);
       this.cs.attachPrimitive(this.labels);
       this.e4 = emaSeries(this.chart, "4h");
@@ -414,6 +415,7 @@ const ChartPage = {
       this.lines = [];
     }
     const bars = d.bars.map((b) => ({ time: b[0], open: b[1], high: b[2], low: b[3], close: b[4] }));
+    this.chart.priceScale("right").applyOptions({ autoScale: true }); // candles-only scale, always
     this.cs.setData(bars);
     const times = bars.map((b) => b.time);
     this.idx = new Map(times.map((x, i) => [x, i]));
@@ -427,7 +429,7 @@ const ChartPage = {
     const items = [];
     for (const lv of d.overlay.levels) {
       this.lines.push(priceLine(this.cs, lv.price, token("--level"), "", 2, false));
-      items.push({ price: lv.price, name: lv.name, text: fPx(sym, lv.price), bg: token("--surface-3"), fg: token("--text-2"), lc: token("--level"), group: "tpo", mergePx: 4, prio: 1 });
+      items.push({ price: lv.price, name: lv.name, text: fPx(sym, lv.price), bg: token("--surface-3"), fg: token("--text-2"), lc: token("--level"), group: "tpo", mergePx: 4, prio: 1, clamp: true });
     }
     const cur = (pts) => (pts.length ? pts[pts.length - 1][1] : null);
     const e4v = cur(d.ema4), edv = cur(d.emad);
@@ -470,6 +472,23 @@ const ChartPage = {
     this.ohlc(null);
     this.side(d);
   },
+  // EMA values in force over the visible bars: candidates for the price scale (only those near
+  // the candles count, see nearRange); zones and levels never widen the scale.
+  nearValues() {
+    const d = this.data, r = this.chart?.timeScale().getVisibleRange();
+    if (!d || !r) return [];
+    const out = [];
+    for (const pts of [d.ema4, d.emad]) {
+      let prev = null;
+      for (const [t, v] of pts) {
+        if (t <= r.from) { prev = v; continue; }
+        if (t > r.to) break;
+        out.push(v);
+      }
+      if (prev != null) out.push(prev);
+    }
+    return out;
+  },
   // Fresh HTF zones nearest to the price: the closest one above and the closest one below.
   nearHtf(px) {
     const z = ((this.data?.htf || {}).zones || []).filter((x) => x.status === "fresh");
@@ -511,8 +530,8 @@ const ChartPage = {
   renderCvd(c) {
     this.cvdData = c;
     this.cvdBase.setData(c.times.map((t) => ({ time: t, value: 0 })));
-    this.cvdLine("spot", c.times, c.spot, token("--cvd-spot"));
-    this.cvdLine("perp", c.times, c.perp, token("--cvd-perp"));
+    this.cvdLine("spot", c, c.spot, c.spot_eod, token("--cvd-spot"));
+    this.cvdLine("perp", c, c.perp, c.perp_eod, token("--cvd-perp"));
     this.cvdIdx = new Map(c.times.map((t, i) => [t, i]));
     const r = this.chart.timeScale().getVisibleLogicalRange();
     if (r) this.cvd.timeScale().setVisibleLogicalRange(r);
@@ -532,10 +551,17 @@ const ChartPage = {
       + (stale.length ? ` <span class="cov" title="${esc(covTxt)}">opóźnione: ${stale.join(", ")}</span>` : "");
   },
   // One line series per run of values: a v4 line would bridge a data gap with a straight segment.
-  cvdLine(key, times, vals, color) {
+  // Day mode: every UTC day is its own run starting at exactly 0 at 00:00; the previous day's
+  // run ends at that same 00:00 with the day's total (eod), so the reset is a clean sawtooth.
+  cvdLine(key, c, vals, eod, color) {
     const runs = [];
     let cur = null;
-    times.forEach((t, i) => {
+    c.times.forEach((t, i) => {
+      const dayStart = c.mode === "day" && t % 86400 === 0;
+      if (dayStart) {
+        if (cur && eod && eod[i] != null) cur.push({ time: t, value: eod[i] });
+        cur = null;
+      }
       if (vals[i] == null) { cur = null; return; }
       if (!cur) { cur = []; runs.push(cur); }
       cur.push({ time: t, value: vals[i] });
@@ -558,14 +584,21 @@ const ChartPage = {
   cvdCross(param) {
     const c = this.cvdData, box = this.el.querySelector("#cvd-val");
     if (!c || !box || !this.cvd) return;
-    let i = c.times.length - 1;
     const t = param && param.time != null ? param.time : null;
-    if (t != null && this.cvdIdx.has(t)) {
-      i = this.cvdIdx.get(t);
-      this.cvd.setCrosshairPosition(c.spot[i] ?? c.perp[i] ?? 0, t, this.cvdBase);
-    } else this.cvd.clearCrosshairPosition();
-    if (i < 0) { box.textContent = ""; return; }
-    box.innerHTML = `<span class="muted">${c.mode === "day" ? "od 00:00 UTC" : "24 h"}:</span> spot <b>${fmtQty(c.spot[i])}</b> · perp <b>${fmtQty(c.perp[i])}</b>`;
+    let s, p, at;
+    if (t != null && this.cvdIdx.has(t)) { // value at the hovered bar's open time
+      const i = this.cvdIdx.get(t);
+      s = c.spot[i]; p = c.perp[i]; at = t * 1000;
+      this.cvd.setCrosshairPosition(s ?? p ?? 0, t, this.cvdBase);
+    } else { // live: up to the newest stored minute of each source
+      this.cvd.clearCrosshairPosition();
+      s = c.spot_now?.value; p = c.perp_now?.value;
+      at = Math.min(c.spot_now?.to ?? Infinity, c.perp_now?.to ?? Infinity);
+      if (!isFinite(at)) { box.textContent = ""; return; }
+    }
+    const hm = fTime(at).slice(6); // HH:MM (UTC)
+    const span = c.mode === "day" ? `od 00:00 do ${hm} UTC` : `24 h do ${hm} UTC`;
+    box.innerHTML = `<span class="muted">${span}:</span> spot <b>${fmtQty(s)}</b> · perp <b>${fmtQty(p)}</b>`;
   },
   side(d) {
     try { this.sideInner(d); } catch (e) {
@@ -1118,12 +1151,18 @@ async function route() {
   statusbar();
   S.page = PAGE_OBJ[pageId];
   window.scrollTo(0, 0);
-  const view = document.getElementById("view");
+  // A fresh host per navigation: a refresh still in flight from the previous page writes into
+  // its own detached host, never into (or against) the page now shown.
+  const host = document.createElement("div");
+  host.className = "view-host";
+  host.dataset.page = pageId;
+  document.getElementById("view").replaceChildren(host);
   try {
-    await S.page.mount(view, arg);
+    await S.page.mount(host, arg);
   } catch (e) { // one failing page must never blank the app: show the error, keep the shell
+    if (!host.isConnected) return; // navigated away meanwhile
     console.error(`page ${pageId}:`, e);
-    view.innerHTML = `<div class="page">${errorCard(e, () => { S.pageId = null; route(); }, "Błąd wyświetlania strony")}</div>`;
+    host.innerHTML = `<div class="page">${errorCard(e, () => { S.pageId = null; route(); }, "Błąd wyświetlania strony")}</div>`;
   }
 }
 
@@ -1131,13 +1170,15 @@ let refreshTimer = null;
 function scheduleRefresh() {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(async () => {
+    const host = S.page?.el;
     try {
       await loadSummary();
-      await S.page?.refresh();
+      if (S.page?.el === host) await S.page?.refresh();
       if (Sheet.id) await Sheet.render(Sheet.id);
     } catch (e) {
+      if (!host?.isConnected) return; // the page was left while it refreshed
       console.error("refresh:", e);
-      const pg = document.querySelector("#view .page");
+      const pg = host.querySelector(".page");
       if (pg) pg.innerHTML = errorCard(e, () => scheduleRefresh(), "Błąd odświeżania");
     }
   }, 250);

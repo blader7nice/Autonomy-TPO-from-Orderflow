@@ -1,6 +1,7 @@
 """Dashboard smoke test: load every tab on a mobile (iPhone) and a desktop viewport and report
 console errors, uncaught exceptions, failed requests (network errors, HTTP >= 400, wrong MIME
-type for scripts / styles) and pages whose content stayed empty.
+type for scripts / styles) and pages whose content stayed empty; then switch tabs rapidly
+(navigation races).
 
 Usage: `uv run python -m flowlevels.web.smoke --url http://127.0.0.1:8080 [--engine chromium]`.
 Exit 1 on any problem. Chromium (and WebKit when installed) come from PLAYWRIGHT_BROWSERS_PATH.
@@ -28,6 +29,9 @@ VIEWPORTS = {
     "desktop": {"viewport": {"width": 1440, "height": 900}, "device_scale_factor": 1},
 }  # fmt: skip
 MIME = {"script": "javascript", "stylesheet": "text/css"}
+# the page hosts in the view (one per navigation): [page id, text length]
+HOSTS = """() => [...document.querySelectorAll('#view > .view-host')]
+  .map((h) => [h.dataset.page, h.innerText.trim().length])"""
 
 
 def first_trade_id(url: str) -> int | None:
@@ -84,6 +88,18 @@ def run(url: str, engine: str = "chromium", settle_ms: int = 1500) -> list[str]:
                     tabs = page.evaluate("() => document.querySelectorAll('#tabbar a').length")
                     if not tabs:
                         add("bottom tab bar not rendered")
+            # rapid tab switching: refreshes still in flight from a page just left must not
+            # error or write into the page now shown
+            cur["tab"] = "rapid-switch"
+            for tab in [t for t in TABS if t != "trade"] * 2:
+                page.evaluate(f"location.hash = '#/{tab}'")
+                page.wait_for_timeout(60)
+            page.evaluate("location.hash = '#/health'")
+            page.wait_for_load_state("networkidle")
+            page.wait_for_timeout(settle_ms)
+            shown = page.evaluate(HOSTS)
+            if len(shown) != 1 or shown[0][0] != "health" or not shown[0][1]:
+                add(f"after rapid switching the view shows {shown}, not the health page")
             ctx.close()
         br.close()
     return problems
