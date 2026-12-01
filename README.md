@@ -45,7 +45,7 @@ command, for example `make bootstrap DAYS=7 SYMBOLS=BTCUSDT`.
 
 The commands for later phases are added here as each phase is completed.
 
-### Paper forward test (ITERATION-5 variants a–d + ITERATION-8 variant e, no orders)
+### Paper forward test (ITERATION-5 variants a–d + ITERATION-8 variants e and f, no orders)
 
 Rules and decision rules: `docs/PAPER_TEST.md`. Install, Tailscale and `.env`: `docs/DEPLOY.md`.
 
@@ -57,6 +57,8 @@ Rules and decision rules: `docs/PAPER_TEST.md`. Install, Tailscale and `.env`: `
 | `flowlevels telegram-preview [--dry-run] [--symbol SOLUSDT] [--only entry exit weekly]` | Renders and sends one sample entry, exit and weekly Telegram message (marked PODGLĄD) from the newest ledger trade |
 | `flowlevels verify [--no-rest] [--json]` | Independent cross-check of the engine's chart values (bars, EMA50s, TPO levels, zones, bias) and of the stored candles vs Binance REST; exit 1 on a mismatch |
 | `flowlevels zones [--symbols ...] [--days N] [--json]` | Zone audit: every H1/M30 demand/supply zone of the last N days (default `paper.zone_history_days`) with creation, bounds, state and the time and reason of its last change, checked against the independent reference; exit 1 on a mismatch |
+| `flowlevels p8-explain --variant f --symbol BTC --side short --from 2026-12-01T10:00 --to 2026-12-01T12:30` | Rule-by-rule result of variant e or f per 15m bar on the stored candles (why a logged call was or was not taken; diagnostics only) |
+| `flowlevels iter8v2-run` | Variant f (`P8\|v2`, D-062): informational backtest on A and B → `docs/research/ITER8-V2.md` |
 | `flowlevels iter6-run` | ITERATION-6: imbalance state tags of the stored trades + the pre-registered F1/F2 filter test (D-052) |
 | `flowlevels iter7-run` | ITERATION-7: Initial Balance state tags (UTC, London, New York) of the stored trades + the pre-registered G1/G2 filter test (D-053) |
 | `flowlevels klines-fill --taker` | 1m taker-buy volume from the Binance kline archives into `data/klines_taker/` (ITERATION-8 orderflow, D-054) |

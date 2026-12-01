@@ -61,7 +61,14 @@ def index_html() -> str:
     return html.replace("<!--importmap-->", f'<script type="importmap">{imap}</script>')
 
 
-VARIANT_COLORS = {"a": "#9887ef", "b": "#22d3ee", "c": "#ec4899", "d": "#f1f5f9", "e": "#f59e0b"}
+VARIANT_COLORS = {
+    "a": "#9887ef",
+    "b": "#22d3ee",
+    "c": "#ec4899",
+    "d": "#f1f5f9",
+    "e": "#f59e0b",
+    "f": "#bef264",
+}
 
 
 class Db:
@@ -149,9 +156,37 @@ def _reasons_sfp(t: dict[str, Any]) -> list[dict[str, Any]]:
     ]  # fmt: skip
 
 
+def _reasons_sfp2(t: dict[str, Any]) -> list[dict[str, Any]]:
+    """Variant f (P8|v2, D-062): D-055 with the daily-only bias, liquidity levels, perp delta
+    and the 15m MSS."""
+    rows = _reasons_sfp(t)
+    d = int(t["direction"])
+    cmp = ">" if d > 0 else "<"
+    of = {"div": "CVD divergence", "abs": "absorption", "delta": "perp delta since the sweep "
+          f"{'> 0' if d > 0 else '< 0'}"}  # fmt: skip
+    pat = " + ".join(of.get(p, p) for p in str(t.get("pattern") or "none").split("+"))
+    rows[0] = {"rule": "Bias (daily)", "ok": True,
+               "text": f"daily close {t['close_d']:.6g} {cmp} daily EMA50 {t['emad']:.6g}, EMA50 "
+                       f"{'rising' if d > 0 else 'falling'}; 4H not used"}  # fmt: skip
+    rows[2] = {"rule": "POI / liquidity", "ok": True, "text": str(t["pois"]).replace(";", " · ")}
+    rows[3] = {"rule": "SFP 15m", "ok": True,
+               "text": f"15m candle at {_utc(t['a_ts'])} swept {t['swing']:.6g} (swing / "
+                       f"session high-low / VAH-VAL) to {t['extreme']:.6g} and closed back "
+                       "inside"}  # fmt: skip
+    rows[4] = {"rule": "Orderflow", "ok": True, "text": pat}
+    rows[5] = {"rule": "MSS 15m", "ok": True,
+               "text": f"15m close at {_utc(int(t['b_ts']) + 900_000)} beyond the sweep-leg 15m "
+                       "swing, within 90 min; market entry at that close"}  # fmt: skip
+    runner = "next liquidity / profile level or HTF zone"
+    rows[8] = {**rows[8], "text": rows[8]["text"].replace("next target in the list", runner)}
+    return rows
+
+
 def _reasons(t: dict[str, Any]) -> list[dict[str, Any]]:
     if t["trigger"] == "SFP":
         return _reasons_sfp(t)
+    if t["trigger"] == "SFP2":
+        return _reasons_sfp2(t)
     d = int(t["direction"])
     side = "long" if d > 0 else "short"
     cmp = ">" if d > 0 else "<"

@@ -31,6 +31,21 @@ the short side is described, long mirrors it):
 8. entries 07:00 <= t < 20:00 UTC, none from Fri 18:00 UTC through Sun 23:59 UTC, no short
    within 0.5 x ATR(1h) above L (no long within 0.5 x ATR(1h) below H), 1 trade per symbol and
    UTC day.
+
+`P8|v2` (paper variant f "Profesor v2", DECISIONS D-062; parameters in `iteration8v2`) = the
+rules above with exactly these changes:
+a. bias = daily only: the last closed daily bar's b1 (close vs daily EMA50 and its slope) = d,
+   at T and again at the entry; nothing from the 4H;
+b. liquidity levels (`liquidity`): prior / current UTC day Asia, London and NY session highs /
+   lows (completed or developing), prior-day and developing VAH / VAL, all from candles before
+   the bar; a fixed level counts while intact. They are POIs (rule 3, point POI) and SFP
+   references (rule 4: the 15m candle trades beyond the level and closes back inside);
+c. orderflow = the 1m delta summed from the close of the minute that made X to the entry < 0
+   (long > 0), OR rule 5a (divergence also against a swept session extreme's 15m bar);
+d. MSS on 15m (replaces 5b): the first 15m close below the last 15m fractal (2/2) low confirmed
+   by T, closing in [T, T + 90 min], same invalidation; entry at that close;
+e. the target list adds every liquidity level known at the entry and the near edges of the
+   fresh 4H / 1D HTF zones (D-058).
 """
 
 from __future__ import annotations
@@ -42,6 +57,7 @@ import numpy as np
 import polars as pl
 
 from flowlevels.config import AppConfig
+from flowlevels.levels.profile import Profile, price_to_row, value_area
 from flowlevels.research.iteration1 import round_trip_cost
 from flowlevels.research.trades import Path1m, plan_stop
 from flowlevels.strategies import method4 as m4
@@ -57,9 +73,10 @@ STAGES = ("candidates", "bias", "premium", "poi", "sfp", "orderflow", "mss", "fi
 class Spec:
     """One ITERATION-8 configuration: the primary rule set or a diagnostic."""
 
-    name: str  # primary | diag1 | diag2
+    name: str  # primary | diag1 | diag2 | v2
     orderflow: bool = True  # rule 5a
     premium: bool = True  # rule 2
+    v2: bool = False  # the D-062 rule set (variant f)
 
     @property
     def key(self) -> str:
@@ -71,6 +88,10 @@ SPECS = {
     "diag1": Spec("diag1", orderflow=False),
     "diag2": Spec("diag2", premium=False),
 }
+
+
+SPEC_V2 = Spec("v2", v2=True)  # P8|v2 (D-062); not one of the ITERATION-8 research configs
+SPEC_BY_KEY = {s.key: s for s in [*SPECS.values(), SPEC_V2]}
 
 
 def specs(cfg: AppConfig) -> list[Spec]:
@@ -94,6 +115,8 @@ class Context(m5.Context):
     weekend: np.ndarray = field(default_factory=lambda: np.empty(0))
     cs_pv: np.ndarray = field(default_factory=lambda: np.empty(0))
     cs_v: np.ndarray = field(default_factory=lambda: np.empty(0))
+    biasd: np.ndarray = field(default_factory=lambda: np.empty(0))  # daily b1 (P8|v2)
+    htf: list[Any] | None = None  # P8|v2: HTF zones up to ctx.end (lazy)
 
 
 def delta_of(m: pl.DataFrame) -> np.ndarray:
@@ -187,6 +210,7 @@ def prepare(m: pl.DataFrame, start: int, end: int, cfg: AppConfig, symbol: str) 
         weekend=_weekend(np.arange(n_days) + d0 // DAY),
         cs_pv=np.r_[0.0, np.cumsum(tp * vol)],
         cs_v=np.r_[0.0, np.cumsum(vol)],
+        biasd=m4.bias_b1(c5.bd, cfg.iteration5.ema_period, cfg.iteration5.ema_slope_bars),
     )
 
 
@@ -304,6 +328,103 @@ def first_absorption(ctx: Context, d: int, x: float, a: int, until: int, cfg: Ap
     return best
 
 
+# --------------------------------------------------------------------------- P8|v2 levels
+
+
+@dataclass(frozen=True)
+class Liq:
+    """A liquidity level of P8|v2 rule b, known at the time it was computed for."""
+
+    price: float
+    kind: str  # e.g. london_hi, pd_asia_lo, pd_vah, dev_val
+    sides: tuple[int, ...]  # directions it serves: -1 (highs, above) / +1 (lows) / both (VA)
+    known: int  # fixed from this time on (intact rule from here); -1 = developing
+    bar_ts: int  # open of the 15m bar that made it; -1 for a value-area level
+
+
+def dev_va(ctx: Context, t0: int, t1: int, cfg: AppConfig) -> m4.VA | None:
+    """TPO value area of the 1m candles in [t0, t1): `method4.va_of` of that slice (same
+    profile and value-area code), computed from the numpy path (a test checks the equality)."""
+    p = ctx.path
+    a, b = (int(v) for v in np.searchsorted(p.ts, [t0, t1]))
+    if b <= a:
+        return None
+    sc, lc = cfg.symbol(ctx.symbol), cfg.levels
+    per = p.ts[a:b] // (lc.tpo_period_minutes * MIN)
+    cut = np.r_[0, np.nonzero(np.diff(per))[0] + 1]
+    hi = np.maximum.reduceat(p.high[a:b], cut)
+    lo = np.minimum.reduceat(p.low[a:b], cut)
+    lo_r = price_to_row(lo, sc.tpo_tick, sc.exchange_tick)
+    hi_r = price_to_row(hi, sc.tpo_tick, sc.exchange_tick)
+    base = int(lo_r.min())
+    diff = np.zeros(int(hi_r.max()) - base + 2, dtype=np.float64)
+    np.add.at(diff, lo_r - base, 1.0)
+    np.add.at(diff, hi_r - base + 1, -1.0)
+    counts = np.cumsum(diff)[:-1]
+    prof = Profile(np.arange(base, base + len(counts), dtype=np.int64), counts, sc.tpo_tick)
+    va = value_area(prof, lc.value_area_pct)
+    return None if va is None else m4.VA(va.vah, va.val, va.poc)
+
+
+def liquidity(ctx: Context, cfg: AppConfig, t: int) -> list[Liq]:
+    """Rule b levels known at t (from 1m candles before t only): the session highs / lows of
+    the prior and the current UTC day (a session with no minute before t has none; one not yet
+    ended is developing), prior-day VAH / VAL and the developing VAH / VAL of today."""
+    p = ctx.path
+    d0 = t // DAY * DAY
+    out: list[Liq] = []
+    for day, pre in ((d0 - DAY, "pd_"), (d0, "")):
+        for name, (a, b) in ctx_sessions(cfg):
+            s, e = day + a * MIN, day + b * MIN
+            i0, i1 = (int(v) for v in np.searchsorted(p.ts, [s, min(e, t)]))
+            if i1 <= i0:
+                continue
+            known = e if e <= t else -1
+            kh = i0 + int(np.argmax(p.high[i0:i1]))
+            kl = i0 + int(np.argmin(p.low[i0:i1]))
+            out.append(Liq(float(p.high[kh]), f"{pre}{name}_hi", (-1,), known,
+                           int(p.ts[kh]) // M15 * M15))  # fmt: skip
+            out.append(Liq(float(p.low[kl]), f"{pre}{name}_lo", (1,), known,
+                           int(p.ts[kl]) // M15 * M15))  # fmt: skip
+    va = ctx.lv.day.get(d0)
+    if va is not None:
+        out += [Liq(va.vah, "pd_vah", (-1, 1), d0, -1), Liq(va.val, "pd_val", (-1, 1), d0, -1)]
+    dv = dev_va(ctx, d0, t, cfg)
+    if dv is not None:
+        out += [Liq(dv.vah, "dev_vah", (-1, 1), -1, -1), Liq(dv.val, "dev_val", (-1, 1), -1, -1)]
+    return out
+
+
+def ctx_sessions(cfg: AppConfig) -> list[tuple[str, tuple[int, int]]]:
+    return [(k, (int(v[0]), int(v[1]))) for k, v in cfg.iteration8v2.sessions.items()]
+
+
+def intact(ctx: Context, lv: Liq, d: int, t: int) -> bool:
+    """A fixed level counts until a candle before t trades beyond it on the side of d (short:
+    above); a developing level always counts."""
+    if lv.known < 0:
+        return True
+    p = ctx.path
+    a, b = np.searchsorted(p.ts, [lv.known, t])
+    if b <= a:
+        return True
+    return bool(p.high[a:b].max() <= lv.price) if d < 0 else bool(p.low[a:b].min() >= lv.price)
+
+
+def htf_fresh(ctx: Context, cfg: AppConfig, t: int) -> list[Any]:
+    """4H / 1D zones (D-058 definition) created by t and not touched before t."""
+    if ctx.htf is None:
+        from flowlevels.shadow import htf
+
+        p = ctx.path
+        ctx.htf = (
+            htf.zones(ctx.m, list(cfg.iteration8v2.htf_target_timeframes), int(p.ts[0]), ctx.end)
+            if len(p.ts)
+            else []
+        )
+    return [z for z in ctx.htf if z.created <= t and (z.touch is None or z.touch >= t)]
+
+
 # --------------------------------------------------------------------------- candidates
 
 
@@ -329,6 +450,12 @@ class Cand:
     mss_level: float = float("nan")
     invalid_ts: int | None = None
     pending: bool = False  # the confirmation window is not complete yet (live)
+    # P8|v2 only
+    refs: list[tuple[float, str]] = field(default_factory=list)  # swept SFP references
+    div_bars: list[int] = field(default_factory=list)  # 15m bars of swept swings / extremes
+    swing_ts: int = 0
+    dsum: float = float("nan")  # 1m delta from the close of the X minute to the entry
+    delta_ok: bool = False
 
 
 def _confirmed(ts: np.ndarray, step: int, flag: np.ndarray, val: np.ndarray, n: int
@@ -380,10 +507,15 @@ def sfp_swings(b: Bars, n: int, look: int, d: int) -> tuple[np.ndarray, np.ndarr
 
 
 def candidates(ctx: Context, cfg: AppConfig, sl: list[Spec],
-               counts: dict[str, dict[str, int]]) -> list[Cand]:  # fmt: skip
+               counts: dict[str, dict[str, int]],
+               trace: dict[tuple[int, int], dict[str, Any]] | None = None) -> list[Cand]:  # fmt: skip
     """Stages 1-4 for every closed 15m bar in [start, end) and both directions. Returns the
     candidates that pass bias, POI and SFP (premium is recorded; only specs with rule 2 need
-    it). `counts[spec][stage]` counts the funnel; a rule a spec does not use passes through."""
+    it). `counts[spec][stage]` counts the funnel; a rule a spec does not use passes through.
+    All specs in `sl` are of one kind: ITERATION-8 (D-055) or P8|v2 (D-062, rules a and b).
+    `trace[(bar open, d)]`: every bar's stage results (diagnostics)."""
+    v2 = any(sp.v2 for sp in sl)
+    assert all(sp.v2 == v2 for sp in sl), "P8|v2 never shares candidates with D-055 specs"
     i8 = cfg.iteration8
     b15 = ctx.b15
     T = b15.ts + M15
@@ -415,8 +547,12 @@ def candidates(ctx: Context, cfg: AppConfig, sl: list[Spec],
         vw[iw] = week_vwap(ctx, int(w0s[iw]), int(T[iw]))
     order = ("candidates", "bias", "premium", "poi", "sfp")
     out: list[Cand] = []
+    liq_at: dict[int, list[Liq]] = {}  # P8|v2: levels per bar, shared by both directions
     for d in (1, -1):
-        bias = ok4 & (b4v == d) & (d * (b15.c - e4) > 0) & (d * (dc - de) > 0)
+        if v2:  # rule a: the last closed daily bar's b1 only
+            bias = (kd >= 0) & (ctx.biasd[kdc] == d)
+        else:
+            bias = ok4 & (b4v == d) & (d * (b15.c - e4) > 0) & (d * (dc - de) > 0)
         x = b15.l if d > 0 else b15.h
         prem = rng_ok & ((x <= mid) if d > 0 else (x >= mid))
         poi_hit: dict[int, list[POI]] = {}
@@ -438,10 +574,32 @@ def candidates(ctx: Context, cfg: AppConfig, sl: list[Spec],
             poi_hit.setdefault(int(iv), []).append(POI(d, "week_vwap", float(vw[iv]),
                                                        float(vw[iv]), w0, w0 + WEEK))  # fmt: skip
         sv, sj = sfp_swings(b15, i8.sfp_fractal_n, i8.sfp_lookback_bars, d)
+        refs: dict[int, list[tuple[float, str, int]]] = {}
+        if v2:  # rule b: liquidity levels as point POIs and as SFP references
+            for i_ in idx[bias[idx] & prem[idx]]:
+                i = int(i_)
+                t_i = int(b15.ts[i])
+                if i not in liq_at:
+                    liq_at[i] = liquidity(ctx, cfg, t_i)
+                for lv in liq_at[i]:
+                    if d not in lv.sides or not intact(ctx, lv, d, t_i):
+                        continue
+                    if abs(x[i] - lv.price) <= tol[i]:
+                        poi_hit.setdefault(i, []).append(
+                            POI(d, f"liq_{lv.kind}", lv.price, lv.price, t_i, t_i + M15)
+                        )
+                    swept = ((b15.h[i] > lv.price) & (b15.c[i] < lv.price) if d < 0
+                             else (b15.l[i] < lv.price) & (b15.c[i] > lv.price))  # fmt: skip
+                    if swept:
+                        jb = int(np.searchsorted(b15.ts, lv.bar_ts)) if lv.bar_ts >= 0 else -1
+                        refs.setdefault(i, []).append((lv.price, lv.kind, jb))
         for i_ in idx:
             i = int(i_)
             st = {"candidates": True, "bias": bool(bias[i]), "premium": bool(prem[i]),
-                  "poi": i in poi_hit, "sfp": bool(np.isfinite(sv[i]))}  # fmt: skip
+                  "poi": i in poi_hit, "sfp": bool(np.isfinite(sv[i])) or i in refs}  # fmt: skip
+            if trace is not None:
+                trace[(int(b15.ts[i]), d)] = {**st, "refs": refs.get(i, []),
+                                              "swing": float(sv[i]), "pois": poi_hit.get(i, [])}  # fmt: skip
             for sp in sl:
                 alive = True
                 for stage in order:
@@ -450,9 +608,21 @@ def candidates(ctx: Context, cfg: AppConfig, sl: list[Spec],
                     if not alive:
                         break
                     counts[sp.name][stage] += 1
-            if st["bias"] and st["poi"] and st["sfp"]:
+            if st["bias"] and st["poi"] and st["sfp"] and not v2:
                 out.append(Cand(i, d, True, st["premium"], float(R_hi[i]), float(R_lo[i]),
                                 poi_hit[i], int(sj[i]), float(sv[i]), float(x[i])))  # fmt: skip
+            elif st["bias"] and st["premium"] and st["poi"] and st["sfp"]:
+                rr = list(refs.get(i, []))
+                if np.isfinite(sv[i]):
+                    rr.append((float(sv[i]), "swing_15m", int(sj[i])))
+                # the reported swing S = the highest swept reference (short; lowest for long)
+                top = max(rr, key=lambda z: -d * z[0])
+                c = Cand(i, d, True, True, float(R_hi[i]), float(R_lo[i]), poi_hit[i],
+                         top[2] if top[2] >= 0 else i, top[0], float(x[i]))  # fmt: skip
+                c.refs = [(z[0], z[1]) for z in rr]
+                c.div_bars = sorted({z[2] for z in rr if 0 <= z[2] < i})
+                c.swing_ts = int(b15.ts[c.swing_bar])
+                out.append(c)
     out.sort(key=lambda c: (int(b15.ts[c.i]), c.d))
     return out
 
@@ -503,6 +673,52 @@ def detail(ctx: Context, c: Cand, cfg: AppConfig) -> None:
             return
 
 
+def detail2(ctx: Context, c: Cand, cfg: AppConfig) -> None:
+    """P8|v2 stage 5 (rule c) and the 15m MSS (rule d) of one candidate, without lookahead."""
+    i8, v2 = cfg.iteration8, cfg.iteration8v2
+    b15, p = ctx.b15, ctx.path
+    t_open = int(b15.ts[c.i])
+    T = t_open + M15
+    lim = T + v2.confirm_minutes * MIN
+    c.pending = lim > ctx.end
+    c.div = any(cvd_divergence(ctx, j, c.i, c.d, r) for j in c.div_bars for r in i8.cvd_res_minutes)
+    c.abs_ts = first_absorption(ctx, c.d, c.extreme, t_open, min(lim, ctx.end), cfg, ctx.symbol)
+    a, b = (int(v) for v in np.searchsorted(p.ts, [t_open, T]))
+    if b <= a:
+        return
+    x_close = int(p.ts[a + _argext((p.high if c.d < 0 else p.low)[a:b], c.d)]) + MIN
+    n = v2.mss_fractal_n
+    fh, fl = m4.fractals(b15.h, b15.l, n)
+    flag, val = (fl, b15.l) if c.d < 0 else (fh, b15.h)
+    js = np.nonzero(flag[: max(c.i - n + 1, 0)])[0]  # j + n <= i: confirmed by T
+    if not len(js):
+        return
+    lvl = float(val[js[-1]])
+    c.mss_level = lvl
+    for k in range(c.i, len(b15.ts)):
+        close_t = int(b15.ts[k]) + M15
+        if close_t > lim or close_t > ctx.end:
+            break
+        a, b = (int(v) for v in np.searchsorted(p.ts, [T, close_t]))
+        if b - a and (
+            (p.high[a:b].max() > c.extreme) if c.d < 0 else (p.low[a:b].min() < c.extreme)
+        ):
+            beyond = (p.high[a:b] > c.extreme) if c.d < 0 else (p.low[a:b] < c.extreme)
+            c.invalid_ts = int(p.ts[a + int(np.argmax(beyond))])
+            return
+        if (b15.c[k] < lvl) if c.d < 0 else (b15.c[k] > lvl):
+            c.mss_ts = close_t
+            c.mss_bar_ts = int(b15.ts[k])
+            break
+    if c.mss_ts is None:
+        return
+    i0, i1 = (int(v) for v in np.searchsorted(p.ts, [x_close, c.mss_ts]))
+    dd = ctx.delta1[i0:i1]
+    if (i1 - i0) == (c.mss_ts - x_close) // MIN and not np.isnan(dd).any():
+        c.dsum = float(dd.sum())
+        c.delta_ok = c.dsum < 0 if c.d < 0 else c.dsum > 0
+
+
 # --------------------------------------------------------------------------- exits
 
 
@@ -534,6 +750,18 @@ def targets_ahead(
     ahead = sorted({(x, k_) for x, k_ in cand if d * (x - entry) > 0},
                    key=lambda z: (d * (z[0] - entry), z[1]))  # fmt: skip
     return ahead
+
+
+def targets_ahead2(
+    ctx: Context, d: int, entry: float, t: int, cfg: AppConfig
+) -> list[tuple[float, str]]:
+    """P8|v2 rule e targets beyond the entry, nearest first: the D-055 list + every liquidity
+    level known at t (no intact rule) + the near edges of the HTF zones fresh at t."""
+    cand = set(targets_ahead(ctx, d, entry, t, cfg))
+    cand |= {(lv.price, lv.kind) for lv in liquidity(ctx, cfg, t)}
+    cand |= {(float(z.near), f"htf_{z.tf}") for z in htf_fresh(ctx, cfg, t)}
+    return sorted({z for z in cand if d * (z[0] - entry) > 0},
+                  key=lambda z: (d * (z[0] - entry), z[1]))  # fmt: skip
 
 
 @dataclass
@@ -629,14 +857,30 @@ def trades(
 ) -> list[dict[str, Any]]:
     """Trades of every spec in `sl` with the SFP candle and the entry in [ctx.start, ctx.end).
     `signals`: one row per decided setup (MSS found) per spec, taken or the skip reason.
-    `funnel[spec][stage]`: candidates surviving each stage (see STAGES)."""
-    i8 = cfg.iteration8
+    `funnel[spec][stage]`: candidates surviving each stage (see STAGES). D-055 specs and P8|v2
+    are computed separately (their candidates differ); rows come in that order."""
     counts = funnel if funnel is not None else {s.name: dict.fromkeys(STAGES, 0) for s in sl}
     for s in sl:
         counts.setdefault(s.name, dict.fromkeys(STAGES, 0))
+    rows: list[dict[str, Any]] = []
+    for grp in ([s for s in sl if not s.v2], [s for s in sl if s.v2]):
+        if grp:
+            rows += _trades(ctx, cfg, grp, signals, counts)
+    return rows
+
+
+def _trades(
+    ctx: Context,
+    cfg: AppConfig,
+    sl: list[Spec],
+    signals: list[dict[str, Any]] | None,
+    counts: dict[str, dict[str, int]],
+) -> list[dict[str, Any]]:
+    i8 = cfg.iteration8
+    v2 = sl[0].v2
     cands = candidates(ctx, cfg, sl, counts)
     for c in cands:
-        detail(ctx, c, cfg)
+        (detail2 if v2 else detail)(ctx, c, cfg)
     # decided setups in entry-time order (the daily limit takes the first entry of the day)
     cands.sort(
         key=lambda c: (c.mss_ts if c.mss_ts is not None else 2**62, int(ctx.b15.ts[c.i]), c.d)
@@ -650,12 +894,14 @@ def trades(
         for c in cands:
             if sp.premium and not c.premium:
                 continue
-            if sp.orderflow and not (c.div or c.abs_ts is not None):
+            if sp.orderflow and not (c.div or c.abs_ts is not None or c.delta_ok):
                 continue
             cnt["orderflow"] += 1  # passed, or not applied (diag1)
             if c.mss_ts is None:
                 continue
-            if sp.orderflow and not (c.div or (c.abs_ts is not None and c.abs_ts <= c.mss_ts)):
+            if sp.orderflow and not (
+                c.div or c.delta_ok or (c.abs_ts is not None and c.abs_ts <= c.mss_ts)
+            ):
                 continue
             cnt["mss"] += 1
             et, d = c.mss_ts, c.d
@@ -670,7 +916,11 @@ def trades(
                 edge = i8.range_edge_k_atr * a1h
                 if (d < 0 and entry < c.rng_lo + edge) or (d > 0 and entry > c.rng_hi - edge):
                     why = "filter_range_edge"
-            if not why:
+            if not why and v2:  # rule a at the entry: daily b1 only
+                kd = bd.last_closed(et)
+                if kd < 0 or ctx.biasd[kd] != d:
+                    why = "bias_at_entry"
+            elif not why:
                 k4, kd = b4.last_closed(et), bd.last_closed(et)
                 if (
                     k4 < 0
@@ -691,7 +941,9 @@ def trades(
             rt = round_trip_cost(cfg, ctx.symbol, entry)
             stop, r = plan_stop(entry, c.extreme - d * i8.stop_k_atr * a1h, d,
                                 i8.min_stop_cost_mult * rt)  # fmt: skip
-            ahead = targets_ahead(ctx, d, entry, et, cfg) if r > 0 else []
+            ahead = (
+                (targets_ahead2 if v2 else targets_ahead)(ctx, d, entry, et, cfg) if r > 0 else []
+            )
             far = [z for z in ahead if d * (z[0] - entry) >= i8.tp1_min_r * r]
             if r <= 0 or not far:
                 if signals is not None:
@@ -717,17 +969,13 @@ def trades(
             entries.add((et, d))
             if signals is not None:
                 signals.append({**sig, "outcome": "taken"})
-            pattern = (
-                "+".join(
-                    k
-                    for k, v in (("div", c.div), ("abs", c.abs_ts is not None and c.abs_ts <= et))
-                    if v
-                )
-                or "none"
-            )
-            rows.append(
+            flags = [("div", c.div), ("abs", c.abs_ts is not None and c.abs_ts <= et)]
+            if v2:
+                flags.append(("delta", c.delta_ok))
+            pattern = "+".join(k for k, v in flags if v) or "none"
+            row = (
                 {
-                    "symbol": ctx.symbol, "config": sp.key, "trigger": "SFP", "k": i8.stop_k_atr,
+                    "symbol": ctx.symbol, "config": sp.key, "trigger": "SFP2" if v2 else "SFP", "k": i8.stop_k_atr,
                     "exit2": "be", "direction": d, "decision_ts": et, "entry_ts": et,
                     "session": et // DAY * DAY, "entry": f.entry, "stop": f.stop,
                     "r_unit": f.r_unit, "far": c.extreme, "stop_anchor": c.extreme, "atr1h": a1h,
@@ -740,11 +988,16 @@ def trades(
                     "trig_step": M15, "extreme": c.extreme, "swing": c.swing,
                     "swing_ts": int(ctx.b15.ts[c.swing_bar]), "mss_level": c.mss_level,
                     "pattern": pattern, "rng_hi": c.rng_hi, "rng_lo": c.rng_lo,
-                    "ema4": float(ctx.ema4[k4]), "emad": float(ctx.emad[kd]), "close_d": float(bd.c[kd]),
+                    "ema4": float(ctx.ema4[k4]) if k4 >= 0 else float("nan"), "emad": float(ctx.emad[kd]), "close_d": float(bd.c[kd]),
                     "pois": _pois_str(c.pois), "rt_cost": rt,
                     "window_end_close": bool(f.kind.endswith("time") and et + i8.time_stop_minutes * MIN > ctx.end),
                 }
             )  # fmt: skip
+            if v2:
+                row.update({"swing_ts": c.swing_ts, "mss_step": M15,
+                            "sfp_refs": ";".join(f"{k}:{x:g}" for x, k in c.refs),
+                            "delta_sum": c.dsum, "biasd": int(ctx.biasd[kd])})  # fmt: skip
+            rows.append(row)
     return rows
 
 
@@ -759,7 +1012,7 @@ def _pois_str(pois: list[POI]) -> str:
 
 def _signal(symbol: str, sp: Spec, c: Cand, et: int, a_ts: int) -> dict[str, Any]:
     return {
-        "symbol": symbol, "config": sp.key, "trigger": "SFP", "direction": c.d,
+        "symbol": symbol, "config": sp.key, "trigger": "SFP2" if sp.v2 else "SFP", "direction": c.d,
         "decision_ts": et, "a_ts": a_ts, "b_ts": c.mss_bar_ts, "far": c.extreme,
         "pois": _pois_str(c.pois), "extreme": c.extreme,
     }  # fmt: skip
@@ -772,3 +1025,48 @@ def run_symbol(m: pl.DataFrame, start: int, end: int, cfg: AppConfig, symbol: st
     rows = trades(ctx, cfg, specs(cfg) if sl is None else sl, funnel=funnel)
     return rows, {"funnel": funnel, "pois": ctx.meta["pois"],
                   "npoc_days": sum(len(v) for v in ctx.npoc.values())}  # fmt: skip
+
+
+# --------------------------------------------------------------------------- diagnostics
+
+
+def explain(
+    ctx: Context, cfg: AppConfig, sp: Spec, d: int, t0: int, t1: int
+) -> list[dict[str, Any]]:
+    """Every rule's result for each closed 15m bar with open in [t0, t1) and direction d (for
+    checking a logged call; nothing here changes a rule). Stages 1-4 from `candidates`, the
+    confirmation from `detail` / `detail2`, the final outcome from the decided signals."""
+    b15, bd, b4 = ctx.b15, ctx.bd, ctx.b4
+    trace: dict[tuple[int, int], dict[str, Any]] = {}
+    cands = candidates(ctx, cfg, [sp], {sp.name: dict.fromkeys(STAGES, 0)}, trace)
+    by_bar = {(int(b15.ts[c.i]), c.d): c for c in cands}
+    sig: list[dict[str, Any]] = []
+    trades(ctx, cfg, [sp], sig)
+    outcome = {(int(s["a_ts"]), int(s["direction"])): s["outcome"] for s in sig}
+    out: list[dict[str, Any]] = []
+    for (ts, dd), st in sorted(trace.items()):
+        if dd != d or not t0 <= ts < t1:
+            continue
+        T = ts + M15
+        kd, k4 = bd.last_closed(T), b4.last_closed(T)
+        row: dict[str, Any] = {
+            "bar": ts, "high": float(b15.h[int(np.searchsorted(b15.ts, ts))]),
+            "low": float(b15.l[int(np.searchsorted(b15.ts, ts))]),
+            "close": float(b15.c[int(np.searchsorted(b15.ts, ts))]),
+            **{k: st[k] for k in ("bias", "premium", "poi", "sfp")},
+            "pois": _pois_str(st["pois"]), "sfp_refs": ";".join(f"{k}:{x:g}" for x, k, _ in st["refs"]),
+            "swing_15m": st["swing"], "daily_b1": int(ctx.biasd[kd]) if kd >= 0 else None,
+            "daily_close": float(bd.c[kd]) if kd >= 0 else None,
+            "daily_ema": float(ctx.emad[kd]) if kd >= 0 else None,
+            "h4_b1": int(ctx.bias4[k4]) if k4 >= 0 else None,
+            "atr1h": atr_at(ctx, T),
+        }  # fmt: skip
+        c = by_bar.get((ts, d))
+        if c is not None:
+            (detail2 if sp.v2 else detail)(ctx, c, cfg)
+            row.update({"extreme": c.extreme, "range": (c.rng_lo, c.rng_hi), "div": c.div,
+                        "abs_ts": c.abs_ts, "delta_sum": c.dsum, "delta_ok": c.delta_ok,
+                        "mss_level": c.mss_level, "mss_ts": c.mss_ts, "invalid_ts": c.invalid_ts,
+                        "outcome": outcome.get((ts, d))})  # fmt: skip
+        out.append(row)
+    return out

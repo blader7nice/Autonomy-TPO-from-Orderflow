@@ -387,8 +387,10 @@ def chart_trade8(t: dict[str, Any], m: pl.DataFrame, path: Path, title: str) -> 
     ax.annotate("SFP 15m", (xp(sfp0), float(t["extreme"])), xytext=(0, 8 if d < 0 else -14),
                 textcoords="offset points", fontsize=8, color=INK)  # fmt: skip
     mss = int(t["b_ts"])
-    ax.axvspan(xp(mss) - 0.45, xp(mss) + 0.45, color=C_SWING, alpha=0.25, zorder=1)
-    ax.annotate("MSS 5m", (xp(mss), float(t["mss_level"])), xytext=(4, -12 if d < 0 else 8),
+    mtf = f"{int(t.get('mss_step') or step) // MIN}m"  # 5m (D-055) / 15m (P8|v2, D-062)
+    mw = (int(t.get("mss_step") or step) // step) / 2 - 0.05
+    ax.axvspan(xp(mss) - 0.45, xp(mss) + 2 * mw - 0.45, color=C_SWING, alpha=0.25, zorder=1)
+    ax.annotate(f"MSS {mtf}", (xp(mss), float(t["mss_level"])), xytext=(4, -12 if d < 0 else 8),
                 textcoords="offset points", fontsize=8, color=INK)  # fmt: skip
     x_end = float(x[-1]) + 0.5
     xe = xp(int(t["entry_ts"]))
@@ -396,7 +398,7 @@ def chart_trade8(t: dict[str, Any], m: pl.DataFrame, path: Path, title: str) -> 
              (t["tp1"], C_TGT, f"TP1 ({t['tp1_kind']})", "-", xe),
              (t["be_px"], INK2, "BE + costs", ":", xe),
              (t["swing"], C_SWING, "15m swing (swept)", ":", xp(int(t["swing_ts"]))),
-             (t["mss_level"], C_SWING, "5m MSS level", "--", xp(sfp0)),
+             (t["mss_level"], C_SWING, f"{mtf} MSS level", "--", xp(sfp0)),
              (t["rng_hi"], C_EMA, "1H range high", "-.", 0.0),
              (t["rng_lo"], C_EMA, "1H range low", "-.", 0.0),
              ((t["rng_hi"] + t["rng_lo"]) / 2, C_DEMA, "range 50 %", ":", 0.0)]  # fmt: skip
@@ -439,19 +441,24 @@ def chart_trade8(t: dict[str, Any], m: pl.DataFrame, path: Path, title: str) -> 
         sp.set_color(GRID)
     ax.set_xlim(-1, x_end + 14)
     ax.set_ylim(ylo - pad, yhi + pad)
-    ax.set_title(f"{title}\n5m candles; yellow = SFP candle, violet = MSS candle; bias 4H EMA50 "
-                 f"{t['ema4']:,.6g}, daily close {t['close_d']:,.6g} vs daily EMA50 {t['emad']:,.6g}",
+    bias_txt = (
+        "bias daily only" if t.get("trigger") == "SFP2" else f"bias 4H EMA50 {t['ema4']:,.6g}"
+    )
+    ax.set_title(f"{title}\n5m candles; yellow = SFP candle, violet = MSS candle; {bias_txt}, "
+                 f"daily close {t['close_d']:,.6g} vs daily EMA50 {t['emad']:,.6g}",
                  fontsize=9, color=INK, loc="left")  # fmt: skip
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
 
 
-def example_charts(tr: pl.DataFrame, cfg: AppConfig, data_dir: Path, out_dir: Path) -> str:
-    """5 best and 5 worst primary trades (net R, A + B)."""
+def example_charts(tr: pl.DataFrame, cfg: AppConfig, data_dir: Path, out_dir: Path,
+                   key: str = "P8|primary", rel: str = "iter8") -> str:  # fmt: skip
+    """5 best and 5 worst trades of config `key` (net R, A + B); images linked from
+    docs/research as ../screens/<rel>/."""
     from flowlevels.research.iter5 import _utc
 
-    x = tr.filter(pl.col("config") == "P8|primary").sort("net_r_default", "entry_ts")
+    x = tr.filter(pl.col("config") == key).sort("net_r_default", "entry_ts")
     out_dir.mkdir(parents=True, exist_ok=True)
     for old in out_dir.glob("trade-*.png"):
         old.unlink()
@@ -464,16 +471,16 @@ def example_charts(tr: pl.DataFrame, cfg: AppConfig, data_dir: Path, out_dir: Pa
     L = []
     for k, (kind, i) in enumerate(picks, 1):
         t = x.row(i, named=True)
-        key = (t["window"], t["symbol"])
-        if key not in cache:
-            cache[key] = load_window8(
+        ck = (t["window"], t["symbol"])
+        if ck not in cache:
+            cache[ck] = load_window8(
                 data_dir / "klines", data_dir / "klines_taker", t["symbol"], cfg, t["window"]
             )
         side = "LONG" if t["direction"] > 0 else "SHORT"
         title = (f"#{k} {kind}: {t['symbol']} {side} {_utc(t['entry_ts'], '%Y-%m-%d %H:%M')} UTC, "
-                 f"window {t['window']}, P8|primary, net {t['net_r_default']:+.2f} R")  # fmt: skip
+                 f"window {t['window']}, {key}, net {t['net_r_default']:+.2f} R")  # fmt: skip
         fn = f"trade-{k:02d}-{kind}.png"
-        chart_trade8(t, cache[key], out_dir / fn, title)
+        chart_trade8(t, cache[ck], out_dir / fn, title)
         tp2 = (
             f", runner target {t['tp2']:,.6g}"
             if np.isfinite(t["tp2"])
@@ -482,11 +489,16 @@ def example_charts(tr: pl.DataFrame, cfg: AppConfig, data_dir: Path, out_dir: Pa
         L += [
             f"### {k}. {kind} — {t['symbol']} {side}, entry {_utc(t['entry_ts'], '%Y-%m-%d %H:%M')} UTC (window {t['window']})",
             "",
-            f"![trade {k}](../screens/iter8/{fn})",
+            f"![trade {k}](../screens/{rel}/{fn})",
             "",
             f"- POI(s): `{t['pois']}`; 1H dealing range {t['rng_lo']:,.6g} – {t['rng_hi']:,.6g}",
             f"- SFP 15m candle {_utc(t['a_ts'])}: extreme {t['extreme']:,.6g} beyond the 15m swing {t['swing']:,.6g} "
-            f"({_utc(t['swing_ts'])}); orderflow `{t['pattern']}`; 5m MSS close {_utc(t['entry_ts'])} beyond {t['mss_level']:,.6g}",
+            f"({_utc(t['swing_ts'])}); orderflow `{t['pattern']}`; {int(t.get('mss_step') or 300_000) // MIN}m MSS close {_utc(t['entry_ts'])} beyond {t['mss_level']:,.6g}"
+            + (
+                f"; swept `{t['sfp_refs']}`, delta since the sweep {t['delta_sum']:+,.4g}"
+                if t.get("sfp_refs") is not None
+                else ""
+            ),
             f"- entry {t['entry']:,.6g}; stop {t['stop']:,.6g} ({t['r_unit'] / t['entry'] * 1e4:.0f} bps, round trip "
             f"{t['rt_cost'] / t['entry'] * 1e4:.1f} bps); TP1 {t['tp1']:,.6g} ({t['tp1_kind']}, {t['tp1_r']:.2f} R){tp2}",
             f"- exit 1 {t['x1_px']:,.6g} at {_utc(t['x1_ts'])}, exit 2 {t['x2_px']:,.6g} at {_utc(t['x2_ts'])} "
@@ -494,3 +506,133 @@ def example_charts(tr: pl.DataFrame, cfg: AppConfig, data_dir: Path, out_dir: Pa
             "",
         ]
     return "\n".join(L) + "\n"
+
+
+# --------------------------------------------------------------------------- P8|v2 (D-062)
+
+
+def v2_trades(cfg: AppConfig, data_dir: Path) -> tuple[pl.DataFrame, dict[str, Any]]:
+    """P8|v2 (paper variant f) on A and B, six symbols; same data path as `iter8_trades`."""
+    from flowlevels.strategies import method8 as m8
+
+    kroot, troot = data_dir / "klines", data_dir / "klines_taker"
+    rows: list[dict[str, Any]] = []
+    meta: dict[str, Any] = {}
+    for w, (start, end) in windows(cfg).items():
+        for s in cfg.iteration8.symbols:
+            m = load_window8(kroot, troot, s, cfg, w)
+            assert int(m["minute_ts"][-1]) < end
+            r, mt = m8.run_symbol(m, start, end, cfg, s, [m8.SPEC_V2])
+            for x in r:
+                x["window"] = w
+            rows += r
+            meta[f"{w} {s}"] = mt
+    df = pl.DataFrame(rows, infer_schema_length=None) if rows else pl.DataFrame()
+    return df, meta
+
+
+def top_dependence(x: pl.DataFrame, k: int = 3) -> dict[str, Any]:
+    """Mean net R with and without the k best trades, and the k best trades' share of the
+    total net R."""
+    r = np.sort(x["net_r_default"].to_numpy())[::-1]
+    if len(r) <= k:
+        return {"n": len(r), "mean": float(r.mean()) if len(r) else float("nan"),
+                "mean_wo": float("nan"), "top_sum": float(r.sum()), "total": float(r.sum())}  # fmt: skip
+    return {"n": len(r), "mean": float(r.mean()), "mean_wo": float(r[k:].mean()),
+            "top_sum": float(r[:k].sum()), "total": float(r.sum())}  # fmt: skip
+
+
+def report_v2(
+    tr_raw: pl.DataFrame, meta: dict[str, Any], cfg: AppConfig
+) -> tuple[str, dict[str, Any]]:
+    """ITER-8 report format for P8|v2 (informational, D-062) + top-3 dependence."""
+    from flowlevels.research.iter4 import _sens
+    from flowlevels.research.report import apply_costs
+    from flowlevels.strategies import method8 as m8
+
+    i8, v2 = cfg.iteration8, cfg.iteration8v2
+    key = m8.SPEC_V2.key
+    wins = windows(cfg)
+    days = {w: (e - s) / DAY_MS for w, (s, e) in wins.items()}
+    days["A+B"] = days["A"] + days["B"]
+    out: dict[str, Any] = {"cumulative_configs": v2.prior_configs + 1}
+    L = ["## Funnel — candidates surviving each rule (pooled over the six symbols)", "",
+         "A candidate is a closed 15m candle × direction; rules in the pre-registered order "
+         "(bias = daily only; POI and SFP include the liquidity levels; orderflow = perp delta "
+         "or D-055 divergence / absorption; mss = 15m MSS within 90 min).", ""]  # fmt: skip
+    stages = m8.STAGES
+    L += ["| window | " + " | ".join(stages) + " |", "|---|" + "---|" * len(stages)]
+    funnel: dict[str, Any] = {}
+    for w in ("A", "B"):
+        tot = {st: sum(mt["funnel"]["v2"][st] for k, mt in meta.items() if k.startswith(w))
+               for st in stages}  # fmt: skip
+        funnel[w] = tot
+        L.append(f"| {w} | " + " | ".join(f"{tot[st]:,}" for st in stages) + " |")
+    L += ["", "Per symbol (A + B):", "", "| symbol | " + " | ".join(stages) + " |",
+          "|---|" + "---|" * len(stages)]  # fmt: skip
+    for s in i8.symbols:
+        tot = {st: sum(meta[f"{w} {s}"]["funnel"]["v2"][st] for w in ("A", "B")) for st in stages}
+        L.append(f"| {s} | " + " | ".join(f"{tot[st]:,}" for st in stages) + " |")
+    L.append("")
+    out["funnel"] = funnel
+    if tr_raw.height == 0:
+        L.append("**No trades.**")
+        return "\n".join(L) + "\n", out
+    tr = apply_costs(tr_raw, cfg, only=tuple(cfg.plan.sensitivities))
+    a = block(tr.filter(pl.col("window") == "A"), days["A"], cfg)
+    v, why = verdict(a, cfg) if a["n"] else ("INCONCLUSIVE", "0 pooled trades in A")
+    out.update(reference_verdict=v, reason=why)
+    L += [f"## Reference only — D-055 verdict thresholds applied to `{key}`, window A pooled: "
+          f"**{v}** — {why}.", "",
+          "Informational (D-062): f runs in paper regardless; nothing is tuned or promoted from "
+          "this table.", "", HEAD]  # fmt: skip
+    stats: dict[str, Any] = {}
+    for w in ("A", "B", "A+B"):
+        xw = tr if w == "A+B" else tr.filter(pl.col("window") == w)
+        stats[w] = block(xw, days[w], cfg)
+        L.append(_row(f"pooled {w}", stats[w]))
+    for s in i8.symbols:
+        for w in ("A", "B"):
+            xs = tr.filter((pl.col("symbol") == s) & (pl.col("window") == w))
+            L.append(_row(f"{s} {w}", block(xs, days[w], cfg)))
+    out["stats"] = stats
+    L += ["", "### Top-3 dependence (net R, default costs)", "",
+          "| group | N | mean R | mean R without the 3 best | 3 best: sum R | all trades: sum R |",
+          "|---|---|---|---|---|---|"]  # fmt: skip
+    dep: dict[str, Any] = {}
+    for w in ("A", "B", "A+B"):
+        xw = tr if w == "A+B" else tr.filter(pl.col("window") == w)
+        t3 = top_dependence(xw) if xw.height else None
+        dep[w] = t3
+        if t3 is None:
+            L.append(f"| pooled {w} | 0 | – | – | – | – |")
+            continue
+        wo = f"{t3['mean_wo']:+.3f}" if np.isfinite(t3["mean_wo"]) else "– (N ≤ 3)"
+        L.append(f"| pooled {w} | {t3['n']} | {t3['mean']:+.3f} | {wo} | {t3['top_sum']:+.2f} | "
+                 f"{t3['total']:+.2f} |")  # fmt: skip
+    out["top3"] = dep
+    L += ["", "Cost sensitivity (mean net R; identical trades):", ""] + _sens(tr, cfg) + [""]
+    ek = dict(tr.group_by("exit_kind").len().sort("exit_kind").iter_rows())
+    tk = dict(tr.group_by("tp1_kind").len().sort("tp1_kind").iter_rows())
+    pk = dict(tr.group_by("pattern").len().sort("pattern").iter_rows())
+    dk = dict(tr.group_by("direction").len().sort("direction").iter_rows())
+
+    def kinds(col: str, sep: str) -> str:
+        vc = (
+            tr.select(pl.col(col).str.split(";").list.eval(pl.element().str.split(sep).list.first()))
+            .explode(col)[col].value_counts().sort("count", descending=True)
+        )  # fmt: skip
+        return ", ".join(f"{p} {n}" for p, n in vc.iter_rows())
+
+    L += [
+        f"Exits {ek}; TP1 kinds {tk}; orderflow confirmation {pk} (div = CVD divergence, abs = "
+        f"absorption, delta = perp delta since the sweep); direction {{-1: short, 1: long}} {dk}; "
+        f"SFP references swept: {kinds('sfp_refs', ':')}; POI kinds: {kinds('pois', ':')}; "
+        f"median TP1 {float(tr['tp1_r'].median()):.2f} R; closed at a window end: "  # type: ignore[arg-type]
+        f"{int(tr['window_end_close'].sum())}.",
+        "",
+        f"**Cumulative configurations tried in the in-sample windows: {v2.prior_configs} + 1 = "
+        f"{v2.prior_configs + 1}.** Hold-out runs: 0.",
+        "",
+    ]
+    return "\n".join(L) + "\n", out

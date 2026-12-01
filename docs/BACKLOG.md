@@ -55,3 +55,9 @@
   (`cb_delta_*`, `perpx_delta_*`, `bfx_long_chg_*`, `bfx_short_chg_*` in `htf_zone_touches` /
   `htf_swing_events`; Coinbase / Bitfinex spot from 2026-12-01 only); only as a pre-registered
   iteration.
+- **Variant f / ITERATION-8 MSS level already beyond the sweep extreme** (observed 2026-12-01,
+  D-063, not acted on): the "last confirmed fractal low" can lie above a short's sweep extreme
+  (the swing was broken earlier), so the SFP candle trivially counts as the structure shift.
+  51 of 572 `P8|v2` in-sample trades (8.9 %, mean −0.396 R). A rule "the MSS swing must lie
+  inside the sweep leg (below the extreme)" would be a new pre-registered configuration (+1),
+  only at a paper review, never as a tweak of f.

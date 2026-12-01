@@ -147,6 +147,7 @@ TRIGGERS = {
     "T2": "świeca potwierdzająca",
     "T1": "wybicie 15m i powrót",
     "SFP": "SFP 15m + orderflow + zmiana struktury 5m",
+    "SFP2": "SFP 15m (płynność) + orderflow + zmiana struktury 15m",
 }
 EXIT_ICONS = {
     "tp1": "✅ TP1",
@@ -210,7 +211,7 @@ def side_icon(d: int) -> str:
 def exit2(t: dict[str, Any]) -> str:
     """Second-half exit mode of the trade's variant: 'trail', 'lvl' or 'be' (variant e: TP2 or
     the 24 h time stop, stop at break-even after TP1)."""
-    if str(t.get("trigger")) == "SFP":
+    if str(t.get("trigger")) in ("SFP", "SFP2"):
         return "be"
     return str(t["config"]).split("|")[-1]
 

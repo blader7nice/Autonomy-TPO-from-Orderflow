@@ -36,7 +36,14 @@ GREEN = "#2ebd85"
 RED = "#f6465d"
 EMA4 = "#c9d1d9"
 EMAD = "#8b949e"
-VARIANT = {"a": "#9887ef", "b": "#22d3ee", "c": "#ec4899", "d": "#f1f5f9"}
+VARIANT = {
+    "a": "#9887ef",
+    "b": "#22d3ee",
+    "c": "#ec4899",
+    "d": "#f1f5f9",
+    "e": "#f59e0b",
+    "f": "#bef264",
+}
 DPI = 100
 M30, H1, H4, DAY = m4.M30, m4.H1, m4.H4, m4.DAY
 

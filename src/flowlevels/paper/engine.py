@@ -288,9 +288,10 @@ class Engine:
         if f.last_ts is None:
             return None
         end = f.last_ts + MIN
-        groups: dict[tuple[int, int, bool], list[Ledger]] = {}
-        for lg in self.ledgers:  # method5 variants (a-d) and ITERATION-8 (e) never share a context
-            groups.setdefault((lg.anchor, lg.run_start, is_m8(lg.variant)), []).append(lg)
+        groups: dict[tuple[int, int, str], list[Ledger]] = {}
+        for lg in self.ledgers:  # method5 (a-d), ITERATION-8 e and f: never one context together
+            kind = lg.key if is_m8(lg.variant) else ""
+            groups.setdefault((lg.anchor, lg.run_start, kind), []).append(lg)
         bias = None
         self.pending = []
         try:
@@ -300,16 +301,17 @@ class Engine:
         return bias
 
     def _compute_groups(
-        self, s: str, f: Any, end: int, groups: dict[tuple[int, int, bool], list[Ledger]]
+        self, s: str, f: Any, end: int, groups: dict[tuple[int, int, str], list[Ledger]]
     ) -> dict[str, Any] | None:
         bias = None
-        for (anchor, run_start, p8), lgs in groups.items():
+        for (anchor, run_start, kind), lgs in groups.items():
+            p8 = bool(kind)
             m = f.df.filter(pl.col("minute_ts") >= anchor)
             sig: list[dict[str, Any]] = []
             ctx: m5.Context
-            if p8:  # variant e: the ITERATION-8 primary rule set (D-055)
+            if p8:  # variant e (P8|primary, D-055) or f (P8|v2, D-062)
                 ctx = m8.prepare(m, run_start, end, self.cfg, s)
-                rows = m8.trades(ctx, self.cfg, [m8.SPECS["primary"]], sig)
+                rows = m8.trades(ctx, self.cfg, [m8.SPEC_BY_KEY[kind]], sig)
             else:
                 ctx = m5.prepare(m, run_start, end, self.cfg, s)
                 rows = m5.trades(ctx, self.cfg, [grid_of(lg.variant) for lg in lgs], sig)
@@ -642,10 +644,10 @@ class Engine:
             except Exception as exc:
                 log.warning("weekly chart failed: %s", exc)
         extra = []
-        try:  # match rate of variant e against the logged Profesor calls (D-057)
+        try:  # match rates of variants e and f against the logged Profesor calls (D-057)
             from flowlevels.paper.calls import match_rate_line
 
-            extra.append(match_rate_line(self.store, self.cfg, "e"))
+            extra += [match_rate_line(self.store, self.cfg, v) for v in ("e", "f")]
         except Exception as exc:
             log.warning("call match rate failed: %s", exc)
         self.store.notify(

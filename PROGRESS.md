@@ -1,6 +1,6 @@
 # PROGRESS
 
-Current phase: **LIVE PAPER FORWARD TEST running** (installed by the owner on 2026-11-28; ledgers start at the first systemd start). Dashboard fixes + verification layer (D-048) and Telegram redesign (D-049) done 2026-11-28; deploy = restart `flowlevels-paper` and `flowlevels-web`. FINAL-KILL stands; ITERATION-6 (imbalance filter) and ITERATION-7 (Initial Balance filter), research only, both rejected 2026-11-29. ITERATION-8 "El Profesor replica" INCONCLUSIVE (29 trades in A < 30) 2026-11-30; paper variant e (fidelity check) live with the Profesor call journal. Cumulative in-sample configurations 89. Hold-out runs: 0.
+Current phase: **LIVE PAPER FORWARD TEST running** (installed by the owner on 2026-11-28; ledgers start at the first systemd start). Dashboard fixes + verification layer (D-048) and Telegram redesign (D-049) done 2026-11-28; deploy = restart `flowlevels-paper` and `flowlevels-web`. FINAL-KILL stands; ITERATION-6 (imbalance filter) and ITERATION-7 (Initial Balance filter), research only, both rejected 2026-11-29. ITERATION-8 "El Profesor replica" INCONCLUSIVE (29 trades in A < 30) 2026-11-30; paper variant e (fidelity check) live with the Profesor call journal; paper variant f "Profesor v2" (D-062/D-063, backtest negative, informational) added 2026-12-01. Cumulative in-sample configurations 90. Hold-out runs: 0.
 
 ## Phase 0 — Repo skeleton ✅ (2026-11-25)
 - Done: uv project (Python 3.12, `uv.lock`), package layout `src/flowlevels/*`, typed settings
@@ -556,3 +556,20 @@ No rule change: hashes a–e unchanged, no ledger reset.
   labels in the bars).
 - Deploy: install and start `flowlevels-xflow` (new unit), restart `flowlevels-web` and
   `flowlevels-shadow`.
+
+## Paper variant f "f — Profesor v2" (owner, 2026-12-01) — D-062 (pre-registration), D-063
+- Pre-registered D-062 and committed it before any code. f = `P8|v2` = D-055 with: daily-only
+  bias, liquidity levels (prior / current-day Asia, London, NY highs / lows, prior-day and
+  developing VAH / VAL) as POIs and SFP references, perp-delta orderflow alternative, 15m MSS
+  within 90 min, liquidity levels + HTF zones among the targets. Config `iteration8v2`.
+- Rule versions a–e unchanged; f `bf7291f9c639` (new ledger from the next `flowlevels-paper`
+  start). D-055 output identical before / after the refactor; engine = research parity test.
+- Dashboard (label, colour `#bef264`, rule list), Porównanie tab, call matching and a weekly
+  Telegram line for f. New CLI: `p8-explain` (per-bar rule results), `iter8v2-run`.
+- Replay of the 2026-12-01 11:10 UTC BTC short call: **not taken**; every rule up to the
+  orderflow passes on the 11:00 bar; blocked by (d) — the 15m close below the sweep-leg swing
+  (60888.3) came at 13:30 UTC, 135 min after the SFP (> 90 min). No rule change.
+- Informational backtest (`docs/research/ITER8-V2.md`): A N 496, −0.183 R, CI [−0.278, −0.085];
+  B N 76, −0.192 R; top-3 dependence: A −0.216 R without the 3 best. Reference verdict (D-055
+  thresholds): KILL. f runs in paper anyway (owner). Cumulative configurations 90; hold-out 0.
+- Deploy: restart `flowlevels-paper` and `flowlevels-web`.

@@ -503,14 +503,35 @@ class Iteration8Config(_Strict):
     match_zone_tol_k_atr: float = 0.25
 
 
+class Iteration8V2Config(_Strict):
+    """Paper variant f "Profesor v2" = `P8|v2` (DECISIONS D-062, pre-registered 2026-12-01):
+    the ITERATION-8 primary rule set (`iteration8`) with a daily-only bias, liquidity levels
+    (session highs / lows, prior-day and developing VAH / VAL) as POIs and SFP references, a
+    perp-delta orderflow alternative, a 15m MSS and HTF zones among the targets. Only the
+    parameters that differ live here; everything else is read from `iteration8`."""
+
+    # (b) sessions, [start, end) minutes after 00:00 UTC, of the prior and the current UTC day
+    sessions: dict[str, list[int]] = Field(
+        default_factory=lambda: {"asia": [0, 420], "london": [420, 720], "ny": [810, 1200]}
+    )
+    # (d) 15m MSS within this many minutes after the SFP close (also the orderflow window)
+    confirm_minutes: int = 90
+    mss_fractal_n: int = 2
+    # (e) HTF zone near edges among the targets (D-058 definition)
+    htf_target_timeframes: list[str] = Field(default_factory=lambda: ["4h", "1d"])
+    # statistics of the informational backtest (not rules)
+    prior_configs: int = 89
+
+
 class PaperVariant(_Strict):
     """One paper-test variant (docs/PAPER_TEST.md). stop 'far' = POI far edge - k x ATR(1h);
     'wick' = the 30m confirmation candle's wick extreme - k x ATR(1h) (T2 only).
     trigger 'SFP' (variant e, D-055/D-057) = the ITERATION-8 primary rule set (`iteration8`):
-    stop 'sweep' (sweep extreme + k x ATR(1h)), exit2 'be' (TP1, break-even, runner)."""
+    stop 'sweep' (sweep extreme + k x ATR(1h)), exit2 'be' (TP1, break-even, runner); trigger
+    'SFP2' (variant f, D-062) = `P8|v2` (`iteration8` + `iteration8v2`), same stop and exits."""
 
     id: str
-    trigger: Literal["T1", "T2", "SFP"]
+    trigger: Literal["T1", "T2", "SFP", "SFP2"]
     stop: Literal["far", "wick", "sweep"]
     k: float = Field(ge=0)
     exit2: Literal["lvl", "trail", "be"]
@@ -519,9 +540,9 @@ class PaperVariant(_Strict):
     def _wick_needs_t2(self) -> PaperVariant:
         if self.stop == "wick" and self.trigger != "T2":
             raise ValueError("the wick stop is defined for T2 only")
-        sfp = (self.trigger == "SFP", self.stop == "sweep", self.exit2 == "be")
+        sfp = (self.trigger in ("SFP", "SFP2"), self.stop == "sweep", self.exit2 == "be")
         if any(sfp) and not all(sfp):
-            raise ValueError("trigger SFP goes with stop 'sweep' and exit2 'be' only")
+            raise ValueError("triggers SFP / SFP2 go with stop 'sweep' and exit2 'be' only")
         return self
 
 
@@ -656,6 +677,7 @@ class AppConfig(_Strict):
     iteration6: Iteration6Config = Iteration6Config()
     iteration7: Iteration7Config = Iteration7Config()
     iteration8: Iteration8Config = Iteration8Config()
+    iteration8v2: Iteration8V2Config = Iteration8V2Config()
     paper: PaperConfig = PaperConfig()
     shadow: ShadowConfig = ShadowConfig()
 

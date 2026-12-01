@@ -26,7 +26,7 @@ def _client(tmp: Path) -> TestClient:
 def test_api_endpoints(tmp_path: Path) -> None:
     c = _client(tmp_path)
     s = c.get("/api/summary").json()
-    assert s["demo"] is False and [v["id"] for v in s["variants"]] == ["a", "b", "c", "d", "e"]
+    assert s["demo"] is False and [v["id"] for v in s["variants"]] == ["a", "b", "c", "d", "e", "f"]
     tr = c.get("/api/trades").json()["trades"]
     assert tr, "synthetic data should give trades"
     one = c.get(f"/api/trades/{tr[0]['id']}").json()
@@ -37,7 +37,7 @@ def test_api_endpoints(tmp_path: Path) -> None:
     only_a = c.get("/api/trades", params={"variant": "a"}).json()["trades"]
     assert {t["variant"] for t in only_a} <= {"a"}
     perf = c.get("/api/performance").json()
-    assert len(perf["ledgers"]) == 5
+    assert len(perf["ledgers"]) == 6
     assert all("progress" in x["stats"] and "backtest" in x for x in perf["ledgers"])
     for tf in ("15m", "30m", "1h", "4h"):
         ch = c.get(f"/api/chart/BTCUSDT/{tf}").json()
@@ -49,8 +49,9 @@ def test_api_endpoints(tmp_path: Path) -> None:
     assert h["symbols"][0]["symbol"] == "BTCUSDT"
     assert c.get("/api/positions").status_code == 200
     cmp = c.get("/api/compare").json()
-    assert cmp["calls"] == [] and [v["id"] for v in cmp["variants"]] == ["a", "b", "c", "d", "e"]
-    assert cmp["variants"][-1]["label"] == "e — Profesor (replika)"
+    assert cmp["calls"] == [] and [v["id"] for v in cmp["variants"]] == list("abcdef")
+    labels = [v["label"] for v in cmp["variants"][-2:]]
+    assert labels == ["e — Profesor (replika)", "f — Profesor v2"]
     assert c.get("/").status_code == 200 and "app.js" in c.get("/").text
     # cache busting: versioned module / stylesheet URLs, charts.js pinned by an import map,
     # static files always revalidated (a stale charts.js next to a new app.js blanks the app)

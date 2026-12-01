@@ -256,7 +256,8 @@ def test_compute_never_logs_before_log_start() -> None:
 
 def test_rule_hashes_unchanged_by_shadow_section() -> None:
     assert [rules_hash(CFG, v) for v in CFG.paper.variants] == [
-        "5f187deaebad", "4212db816bd3", "8d6c2744357c", "b4d08eeff602", "ed15b337d52e"]  # fmt: skip
+        "5f187deaebad", "4212db816bd3", "8d6c2744357c", "b4d08eeff602", "ed15b337d52e",
+        "bf7291f9c639"]  # a-e frozen; f = P8|v2 (D-062)  # fmt: skip
 
 
 # --------------------------------------------------------------------------- spot store

@@ -833,6 +833,103 @@ def _cmd_iter8_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_iter8v2_run(args: argparse.Namespace) -> int:
+    """P8|v2 = paper variant f "Profesor v2" (DECISIONS D-062): informational backtest on A
+    and B in the ITER-8 report format + top-3 dependence. Never touches the hold-out."""
+    import resource
+    import time
+    from pathlib import Path
+
+    import yaml
+
+    from flowlevels.research import iter8
+    from flowlevels.research.report import apply_costs
+
+    settings, cfg = _setup()
+    t0 = time.perf_counter()
+    stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
+    run_id = f"{stamp}-iter8v2-{config_hash(cfg)[:8]}"
+    out = settings.data_dir / "research/runs" / run_id
+    out.mkdir(parents=True, exist_ok=True)
+    tr_raw, meta = iter8.v2_trades(cfg, settings.data_dir)
+    md, summary = iter8.report_v2(tr_raw, meta, cfg)
+    tr = apply_costs(tr_raw, cfg, only=("default",)) if tr_raw.height else tr_raw
+    shots = Path(args.screens)
+    ex = (
+        iter8.example_charts(tr, cfg, settings.data_dir, shots, "P8|v2", shots.name)
+        if tr.height
+        else ""
+    )
+    secs = time.perf_counter() - t0
+    rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6
+    head = (
+        f'# P8|v2 — paper variant f "Profesor v2" — informational backtest — run `{run_id}`\n\n'
+        f"Commit `{git_commit()}`, config `{config_hash(cfg)}`. Pre-registration: DECISIONS D-062, "
+        "committed before any f code ran (rules = D-055 with changes a–e: daily-only bias, "
+        "liquidity levels as POIs / SFP references, perp-delta orderflow alternative, 15m MSS "
+        "within 90 min, liquidity levels and HTF zones among the targets). Windows A "
+        f"{cfg.plan.a_start} … {cfg.plan.a_end}, B {cfg.plan.b_start} … {cfg.plan.b_end}; the "
+        f"hold-out {cfg.plan.holdout_start} … {cfg.plan.holdout_end} is not run (0 runs). Six "
+        f"symbols. Costs `{cfg.costs.fee_profile}` + `{cfg.costs.slippage}` slippage per side; "
+        f"taker entry. Run time {secs:.0f} s, peak RSS {rss:.2f} GB (`nice -n 10`). "
+        "**Informational only: no tuning, no verdict that changes anything; variant f runs in "
+        "paper regardless (owner decision); variants a–e unchanged.** Orderflow = 1m delta "
+        "from the Binance kline taker-buy volume (D-054).\n\n"
+    )
+    md = head + md
+    if tr_raw.height:
+        tr_raw.write_parquet(out / "trades.parquet", compression="zstd")
+    (out / "config.yaml").write_text(yaml.safe_dump(cfg.model_dump(mode="json"), sort_keys=False))
+    info = {"summary": summary, "meta": meta, "commit": git_commit(), "rss_gb": rss, "secs": secs}
+    (out / "meta.json").write_text(json.dumps(info, indent=2, default=str))
+    full = md + "\n## Example trades (`P8|v2`, 5 best and 5 worst by net R)\n\n" + ex
+    (out / "REPORT.md").write_text(full)
+    dest = Path(args.copy_to)
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / "ITER8-V2.md").write_text(full)
+    print(md)
+    print(f"Run dir: {out}")
+    return 0
+
+
+def _cmd_p8_explain(args: argparse.Namespace) -> int:
+    """Rule-by-rule result of an ITERATION-8 paper variant (e or f) on the stored candles the
+    engine would have seen (research store + live paper store), per 15m bar in [--from, --to).
+    Diagnostics only (D-062 step 3): nothing here changes a rule."""
+    import polars as pl
+
+    from flowlevels.data import klines
+    from flowlevels.paper.calls import norm_symbol, parse_ts
+    from flowlevels.paper.feed import conform, load_store
+    from flowlevels.paper.variants import key_of
+    from flowlevels.strategies import method8 as m8
+
+    settings, cfg = _setup()
+    v = next(x for x in cfg.paper.variants if x.id == args.variant)
+    sp = m8.SPEC_BY_KEY[key_of(v)]
+    sym = norm_symbol(args.symbol)
+    t0, t1 = parse_ts(args.start), parse_ts(args.to)
+    day = 86_400_000
+    start = t0 // day * day
+    anchor = start - cfg.iteration5.warmup_days * day
+    res = klines.load(settings.data_dir / "klines", sym, anchor, 2**62)
+    live = load_store(settings.data_dir / "paper" / "klines", sym, anchor)
+    m = pl.concat([conform(res), live]).unique("minute_ts", keep="first").sort("minute_ts")
+    end = int(m["minute_ts"].max()) + 60_000  # type: ignore[arg-type]
+    ctx = m8.prepare(m, start, end, cfg, sym)
+    d = -1 if args.side == "short" else 1
+    rows = m8.explain(ctx, cfg, sp, d, t0, t1)
+    print(f"{v.id} {sp.key} {sym} {args.side}: candles to "
+          f"{dt.datetime.fromtimestamp(end / 1000, dt.UTC):%Y-%m-%d %H:%M} UTC")  # fmt: skip
+    for r in rows:
+        r["bar"] = f"{dt.datetime.fromtimestamp(r['bar'] / 1000, dt.UTC):%m-%d %H:%M}"
+        for k in ("abs_ts", "mss_ts", "invalid_ts"):
+            if r.get(k) is not None:
+                r[k] = f"{dt.datetime.fromtimestamp(r[k] / 1000, dt.UTC):%H:%M}"
+        print(json.dumps(r, default=str))
+    return 0
+
+
 def _cmd_calls(args: argparse.Namespace) -> int:
     """Manual call journal of the replicated trader (ITERATION-8 step 4, D-057). Writes only
     the profesor_calls table of the paper database (WAL: safe next to the running engine)."""
@@ -1434,6 +1531,15 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("iter8-run", _cmd_iter8_run, "ITERATION-8 Profesor replica: data check, run, report")
     p.add_argument("--copy-to", default="docs/research")
     p.add_argument("--screens", default="docs/screens/iter8")
+    p = add("iter8v2-run", _cmd_iter8v2_run, "P8|v2 (variant f): informational backtest A/B")
+    p.add_argument("--copy-to", default="docs/research")
+    p.add_argument("--screens", default="docs/screens/iter8v2")
+    p = add("p8-explain", _cmd_p8_explain, "ITERATION-8 variant e/f: per-bar rule results")
+    p.add_argument("--variant", default="f", choices=["e", "f"])
+    p.add_argument("--symbol", default="BTCUSDT")
+    p.add_argument("--side", default="short", choices=["short", "long"])
+    p.add_argument("--from", dest="start", required=True, help="UTC, e.g. 2026-12-01T10:00")
+    p.add_argument("--to", required=True, help="UTC, exclusive")
     p = add("calls", _cmd_calls, "Profesor call journal: add / list / import (D-057)")
     p.add_argument("--db", default=None, help="SQLite path (default data/paper/paper.sqlite)")
     cs = p.add_subparsers(dest="action", required=True)

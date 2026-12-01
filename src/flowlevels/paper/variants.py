@@ -8,12 +8,14 @@ import json
 from flowlevels.config import AppConfig, PaperVariant
 from flowlevels.strategies import method5 as m5
 
-LABELS = {"e": "e — Profesor (replika)"}  # user-facing (dashboard, Telegram), Polish
+LABELS = {"e": "e — Profesor (replika)", "f": "f — Profesor v2"}  # user-facing, Polish
+P8_KEYS = {"SFP": "P8|primary", "SFP2": "P8|v2"}  # trigger -> ITERATION-8 config key
 
 
 def is_m8(v: PaperVariant) -> bool:
-    """Variant e: the ITERATION-8 primary rule set (D-055), not a method5 grid."""
-    return v.trigger == "SFP"
+    """Variants e (`P8|primary`, D-055) and f (`P8|v2`, D-062): ITERATION-8 rule sets, not a
+    method5 grid."""
+    return v.trigger in P8_KEYS
 
 
 def label_of(variant_id: str) -> str:
@@ -27,7 +29,7 @@ def grid_of(v: PaperVariant) -> m5.Grid:
 
 
 def key_of(v: PaperVariant) -> str:
-    return "P8|primary" if is_m8(v) else grid_of(v).key
+    return P8_KEYS[v.trigger] if is_m8(v) else grid_of(v).key
 
 
 def rule_inputs(cfg: AppConfig, v: PaperVariant) -> dict[str, object]:
@@ -51,6 +53,8 @@ def rule_inputs(cfg: AppConfig, v: PaperVariant) -> dict[str, object]:
         out["absorption"] = cfg.signals.absorption.model_dump(mode="json")
         out["baseline"] = {"days": fc.baseline_days, "slot": fc.baseline_slot_minutes,
                            "min_samples": fc.baseline_min_samples}  # fmt: skip
+    if v.trigger == "SFP2":  # f only: e's inputs (and version) stay exactly as before
+        out["iteration8v2"] = cfg.iteration8v2.model_dump(mode="json", exclude={"prior_configs"})
     return out
 
 

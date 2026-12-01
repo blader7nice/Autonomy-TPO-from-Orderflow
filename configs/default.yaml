@@ -415,6 +415,18 @@ iteration8:
 # Live paper forward test (DECISIONS PAPER-PLAN, docs/PAPER_TEST.md). Rules = iteration5; each
 # variant only picks the trigger, the stop anchor and the second-half exit. A variant's version
 # hashes its rule inputs (variant, iteration5, levels, symbols, costs), not the ops fields below.
+# ---- Paper variant f "Profesor v2" = P8|v2 (DECISIONS D-062, pre-registered 2026-12-01):
+# iteration8 rules with a daily-only bias, liquidity levels, perp-delta orderflow, 15m MSS
+iteration8v2:
+  sessions:                  # (b) liquidity sessions, [start, end) minutes after 00:00 UTC
+    asia: [0, 420]           # 00:00-07:00
+    london: [420, 720]       # 07:00-12:00
+    ny: [810, 1200]          # 13:30-20:00
+  confirm_minutes: 90        # (d) 15m MSS (and orderflow) within 90 min after the SFP close
+  mss_fractal_n: 2           # (d) 15m fractal 2/2 swing of the sweep leg
+  htf_target_timeframes: [4h, 1d]   # (e) fresh HTF zone near edges among the targets
+  prior_configs: 89          # cumulative in-sample configurations before P8|v2
+
 paper:
   variants:
     - {id: a, trigger: T2, stop: far, k: 0.5, exit2: trail}
@@ -424,12 +436,15 @@ paper:
     # ITERATION-8 primary rule set (iteration8 section, D-055), fidelity check vs the replicated
     # trader's calls (D-057); stop and exits are fixed by the rule set (k = 0.1 x ATR(1h))
     - {id: e, trigger: SFP, stop: sweep, k: 0.1, exit2: be}
+    # P8|v2 (iteration8 + iteration8v2 sections, D-062): "f — Profesor v2"
+    - {id: f, trigger: SFP2, stop: sweep, k: 0.1, exit2: be}
   backtest:            # A+B, default costs (reference run 20261127T211931Z-paperref-a086f3e1, D-046)
     a: {n: 218, exp_r: -0.0790, exp_bps: -7.73, win_rate: 0.3991, source: "A+B in-sample, run 20261127T211931Z-paperref"}
     b: {n: 216, exp_r: -0.1095, exp_bps: -7.28, win_rate: 0.3843, source: "A+B in-sample, run 20261127T211931Z-paperref"}
     c: {n: 631, exp_r: -0.2207, exp_bps: -14.05, win_rate: 0.3471, source: "A+B in-sample, run 20261127T211931Z-paperref"}
     d: {n: 144, exp_r: -0.2300, exp_bps: -12.60, win_rate: 0.3542, source: "A+B in-sample, run 20261127T211931Z-paperref"}
     e: {n: 33, exp_r: 0.3713, exp_bps: 29.99, win_rate: 0.4848, source: "A+B in-sample, run 20261130T140052Z-iter8 (P8|primary, D-056)"}
+    f: {n: 572, exp_r: -0.1839, exp_bps: -17.78, win_rate: 0.4143, source: "A+B in-sample, run 20261201T154259Z-iter8v2 (P8|v2, D-063, informational)"}
   poll_offset_s: 3.0         # poll REST klines this many seconds after each minute
   poll_limit: 5              # klines per poll (REST weight 1)
   poll_retries: 3            # re-polls in the same minute when another symbol already shows a newer
