@@ -52,6 +52,15 @@ def test_api_endpoints(tmp_path: Path) -> None:
     assert cmp["calls"] == [] and [v["id"] for v in cmp["variants"]] == ["a", "b", "c", "d", "e"]
     assert cmp["variants"][-1]["label"] == "e — Profesor (replika)"
     assert c.get("/").status_code == 200 and "app.js" in c.get("/").text
+    # cache busting: versioned module / stylesheet URLs, charts.js pinned by an import map,
+    # static files always revalidated (a stale charts.js next to a new app.js blanks the app)
+    html = c.get("/").text
+    assert "/static/app.js?v=" in html and "/static/theme.css?v=" in html
+    assert '"imports": {"/static/charts.js": "/static/charts.js?v=' in html
+    assert html.index('type="importmap"') < html.index('type="module"')
+    js = c.get("/static/charts.js")
+    assert js.headers["cache-control"] == "no-cache" and "javascript" in js.headers["content-type"]
+    assert c.post("/api/client-error", content=b'{"msg": "x"}').status_code == 204
     with c.websocket_connect("/ws") as ws:
         msg = ws.receive_json()
         assert "dv" in msg and "server_ms" in msg

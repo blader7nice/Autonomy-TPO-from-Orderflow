@@ -28,6 +28,35 @@
   </div>
   <div class="scrim" id="scrim" hidden></div>
   <section class="sheet" id="sheet" aria-modal="true" role="dialog" hidden></section>
+  <script>
+    // Boot guard (classic script: runs even when the app module fails to load or link).
+    // Collects errors; if the app has not started after 8 s, shows them instead of a black page
+    // and reports them to the server log (/api/client-error).
+    (function () {
+      var errs = [];
+      function report(msg) {
+        try { navigator.sendBeacon("/api/client-error", JSON.stringify({ msg: String(msg).slice(0, 500), url: location.href, ua: navigator.userAgent })); } catch (e) { /* best effort */ }
+      }
+      window.addEventListener("error", function (e) {
+        var t = e.target, msg = t && t !== window && (t.src || t.href) ? "failed to load " + (t.src || t.href) : (e.message || "error") + (e.filename ? " @ " + e.filename + ":" + e.lineno : "");
+        errs.push(msg); report(msg);
+      }, true);
+      window.addEventListener("unhandledrejection", function (e) {
+        var msg = "unhandled: " + ((e.reason && e.reason.message) || e.reason);
+        errs.push(msg); report(msg);
+      });
+      setTimeout(function () {
+        if (window.__booted) return;
+        var v = document.getElementById("view");
+        if (!v) return;
+        var txt = (errs.join("\n") || "Przekroczony czas uruchamiania (brak komunikatu błędu).").replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; });
+        v.innerHTML = '<div class="page"><div class="card error-card"><div class="card-head"><h3>Panel nie wystartował</h3></div><p class="msg">Aplikacja nie uruchomiła się w przeglądarce. Szczegóły:</p><pre class="boot-err">' + txt + '</pre><button class="btn" id="boot-reload">Odśwież</button></div></div>';
+        document.getElementById("boot-reload").onclick = function () { location.replace(location.pathname + "?r=" + Date.now() + location.hash); };
+        report("boot timeout: " + (errs.join(" | ") || "no error"));
+      }, 8000);
+    })();
+  </script>
+  <!--importmap-->
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
   <script type="module" src="/static/app.js"></script>
 </body>

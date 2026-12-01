@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import datetime as dt
+import hashlib
 import html
 import json
 import logging
@@ -19,7 +20,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -35,6 +36,31 @@ log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
 MIN = 60_000
 TF_MS = {"15m": 900_000, "30m": 1_800_000, "1h": 3_600_000, "4h": 14_400_000}
+# Frontend assets whose content sets the version in their URLs (cache busting, see index()).
+VERSIONED = ("app.js", "charts.js", "theme.css")
+CLIENT_ERRORS_PER_MIN = 30
+
+
+def asset_version() -> str:
+    """Short content hash of the frontend modules and the stylesheet."""
+    h = hashlib.sha256()
+    for name in VERSIONED:
+        h.update((STATIC / name).read_bytes())
+    return h.hexdigest()[:12]
+
+
+def index_html() -> str:
+    """index.html with versioned asset URLs. The import map pins the version of every module
+    app.js imports (a relative import drops the query string), so a browser can never pair a
+    new app.js with a stale charts.js: that pairing fails to link and blanks the whole app."""
+    v = asset_version()
+    html = (STATIC / "index.html").read_text()
+    for name in ("theme.css", "app.js"):
+        html = html.replace(f'/static/{name}"', f'/static/{name}?v={v}"')
+    imap = json.dumps({"imports": {"/static/charts.js": f"/static/charts.js?v={v}"}})
+    return html.replace("<!--importmap-->", f'<script type="importmap">{imap}</script>')
+
+
 VARIANT_COLORS = {"a": "#9887ef", "b": "#22d3ee", "c": "#ec4899", "d": "#f1f5f9", "e": "#f59e0b"}
 
 
@@ -576,8 +602,31 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
 
     @app.get("/", include_in_schema=False)
     def index() -> Response:
-        html = (STATIC / "index.html").read_text()
-        return Response(html, media_type="text/html", headers={"Cache-Control": "no-cache"})
+        return Response(index_html(), media_type="text/html",
+                        headers={"Cache-Control": "no-cache"})  # fmt: skip
+
+    @app.middleware("http")
+    async def revalidate_static(request: Request, call_next: Any) -> Any:
+        """Static files: always revalidate (ETag -> 304), never a heuristic cache hit."""
+        resp = await call_next(request)
+        if request.url.path.startswith("/static/"):
+            resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+    errs: dict[str, int] = {"minute": 0, "n": 0}
+
+    @app.post("/api/client-error", include_in_schema=False)
+    async def client_error(request: Request) -> Response:
+        """Browser-side boot / render errors, logged to the journal only (no data written),
+        at most CLIENT_ERRORS_PER_MIN per minute."""
+        minute = int(now_ms() // 60_000)
+        if errs["minute"] != minute:
+            errs.update(minute=minute, n=0)
+        errs["n"] += 1
+        if errs["n"] <= CLIENT_ERRORS_PER_MIN:
+            body = (await request.body())[:1500].decode("utf-8", "replace")
+            log.warning("client error: %s", " ".join(body.split())[:1000])
+        return Response(status_code=204)
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     return app

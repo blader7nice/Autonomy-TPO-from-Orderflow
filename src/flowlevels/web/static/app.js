@@ -120,10 +120,10 @@ function flash(root) {
   });
 }
 
-function errorCard(e, retry) {
+function errorCard(e, retry, title = "Could not load data") {
   const id = "retry-" + Math.random().toString(36).slice(2);
   setTimeout(() => document.getElementById(id)?.addEventListener("click", retry), 0);
-  return `<div class="card error-card"><div class="card-head"><span class="warn">${I.alert}</span><h3>Could not load data</h3></div>
+  return `<div class="card error-card"><div class="card-head"><span class="warn">${I.alert}</span><h3>${esc(title)}</h3></div>
     <p class="msg">${esc(e.message || e)}</p><button class="btn" id="${id}">Retry</button></div>`;
 }
 
@@ -281,6 +281,12 @@ const ChartPage = {
     return z.filter((x) => x.status !== "fresh");
   },
   drawBands() {
+    try { this.drawBandsInner(); } catch (e) {
+      console.error("zones:", e);
+      this.bands.set([], []);
+    }
+  },
+  drawBandsInner() {
     const d = this.data, times = d.bars.map((b) => b[0]);
     const used = this.used ? this.usedZones().map(usedBand) : [];
     const live = d.overlay.pois.map((p) => ({ ...poiBand(p), tip: true }));
@@ -386,6 +392,15 @@ const ChartPage = {
       return;
     }
     this.data = d;
+    try {
+      this.render(d, sym);
+    } catch (e) { // a panel error shows a card; the page and the other panels keep working
+      console.error("chart render:", e);
+      this.el.querySelector("#side").innerHTML = errorCard(e, () => this.refresh(), "Błąd wykresu");
+    }
+    this.refreshCvd();
+  },
+  render(d, sym) {
     const last = d.bars.length ? d.bars[d.bars.length - 1][4] : null;
     if (!this.cs || this.csSym !== sym) {
       if (this.cs) { this.chart.removeSeries(this.cs); this.chart.removeSeries(this.e4); this.chart.removeSeries(this.ed); }
@@ -454,7 +469,6 @@ const ChartPage = {
     if (this.fit) { this.view(bars.length); this.fit = false; } else this.fitLabels();
     this.ohlc(null);
     this.side(d);
-    this.refreshCvd();
   },
   // Fresh HTF zones nearest to the price: the closest one above and the closest one below.
   nearHtf(px) {
@@ -489,6 +503,12 @@ const ChartPage = {
       return;
     }
     if (!this.cvd || sym !== this.symbol || tf !== this.tf || mode !== this.cvdMode || c.empty) return;
+    try { this.renderCvd(c); } catch (e) {
+      console.error("cvd:", e);
+      this.el.querySelector("#cvd-badge").innerHTML = `<span class="cvd-badge warn"><i></i>CVD: błąd (${esc(e.message || e)})</span>`;
+    }
+  },
+  renderCvd(c) {
     this.cvdData = c;
     this.cvdBase.setData(c.times.map((t) => ({ time: t, value: 0 })));
     this.cvdLine("spot", c.times, c.spot, token("--cvd-spot"));
@@ -548,6 +568,12 @@ const ChartPage = {
     box.innerHTML = `<span class="muted">${c.mode === "day" ? "od 00:00 UTC" : "24 h"}:</span> spot <b>${fmtQty(c.spot[i])}</b> · perp <b>${fmtQty(c.perp[i])}</b>`;
   },
   side(d) {
+    try { this.sideInner(d); } catch (e) {
+      console.error("side panels:", e);
+      this.el.querySelector("#side").innerHTML = errorCard(e, () => this.refresh(), "Błąd panelu");
+    }
+  },
+  sideInner(d) {
     const ov = d.overlay, b = ov.bias || {};
     const dir = b.dir || 0;
     this.el.querySelector("#bias-badge").innerHTML = `<span class="bias ${dir > 0 ? "long" : dir < 0 ? "short" : ""}">${dir > 0 ? "LONG BIAS" : dir < 0 ? "SHORT BIAS" : "NO BIAS"}</span>`;
@@ -1092,16 +1118,28 @@ async function route() {
   statusbar();
   S.page = PAGE_OBJ[pageId];
   window.scrollTo(0, 0);
-  await S.page.mount(document.getElementById("view"), arg);
+  const view = document.getElementById("view");
+  try {
+    await S.page.mount(view, arg);
+  } catch (e) { // one failing page must never blank the app: show the error, keep the shell
+    console.error(`page ${pageId}:`, e);
+    view.innerHTML = `<div class="page">${errorCard(e, () => { S.pageId = null; route(); }, "Błąd wyświetlania strony")}</div>`;
+  }
 }
 
 let refreshTimer = null;
 function scheduleRefresh() {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(async () => {
-    await loadSummary();
-    await S.page?.refresh();
-    if (Sheet.id) Sheet.render(Sheet.id);
+    try {
+      await loadSummary();
+      await S.page?.refresh();
+      if (Sheet.id) await Sheet.render(Sheet.id);
+    } catch (e) {
+      console.error("refresh:", e);
+      const pg = document.querySelector("#view .page");
+      if (pg) pg.innerHTML = errorCard(e, () => scheduleRefresh(), "Błąd odświeżania");
+    }
   }, 250);
 }
 
@@ -1121,10 +1159,15 @@ function connect(delay = 1000) {
 }
 
 async function main() {
-  // charts draw text on canvas: make sure the vendored Inter faces are loaded first
-  try { await Promise.all(["400", "500", "600", "700"].map((w) => document.fonts.load(`${w} 12px Inter`))); } catch { /* fallback font */ }
-  shell();
-  await loadSummary();
+  shell(); // navigation first: nothing below may leave the app without its shell
+  window.__booted = true; // the boot guard in index.html stands down
+  // charts draw text on canvas: give the vendored Inter faces a moment to load, never more
+  // than 1.5 s (a font promise that never settles must not block the app)
+  try {
+    const fonts = Promise.all(["400", "500", "600", "700"].map((w) => document.fonts.load(`${w} 12px Inter`)));
+    await Promise.race([fonts, new Promise((r) => setTimeout(r, 1500))]);
+  } catch { /* fallback font */ }
+  try { await loadSummary(); } catch (e) { console.error("summary:", e); }
   window.addEventListener("hashchange", route);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && Sheet.id) location.hash = "#/trades"; });
   await route();
