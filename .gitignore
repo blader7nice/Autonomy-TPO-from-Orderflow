@@ -21,3 +21,6 @@ import/
 
 # Playwright browser + local libs for screenshot QA (never committed)
 /.cache/
+
+# Cron job logs (deploy/cron/*.sh)
+/logs/

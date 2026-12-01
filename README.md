@@ -60,6 +60,8 @@ Rules and decision rules: `docs/PAPER_TEST.md`. Install, Tailscale and `.env`: `
 | `flowlevels iter6-run` | ITERATION-6: imbalance state tags of the stored trades + the pre-registered F1/F2 filter test (D-052) |
 | `flowlevels iter7-run` | ITERATION-7: Initial Balance state tags (UTC, London, New York) of the stored trades + the pre-registered G1/G2 filter test (D-053) |
 | `flowlevels klines-fill --taker` | 1m taker-buy volume from the Binance kline archives into `data/klines_taker/` (ITERATION-8 orderflow, D-054) |
+| `flowlevels klines-finalize --taker --month 2026-11 --symbols …` | Swap a month's partial file for the monthly archive once published, after checking it matches (daily user cron `deploy/cron/klines-finalize.sh`, log `logs/klines-finalize.log`; no-op when done, D-059) |
+| `python -m flowlevels.web.smoke --url http://127.0.0.1:8080` | Dashboard smoke test: every tab, iPhone + desktop viewports, fails on console errors / failed requests (Playwright Chromium in `.cache/`) |
 | `flowlevels iter8-run` | ITERATION-8 "El Profesor replica": data check, the pre-registered backtest (primary + 2 diagnostics), funnel, verdict, report `docs/research/ITER8-PROFESOR.md` (D-055, D-056) |
 | `flowlevels calls add --ts 2026-11-27T15:07 --symbol BTC --side short --zone 97000-97400 [--entry --sl --tp] --note "..." [--source "discord 2026-11-27 15:07"]` | Add one Profesor call to the journal (`profesor_calls` in the paper DB, D-057) |
 | `flowlevels calls list` · `flowlevels calls import FILE.csv` | List the calls with their matches per variant and match rates · import a CSV (`ts_utc,symbol,side,zone,entry,sl,tp,note,source`) |

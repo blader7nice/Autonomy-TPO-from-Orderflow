@@ -388,6 +388,42 @@ def _cmd_klines_fill(args: argparse.Namespace) -> int:
     return _run(go())
 
 
+def _cmd_klines_finalize(args: argparse.Namespace) -> int:
+    """Swap a month's partial taker-kline file for the monthly archive once it is published
+    (daily cron, no-op when done). Exit 1 on a mismatch or error."""
+    import httpx
+
+    from flowlevels.data import finalize, klines
+    from flowlevels.venues.binance import klines_1m_monthly_path
+
+    settings, _ = _setup()
+    year, month = (int(x) for x in args.month.split("-"))
+    root = settings.data_dir / ("klines_taker" if args.taker else "klines")
+    cols = klines.TAKER_COLS if args.taker else klines.COLS
+    base = settings.binance_vision_url.rstrip("/")
+
+    async def go() -> int:
+        adapter = _adapter(settings)
+        try:
+            async with httpx.AsyncClient(timeout=30) as http:
+
+                async def published(sym: str) -> bool:
+                    r = await http.head(f"{base}/{klines_1m_monthly_path(sym, year, month)}")
+                    return r.status_code == 200
+
+                res = await finalize.finalize_month(
+                    adapter, root, args.symbols, year, month, published, cols
+                )
+        finally:
+            await adapter.aclose()
+        state = "no-op (complete)" if set(res.values()) == {"done"} else "ran"
+        print(f"klines-finalize {args.month} {root.name}: {state} "
+              + " ".join(f"{k}={v}" for k, v in res.items()))  # fmt: skip
+        return 1 if {"mismatch", "error"} & set(res.values()) else 0
+
+    return _run(go())
+
+
 def _cmd_sz_fidelity(args: argparse.Namespace) -> int:
     """Replay every logged Supply Zone scan with the port (candles only)."""
     from pathlib import Path
@@ -1274,6 +1310,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--end", required=True)
     p.add_argument("--taker", action="store_true",
                    help="store volume + taker-buy volume in data/klines_taker (D-054)")  # fmt: skip
+    p = add("klines-finalize", _cmd_klines_finalize,
+            "Replace a month's partial file with the published monthly archive (cron)")  # fmt: skip
+    p.add_argument("--symbols", nargs="+", required=True)
+    p.add_argument("--month", required=True, help="YYYY-MM")
+    p.add_argument("--taker", action="store_true", help="the data/klines_taker store")
     p = add("sz-fidelity", _cmd_sz_fidelity, "Replay the Supply Zone live log (candles only)")
     p.add_argument("--log", required=True)
     p.add_argument("--dump-sample", type=int, default=0)

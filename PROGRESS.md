@@ -504,3 +504,23 @@ no new Telegram alert, paper engine untouched (D-058).
 - BACKLOG: two 30-trade-review entries (HTF zones as POI; spot-vs-perp divergence filter),
   pre-registered iterations only. 18 new tests.
 - Deploy: restart `flowlevels-web`; install and start `flowlevels-shadow` (as root).
+
+## Dashboard black page + perp gap finalize (owner, 2026-12-01) — D-059
+No rule change: hashes a–e unchanged, no ledger reset.
+- Root cause of the black page (iPhone Safari): no Cache-Control / no asset version, so Safari
+  could combine the new `app.js` with a cached pre-D-058 `charts.js`; the missing named export
+  stops the ES module from linking and the app never starts. Fixed with versioned URLs + import
+  map, `no-cache` revalidation, a non-blocking boot, page/panel error cards and a boot guard that
+  shows and reports (`/api/client-error`) any start-up failure.
+- `flowlevels.web.smoke` (+ `tests/test_web_smoke.py`): every tab on iPhone and desktop viewports.
+  Live service before the fix: PASS in Chromium (the failure needs a stale cache); with the old
+  `charts.js` injected: blank page reproduced; after the fix the same case shows an error card.
+- `klines.fill_month` atomic (temp + fsync + os.replace, old partials removed after) — 3 tests.
+- `flowlevels klines-finalize` + user cron `17 6 * * * …/deploy/cron/klines-finalize.sh`:
+  2026-11 monthly archive still 404 on 2026-12-01 11:38 UTC (all 6 symbols pending). When it is
+  published the job verifies Nov 1–29 against `2026-11.partial-29.parquet`, stores the month,
+  removes the partial, and is a no-op afterwards. `flowlevels-shadow` then repairs the one row
+  whose window overlaps the Nov 30 gap (ETHUSDT swing 11-30 15:31) on its next cycle; the BNBUSDT
+  swing 2026-09-28 00:19 stays null by design (pre-window before `log_start`).
+- Deploy: restart `flowlevels-web` (new app code, `/api/client-error`). No other service.
+
