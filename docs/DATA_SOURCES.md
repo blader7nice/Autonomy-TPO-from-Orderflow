@@ -105,6 +105,7 @@ the two partial edge minutes).
 | REST `GET /api/v3/aggTrades` (startTime + endTime <= 1 h, or fromId; limit 1000): `{a,p,q,f,l,T,m,M}`, `m` = buyer is maker => seller aggressor; weight **4** | VERIFIED live 2026-12-01 (header delta 4; `flowlevels spot-validate`: kline delta = aggTrade delta to 1e-13) |
 | data.binance.vision `data/spot/daily/klines/<S>/1m/<S>-1m-<YYYY-MM-DD>.zip` and `data/spot/monthly/klines/<S>/1m/<S>-1m-<YYYY-MM>.zip` with `.CHECKSUM` (sha256) | VERIFIED 2026-12-01 (daily for 2026-09-28 … 2026-11-30, monthly 2026-10) |
 | Spot archive CSV: **no header**, open / close time in **microseconds** (USD-M: milliseconds); converted to ms by `shadow.spot.parse_csv` (older ms files also accepted) | VERIFIED 2026-12-01 (`1795824000000000,…`) |
+| REST `GET /api/v3/klines?interval=1s` (spot only; `startTime` / `endTime`, limit 1000): one row per second, same array layout as 1m (index 9 = taker-buy base volume), weight **2** per request. Used only by the call annotator's TradingView-style CVD (D-070), cached per UTC hour under `data/research/spot_1s`, at most one request per 0.5 s | VERIFIED live 2026-12-02 (2026-12-01 12:00:00 → rows at 1 s steps; `x-mbx-used-weight: 2`) |
 
 ## Multi-exchange BTC taker flow (D-061: display and research only)
 

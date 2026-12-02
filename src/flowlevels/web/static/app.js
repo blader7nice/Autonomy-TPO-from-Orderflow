@@ -1572,12 +1572,14 @@ const ComparePage = {
     const ours = (t) => (t ? `<span class="badge win" title="trade #${t.id}">✓</span> <span class="${cls(t.net_r)}">${t.status === "open" ? "otwarty" : fR(t.net_r)}</span>` : `<span class="muted">–</span>`);
     const rows = d.calls.slice().reverse().map((c) => {
       const f = (x) => fPx(c.symbol, x);
-      return `<tr class="click call-row" data-cid="${c.id}" aria-expanded="false" title="Rozwiń kartę calla"><td class="num"><span class="caret">▸</span> ${fTime(c.ts_utc)}</td><td><b>${short(c.symbol)}</b></td><td>${side(c.side === "long" ? 1 : -1)}</td>
-        <td class="num">${f(c.zone_low)} – ${f(c.zone_high)}</td><td class="r num">${f(c.entry)}</td><td class="r num">${f(c.sl)}</td><td class="r num">${f(c.tp)}</td><td>${his(c)}</td>
+      const plan = c.kind === "plan" ? ' <span class="badge plan" title="Plan: strefa ogłoszona, zanim cena tam doszła (dopasowanie: nasze wejście do 48 h po planie; nie liczy się do zgodności)">plan</span>' : "";
+      const ovl = c.overlap ? `<div class="ovl ${c.overlap.counterpart ? "" : "none"}" title="Jego strefa vs nasze strefy / poziomy w chwili calla (świece sprzed calla)">${esc(c.overlap.badge)}</div>` : "";
+      return `<tr class="click call-row" data-cid="${c.id}" aria-expanded="false" title="Rozwiń kartę calla"><td class="num"><span class="caret">▸</span> ${fTime(c.ts_utc)}${plan}</td><td><b>${short(c.symbol)}</b></td><td>${side(c.side === "long" ? 1 : -1)}</td>
+        <td class="num">${f(c.zone_low)} – ${f(c.zone_high)}${ovl}</td><td class="r num">${f(c.entry)}</td><td class="r num">${f(c.sl)}</td><td class="r num">${f(c.tp)}</td><td>${his(c)}</td>
         ${V.map((x) => `<td class="r num">${ours(c.match[x.id])}</td>`).join("")}<td class="text-2">${esc(c.note || "")}${c.source ? ` <span class="muted">· ${esc(c.source)}</span>` : ""}</td></tr>
         <tr class="call-card" data-for="${c.id}" hidden><td colspan="${9 + V.length}"><div class="call-body"></div></td></tr>`;
     }).join("");
-    const pairs = d.calls.filter((c) => c.match[this.v]).map((c) => {
+    const pairs = d.calls.filter((c) => c.match[this.v] && c.kind !== "plan").map((c) => {
       const t = c.match[this.v];
       return `<tr><td class="num">${fTime(c.ts_utc)}</td><td><b>${short(c.symbol)}</b></td><td>${side(t.direction)}</td><td>${his(c)}</td>
         <td class="num">${fTime(t.entry_ts)}</td><td class="r num">${fPx(c.symbol, t.entry)}</td><td class="r num ${cls(t.net_r)}"><b>${t.status === "open" ? "otwarty" : fR(t.net_r)}</b></td></tr>`;
@@ -1697,6 +1699,16 @@ const ComparePage = {
   },
 };
 
+// Which CVD source x method agrees with the reading he wrote in the note (D-070).
+const CVD_SRC = { binance_spot: "Binance spot", binance_perp: "Binance perp", bybit_perp: "Bybit perp", okx_perp: "OKX perp", coinbase_spot: "Coinbase spot", perp_sum: "perp suma" };
+function cvdAgree(cd) {
+  const cs = cd.cvd_sources || {}, st = cs.stated || {};
+  if (!st.text) return "brak odczytu CVD w notatce";
+  if (!cs.agree) return `${esc(st.text)} · brak sweepu 1m`;
+  const ok = Object.entries(cs.agree).filter(([, v]) => v).map(([k]) => { const [s, m] = k.split("|"); return `${CVD_SRC[s] || s} ${m === "tv" ? "TV" : "agresor"}`; });
+  return `${esc(st.text)} → ${ok.length ? esc(ok.join(", ")) : "żadne źródło"}`;
+}
+
 // The annotator card of a call (docs/research/calls, `flowlevels calls annotate`).
 function callCardHtml(d) {
   const cd = d.card;
@@ -1716,6 +1728,7 @@ function callCardHtml(d) {
     return esc(last.first_fail ? `blokuje ${last.first_fail}` : "brak potwierdzenia");
   };
   const oc = cd.outcome_after || {};
+  const so = cd.sweep_order, pa = cd.plan_after;
   const kv = (k, v) => `<div><span class="label">${k}</span><span class="v">${v}</span></div>`;
   return `<div class="kv call-kv">
     ${kv("Sesja", `${esc(cd.session)} · ${cd.min_after_london_open_end} min po końcu otwarcia Londynu · ${cd.min_after_ny_open} min od otwarcia NY`)}
@@ -1730,6 +1743,10 @@ function callCardHtml(d) {
     ${kv("Stop / cel", rk.stop_bps == null ? "–" : `${rk.stop_bps.toFixed(0)} bps = ${rk.stop_atr?.toFixed(2)} × ATR · cel ${rk.target_r?.toFixed(2)}R`)}
     ${kv("Koszt w R", rk.cost_r ? `taker/taker ${rk.cost_r.taker_taker.toFixed(2)} · maker/taker ${rk.cost_r.maker_taker.toFixed(2)} · maker/maker ${rk.cost_r.maker_maker.toFixed(2)}` : "–")}
     ${kv("Warianty e / f / g", `${vres("e")} · ${vres("f")} · ${vres("g")}`)}
+    ${kv("Pokrycie stref", cd.overlap ? `${esc(cd.overlap.badge)} · strefy po tej samej stronie pokrywają ${fPct(cd.overlap.zone_cover)}` : "–")}
+    ${kv("Sweep wejścia", so ? `${so.ordinal === 1 ? "pierwszy" : so.ordinal === 2 ? "drugi" : so.ordinal + "."} w 60 min${so.minutes_between != null ? ` · ${so.minutes_between} min po poprzednim` : ""}` : "–")}
+    ${kv("CVD jak jego odczyt", cvdAgree(cd))}
+    ${pa ? kv("Plan: dojście do strefy (48 h)", pa.reached ? `tak, ${esc(pa.reach_ts)} (${pa.hours_to_reach} h) · MFE ${pa.mfe_atr} ATR · MAE ${pa.mae_atr} ATR${pa.far_broken ? ` · przebita ${esc(pa.far_broken)}` : ""} · warianty: ${Object.keys(pa.variants || {}).join(", ") || "brak"}` : "nie") : ""}
     ${kv("Wynik (po callu)", `${esc(HIS[oc.status] || oc.status || "–")}${oc.mae_r != null ? ` · MAE ${oc.mae_r.toFixed(2)}R` : ""}${oc.minutes_to_tp != null ? ` · TP po ${oc.minutes_to_tp} min` : ""}${oc.be_touch_after_1r ? " · powrót do wejścia po +1R" : ""}`)}
   </div>`;
 }

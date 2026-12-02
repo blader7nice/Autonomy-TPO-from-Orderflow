@@ -10,6 +10,12 @@ with our trade, i.e. at our entry). If several signals match, the nearest in tim
 The call's own outcome (only with entry, stop and target) is replayed on the stored 1m candles:
 filled at the first minute from the call time whose range contains the entry, then stop before
 target within a minute; gross R (the call has no cost model), unresolved after 7 days = open.
+
+Kinds (D-070): an "entry" is a trade he takes (the default; every call logged before D-070); a
+"plan" is a zone he announces before price gets there (zone, side, time; entry / SL / TP usually
+empty). A plan matches a variant's signal whose entry is within PLAN_HORIZON_H hours AFTER the
+plan time (same zone rule); plans are shown with their matches but are not counted in the match
+rate, which stays "our signals vs his entries".
 """
 
 from __future__ import annotations
@@ -29,6 +35,8 @@ MIN, HOUR, DAY = 60_000, 3_600_000, 86_400_000
 FIELDS = ("ts_utc", "symbol", "side", "zone_low", "zone_high", "entry", "sl", "tp", "note",
           "source")  # fmt: skip
 OUTCOME_DAYS = 7
+KINDS = ("entry", "plan")
+PLAN_HORIZON_H = 48
 
 
 def parse_ts(s: str) -> int:
@@ -71,25 +79,29 @@ def add_call(
     tp: float | None = None,
     note: str = "",
     source: str = "",
+    kind: str = "entry",
 ) -> int:
     sd = side.strip().lower()
     if sd not in ("long", "short"):
         raise ValueError(f"side must be long or short, got {side!r}")
+    kd = (kind or "entry").strip().lower()
+    if kd not in KINDS:
+        raise ValueError(f"kind must be entry or plan, got {kind!r}")
     t = ts if isinstance(ts, int) else parse_ts(ts)
     lo, hi = min(zone), max(zone)
     with store.tx() as db:
         cur = db.execute(
             "INSERT INTO profesor_calls (ts_utc, symbol, side, zone_low, zone_high, entry, sl, "
-            "tp, note, source, created_ts) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            "tp, note, source, created_ts, kind) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (t, norm_symbol(symbol), sd, lo, hi, entry, sl, tp, note, source,
-             int(dt.datetime.now(dt.UTC).timestamp() * 1000)),
+             int(dt.datetime.now(dt.UTC).timestamp() * 1000), kd),
         )  # fmt: skip
         return int(cur.lastrowid or 0)
 
 
 def import_csv(store: Store, path: Path) -> int:
     """CSV with a header: ts_utc, symbol, side, zone (LOW-HIGH) or zone_low + zone_high, and
-    optional entry, sl, tp, note, source. Returns the number of rows added."""
+    optional entry, sl, tp, note, source, kind (entry | plan). Returns the number of rows added."""
     n = 0
     with path.open(newline="", encoding="utf-8") as fh:
         for row in csv.DictReader(fh):
@@ -100,16 +112,23 @@ def import_csv(store: Store, path: Path) -> int:
                 zone = (float(r["zone_low"]), float(r["zone_high"]))
             add_call(store, r["ts_utc"], r["symbol"], r["side"], zone, _opt(r.get("entry")),
                      _opt(r.get("sl")), _opt(r.get("tp")), r.get("note", ""),
-                     r.get("source", ""))  # fmt: skip
+                     r.get("source", ""), r.get("kind") or "entry")  # fmt: skip
             n += 1
     return n
 
 
 def calls(store: Store) -> list[dict[str, Any]]:
     try:
-        return store.rows("SELECT * FROM profesor_calls ORDER BY ts_utc, id")
+        rows = store.rows("SELECT * FROM profesor_calls ORDER BY ts_utc, id")
     except Exception:  # table not created yet (engine not restarted since D-057)
         return []
+    for r in rows:  # a read-only reader of a database not migrated yet: every call = entry
+        r["kind"] = r.get("kind") or "entry"
+    return rows
+
+
+def is_plan(c: dict[str, Any]) -> bool:
+    return c.get("kind") == "plan"
 
 
 # --------------------------------------------------------------------------- matching
@@ -121,7 +140,11 @@ def matches(c: dict[str, Any], t: dict[str, Any], cfg: AppConfig) -> bool:
         return False
     if (1 if c["side"] == "long" else -1) != int(t["direction"]):
         return False
-    if abs(int(t["entry_ts"]) - int(c["ts_utc"])) > i8.match_window_h * HOUR:
+    dt_ = int(t["entry_ts"]) - int(c["ts_utc"])
+    if is_plan(c):  # a plan: our entry in the PLAN_HORIZON_H hours after it
+        if not 0 <= dt_ <= PLAN_HORIZON_H * HOUR:
+            return False
+    elif abs(dt_) > i8.match_window_h * HOUR:
         return False
     tol = i8.match_zone_tol_k_atr * float(t.get("atr1h") or 0.0)
     lo, hi = float(c["zone_low"]) - tol, float(c["zone_high"]) + tol
@@ -172,11 +195,12 @@ def compare(store: Store, cfg: AppConfig, data_dir: Path | None = None) -> Compa
                 m[v] = None
         his = call_outcome(c, data_dir) if data_dir is not None else None
         out.append({**c, "match": m, "his": his})
+    ent = [c for c in out if not is_plan(c)]  # the match rate counts his entries only
     rates = {
         v: {
-            "matched": sum(1 for c in out if c["match"].get(v)),
-            "total": len(out),
-            "rate": (sum(1 for c in out if c["match"].get(v)) / len(out)) if out else None,
+            "matched": sum(1 for c in ent if c["match"].get(v)),
+            "total": len(ent),
+            "rate": (sum(1 for c in ent if c["match"].get(v)) / len(ent)) if ent else None,
         }
         for v in variants
     }

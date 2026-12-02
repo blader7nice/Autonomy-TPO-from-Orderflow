@@ -1044,8 +1044,8 @@ def _cmd_calls(args: argparse.Namespace) -> int:
     if args.action == "add":
         zone = pc.parse_zone(args.zone)
         cid = pc.add_call(store, args.ts, args.symbol, args.side, zone, args.entry, args.sl,
-                          args.tp, args.note, args.source)  # fmt: skip
-        print(f"call #{cid} added")
+                          args.tp, args.note, args.source, args.kind)  # fmt: skip
+        print(f"{args.kind} #{cid} added")
         return 0
     if args.action == "import":
         print(f"{pc.import_csv(store, Path(args.file))} calls imported")
@@ -1059,11 +1059,26 @@ def _cmd_calls(args: argparse.Namespace) -> int:
         if not todo:
             print("no matching call")
             return 1
+        from flowlevels.research import cvdsrc
+        from flowlevels.research import overlap as ov
+        from flowlevels.shadow import spot
+
         out = Path(args.out)
+        trades = store.rows("SELECT id, variant, symbol, direction, entry_ts, entry, extreme, "
+                            "atr1h, status, net_r FROM trades ORDER BY entry_ts")  # fmt: skip
+        # 1s spot klines for the TV-style CVD: cached per hour, fetched at <= 240 weight / min
+        rest = None if args.no_fetch else spot.SpotRest(cfg.shadow.spot_rest_url, cvdsrc.S1_BUDGET)
         for c in todo:
             m = an.load(settings.data_dir, str(c["symbol"]), int(c["ts_utc"]), cfg)
-            an.write([an.card(c, m, cfg, settings.data_dir)], out)
-            print(f"call #{c['id']}: {out / f'call-{c["id"]}.md'}")
+            cd = an.card(c, m, cfg, settings.data_dir, trades, rest)
+            if not cd["overlap"]["counterpart"]:  # "brak odpowiednika": 5m chart, his vs ours
+                rel = f"charts/call-{cd['id']}-5m.png"
+                ov.chart_5m(c, m, cd["overlap"], int(c["ts_utc"]) // 60_000 * 60_000, out / rel)
+                cd["overlap"]["chart"] = rel
+            an.write([cd], out)
+            print(
+                f"{cd['kind']} #{c['id']}: {out / f'call-{c["id"]}.md'} · {cd['overlap']['badge']}"
+            )
         cards = [_json.loads(f.read_text()) for f in sorted(out.glob("call-*.json"),
                  key=lambda f: int(f.stem.split("-")[1]))]  # fmt: skip
         (out / "SUMMARY.md").write_text(an.summary_md(cards))
@@ -1071,13 +1086,13 @@ def _cmd_calls(args: argparse.Namespace) -> int:
         return 0
     cmp = pc.compare(store, cfg, settings.data_dir)
     vs = sorted(cmp.rates)
-    print("id  time (UTC)        symbol    side   zone                      " + " ".join(vs))
+    print("id  kind  time (UTC)        symbol    side   zone                      " + " ".join(vs))
     for c in cmp.calls:
         t = dt.datetime.fromtimestamp(int(c["ts_utc"]) / 1000, dt.UTC).strftime("%Y-%m-%d %H:%M")
         z = f"{c['zone_low']:g}-{c['zone_high']:g}"
         ms = " ".join("x" if c["match"].get(v) else "." for v in vs)
         his = c.get("his") or {}
-        print(f"{c['id']:<3} {t}  {c['symbol']:<9} {c['side']:<6} {z:<25} {ms}  "
+        print(f"{c['id']:<3} {c['kind']:<5} {t}  {c['symbol']:<9} {c['side']:<6} {z:<25} {ms}  "
               f"{his.get('status', '')} {c['note'] or ''}")  # fmt: skip
     for v in vs:
         r = cmp.rates[v]
@@ -1682,12 +1697,17 @@ def build_parser() -> argparse.ArgumentParser:
     ca.add_argument("--tp", type=float, default=None)
     ca.add_argument("--note", default="")
     ca.add_argument("--source", default="", help='e.g. "discord 2026-11-27 15:07"')
+    ca.add_argument("--kind", default="entry", choices=["entry", "plan"],
+                    help="entry = his trade (default); plan = zone announced before price is "
+                         "there (entry / SL / TP optional)")  # fmt: skip
     cs.add_parser("list", help="list calls with their matches per variant")
     cn = cs.add_parser("annotate", help="feature card per call (no lookahead) + SUMMARY.md")
     g = cn.add_mutually_exclusive_group(required=True)
     g.add_argument("--id", type=int, help="one call")
     g.add_argument("--all", action="store_true", help="every logged call")
     cn.add_argument("--out", default="docs/research/calls")
+    cn.add_argument("--no-fetch", action="store_true",
+                    help="no REST: TV-style spot CVD from cached 1s klines or 1m candles")  # fmt: skip
     ci = cs.add_parser(
         "import", help="import a CSV (ts_utc,symbol,side,zone,entry,sl,tp,note,source)"
     )

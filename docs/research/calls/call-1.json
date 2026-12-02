@@ -1,5 +1,6 @@
 {
  "id": 1,
+ "kind": "entry",
  "symbol": "BTCUSDT",
  "side": "short",
  "time_utc": "2026-12-01 11:10",
@@ -204,6 +205,427 @@
    "maker_maker": 0.16354666666666667
   }
  },
+ "overlap": {
+  "zone": [
+   61300.0,
+   61480.0
+  ],
+  "atr1h": 503.3785714285711,
+  "zone_cover": 0.476,
+  "counterpart": true,
+  "badge": "pokrycie 48% \u00b7 strefa 30m",
+  "names": [
+   "strefa 30m"
+  ],
+  "by_type": {
+   "H1/M30": {
+    "covered": true,
+    "best": "strefa 30m",
+    "overlap": 0.476,
+    "dist_atr": null,
+    "fresh": false
+   },
+   "HTF 4H/D": {
+    "covered": false,
+    "best": "strefa 4H",
+    "overlap": 0.0,
+    "dist_atr": 0.3,
+    "fresh": true
+   },
+   "sesja VAH/POC/VAL": {
+    "covered": false,
+    "best": "VAH sesji",
+    "overlap": 0.0,
+    "dist_atr": 1.95,
+    "fresh": null
+   },
+   "pd/pw VAH/VAL/POC": {
+    "covered": false,
+    "best": "pwVAH",
+    "overlap": 0.0,
+    "dist_atr": 0.12,
+    "fresh": false
+   },
+   "nPOC": {
+    "covered": false,
+    "best": "nPOC",
+    "overlap": 0.0,
+    "dist_atr": 0.29,
+    "fresh": true
+   },
+   "sesje high/low": {
+    "covered": false,
+    "best": "high Azji",
+    "overlap": 0.0,
+    "dist_atr": 1.11,
+    "fresh": false
+   }
+  },
+  "items": [
+   {
+    "kind": "london_hi",
+    "price": 61479.0,
+    "known_from": "rozwijaj\u0105cy si\u0119",
+    "overlap": 1.0,
+    "dist_atr": null,
+    "fresh": null,
+    "first_touch": null,
+    "name": "high Londynu",
+    "type": "sesje high/low",
+    "developing": true
+   },
+   {
+    "kind": "zone_30m",
+    "low": 61394.4,
+    "high": 61494.9,
+    "known_from": "2026-11-27 15:30",
+    "overlap": 0.476,
+    "dist_atr": null,
+    "fresh": false,
+    "first_touch": "2026-12-01 11:05",
+    "name": "strefa 30m",
+    "type": "H1/M30",
+    "developing": false
+   },
+   {
+    "kind": "zone_1h",
+    "low": 61434.2,
+    "high": 61607.6,
+    "known_from": "2026-11-27 16:00",
+    "overlap": 0.254,
+    "dist_atr": null,
+    "fresh": false,
+    "first_touch": "2026-12-01 11:05",
+    "name": "strefa 1H",
+    "type": "H1/M30",
+    "developing": false
+   },
+   {
+    "kind": "pw_vah",
+    "price": 61240.0,
+    "known_from": "2026-11-30 00:00",
+    "overlap": 0.0,
+    "dist_atr": 0.12,
+    "fresh": false,
+    "first_touch": "2026-12-01 09:33",
+    "name": "pwVAH",
+    "type": "pd/pw VAH/VAL/POC",
+    "developing": false
+   },
+   {
+    "kind": "npoc",
+    "price": 61625.0,
+    "known_from": "2026-12-01 00:00",
+    "overlap": 0.0,
+    "dist_atr": 0.29,
+    "fresh": true,
+    "first_touch": null,
+    "name": "nPOC",
+    "type": "nPOC",
+    "developing": false
+   },
+   {
+    "kind": "zone_4h",
+    "low": 61629.4,
+    "high": 62206.9,
+    "known_from": "2026-11-27 20:00",
+    "overlap": 0.0,
+    "dist_atr": 0.3,
+    "fresh": true,
+    "first_touch": null,
+    "name": "strefa 4H",
+    "type": "HTF 4H/D",
+    "developing": false
+   },
+   {
+    "kind": "zone_1d",
+    "low": 61959.3,
+    "high": 64056.0,
+    "known_from": "2026-11-22 00:00",
+    "overlap": 0.0,
+    "dist_atr": 0.95,
+    "fresh": false,
+    "first_touch": "2026-11-23 13:56",
+    "name": "strefa D",
+    "type": "HTF 4H/D",
+    "developing": false
+   },
+   {
+    "kind": "asia_hi",
+    "price": 60742.4,
+    "known_from": "2026-12-01 07:00",
+    "overlap": 0.0,
+    "dist_atr": 1.11,
+    "fresh": false,
+    "first_touch": "2026-12-01 08:02",
+    "name": "high Azji",
+    "type": "sesje high/low",
+    "developing": false
+   },
+   {
+    "kind": "pd_asia_hi",
+    "price": 60631.5,
+    "known_from": "2026-11-30 07:00",
+    "overlap": 0.0,
+    "dist_atr": 1.33,
+    "fresh": false,
+    "first_touch": "2026-12-01 05:19",
+    "name": "high Azji (wczoraj)",
+    "type": "sesje high/low",
+    "developing": false
+   },
+   {
+    "kind": "london_lo",
+    "price": 60434.4,
+    "known_from": "rozwijaj\u0105cy si\u0119",
+    "overlap": 0.0,
+    "dist_atr": 1.72,
+    "fresh": null,
+    "first_touch": null,
+    "name": "low Londynu",
+    "type": "sesje high/low",
+    "developing": true
+   },
+   {
+    "kind": "session_vah",
+    "price": 60320.0,
+    "known_from": "przy callu",
+    "overlap": 0.0,
+    "dist_atr": 1.95,
+    "fresh": null,
+    "first_touch": null,
+    "name": "VAH sesji",
+    "type": "sesja VAH/POC/VAL",
+    "developing": false
+   },
+   {
+    "kind": "pd_vah",
+    "price": 60100.0,
+    "known_from": "2026-12-01 00:00",
+    "overlap": 0.0,
+    "dist_atr": 2.38,
+    "fresh": false,
+    "first_touch": "2026-12-01 02:19",
+    "name": "pdVAH",
+    "type": "pd/pw VAH/VAL/POC",
+    "developing": false
+   },
+   {
+    "kind": "pd_london_hi",
+    "price": 60082.7,
+    "known_from": "2026-11-30 12:00",
+    "overlap": 0.0,
+    "dist_atr": 2.42,
+    "fresh": false,
+    "first_touch": "2026-12-01 02:19",
+    "name": "high Londynu (wczoraj)",
+    "type": "sesje high/low",
+    "developing": false
+   },
+   {
+    "kind": "pw_poc",
+    "price": 59935.0,
+    "known_from": "2026-11-30 00:00",
+    "overlap": 0.0,
+    "dist_atr": 2.71,
+    "fresh": false,
+    "first_touch": "2026-11-30 00:01",
+    "name": "pwPOC",
+    "type": "pd/pw VAH/VAL/POC",
+    "developing": false
+   }
+  ]
+ },
+ "cvd_sources": {
+  "stated": {
+   "divergence": null,
+   "red": true,
+   "text": "cvd czerwone"
+  },
+  "checks": {
+   "binance_spot|aggressor": {
+    "source": "binance_spot",
+    "method": "aggressor",
+    "cvd_swing": 1325.277,
+    "cvd_sweep": 1380.253,
+    "leg_delta": 54.976,
+    "leg_minutes": 75,
+    "divergence": false,
+    "after_delta": 18.274,
+    "after_minutes": 4,
+    "red": false
+   },
+   "binance_perp|aggressor": {
+    "source": "binance_perp",
+    "method": "aggressor",
+    "cvd_swing": null,
+    "cvd_sweep": null,
+    "leg_delta": 516.118,
+    "leg_minutes": 75,
+    "divergence": false,
+    "after_delta": -65.326,
+    "after_minutes": 4,
+    "red": true
+   },
+   "bybit_perp|aggressor": {
+    "source": "bybit_perp",
+    "method": "aggressor",
+    "cvd_swing": 2108.043,
+    "cvd_sweep": 2351.802,
+    "leg_delta": 243.759,
+    "leg_minutes": 75,
+    "divergence": false,
+    "after_delta": -4.6,
+    "after_minutes": 4,
+    "red": true
+   },
+   "okx_perp|aggressor": {
+    "source": "okx_perp",
+    "method": "aggressor",
+    "cvd_swing": null,
+    "cvd_sweep": null,
+    "leg_delta": null,
+    "leg_minutes": 0,
+    "divergence": null,
+    "after_delta": null,
+    "after_minutes": 0,
+    "red": null
+   },
+   "coinbase_spot|aggressor": {
+    "source": "coinbase_spot",
+    "method": "aggressor",
+    "cvd_swing": null,
+    "cvd_sweep": null,
+    "leg_delta": null,
+    "leg_minutes": 0,
+    "divergence": null,
+    "after_delta": null,
+    "after_minutes": 0,
+    "red": null
+   },
+   "binance_spot|tv": {
+    "source": "binance_spot",
+    "method": "tv",
+    "cvd_swing": 1710.048,
+    "cvd_sweep": 1884.078,
+    "leg_delta": 174.03,
+    "leg_minutes": 75,
+    "divergence": false,
+    "after_delta": -6.38,
+    "after_minutes": 4,
+    "red": true
+   },
+   "binance_perp|tv": {
+    "source": "binance_perp",
+    "method": "tv",
+    "cvd_swing": null,
+    "cvd_sweep": null,
+    "leg_delta": 958.37,
+    "leg_minutes": 75,
+    "divergence": false,
+    "after_delta": 18.856,
+    "after_minutes": 4,
+    "red": false
+   },
+   "bybit_perp|tv": {
+    "source": "bybit_perp",
+    "method": "tv",
+    "cvd_swing": 6692.701,
+    "cvd_sweep": 7095.17,
+    "leg_delta": 402.469,
+    "leg_minutes": 75,
+    "divergence": false,
+    "after_delta": 48.568,
+    "after_minutes": 4,
+    "red": false
+   },
+   "okx_perp|tv": {
+    "source": "okx_perp",
+    "method": "tv",
+    "cvd_swing": null,
+    "cvd_sweep": null,
+    "leg_delta": null,
+    "leg_minutes": 0,
+    "divergence": null,
+    "after_delta": null,
+    "after_minutes": 0,
+    "red": null
+   },
+   "coinbase_spot|tv": {
+    "source": "coinbase_spot",
+    "method": "tv",
+    "cvd_swing": null,
+    "cvd_sweep": null,
+    "leg_delta": null,
+    "leg_minutes": 0,
+    "divergence": null,
+    "after_delta": null,
+    "after_minutes": 0,
+    "red": null
+   },
+   "perp_sum|aggressor": {
+    "source": "perp_sum",
+    "method": "aggressor",
+    "cvd_swing": null,
+    "cvd_sweep": null,
+    "leg_delta": null,
+    "leg_minutes": 0,
+    "divergence": null,
+    "after_delta": null,
+    "after_minutes": 0,
+    "red": null
+   },
+   "perp_sum|tv": {
+    "source": "perp_sum",
+    "method": "tv",
+    "cvd_swing": null,
+    "cvd_sweep": null,
+    "leg_delta": null,
+    "leg_minutes": 0,
+    "divergence": null,
+    "after_delta": null,
+    "after_minutes": 0,
+    "red": null
+   }
+  },
+  "agree": {
+   "binance_spot|aggressor": false,
+   "binance_perp|aggressor": true,
+   "bybit_perp|aggressor": true,
+   "okx_perp|aggressor": null,
+   "coinbase_spot|aggressor": null,
+   "binance_spot|tv": true,
+   "binance_perp|tv": false,
+   "bybit_perp|tv": false,
+   "okx_perp|tv": null,
+   "coinbase_spot|tv": null,
+   "perp_sum|aggressor": null,
+   "perp_sum|tv": null
+  },
+  "meta": {
+   "errors": {},
+   "spot_tv_subbar": "1s",
+   "anchor": "2026-11-30 13:30",
+   "swing": "2026-12-01 09:50",
+   "sweep": "2026-12-01 11:05"
+  }
+ },
+ "sweep_order": {
+  "ordinal": 1,
+  "minutes_between": null,
+  "same_level": {
+   "ordinal": 1,
+   "pushes_60m": 1,
+   "push_starts": [
+    "2026-12-01 10:40"
+   ],
+   "previous": null,
+   "minutes_between": null,
+   "start": "2026-12-01 10:40"
+  },
+  "of_prior_sweep": null
+ },
+ "plan_after": null,
  "variants": {
   "e": [
    {
@@ -396,5 +818,5 @@
   "be_touch_after_1r": true,
   "minutes_to_tp": 170
  },
- "data_end": "2026-12-02 15:13"
+ "data_end": "2026-12-02 16:29"
 }

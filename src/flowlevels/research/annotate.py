@@ -3,7 +3,12 @@ call, computed at the call time t from candles before t only (no lookahead), plu
 rule diagnostics (e, f, g) around t and an outcome replay after t (labelled as such).
 
 Output: docs/research/calls/call-N.json + call-N.md and docs/research/calls/SUMMARY.md.
-Nothing here feeds a rule (variant g was pre-registered before this module existed, D-068)."""
+Nothing here feeds a rule (variant g was pre-registered before this module existed, D-068).
+
+D-070 adds, per call or plan: the overlap of his zone with our zone / level types
+(`research.overlap`), the CVD condition at the sweep for every source in two methods
+(`research.cvdsrc`), whether the entry sweep was the first or the second push within 60 min,
+and for plans the reach of his zone in the 48 h after it (outcome, labelled)."""
 
 from __future__ import annotations
 
@@ -16,6 +21,8 @@ import numpy as np
 import polars as pl
 
 from flowlevels.config import AppConfig
+from flowlevels.research import cvdsrc
+from flowlevels.research import overlap as ov
 from flowlevels.strategies import method4 as m4
 from flowlevels.strategies import method8 as m8
 from flowlevels.strategies import method9 as m9
@@ -29,6 +36,7 @@ SWEEP_LOOKBACK_MIN = 30
 SWING_N = {"1m": 3, "5m": 2, "15m": 2}  # fractal n per timeframe ("local" swing)
 TF = {"1m": MIN, "5m": 5 * MIN, "15m": 15 * MIN}
 NEAR_K_ATR = 0.5
+ORD = {1: "first", 2: "second", 3: "third", 4: "fourth"}
 
 
 def _utc(ms: int | None, f: str = "%Y-%m-%d %H:%M") -> str | None:
@@ -178,6 +186,70 @@ def _shift_times(p: Any, mm: pl.DataFrame, sw: dict[str, Any], d: int, t: int) -
     return out
 
 
+def _prior_sweep(p: Any, sw: dict[str, Any], d: int) -> dict[str, Any] | None:
+    """Was the swept 1m swing itself made by an earlier sweep (a push beyond an intact,
+    confirmed 1m fractal) starting in the 60 min before the entry sweep? Then the entry sweep
+    is the second sweep of that high (it takes the first sweep's high)."""
+    n = SWING_N["1m"]
+    a = int(sw["sweep_ts"]) - cvdsrc.SECOND_SWEEP_MIN * MIN
+    s_ts = int(sw["swing_ts"])
+    i0, iz = (int(v) for v in np.searchsorted(p.ts, [a - 6 * H1, s_ts + MIN]))
+    hi, lo, ts = p.high[i0:iz], p.low[i0:iz], p.ts[i0:iz]
+    fh, fl = m4.fractals(hi, lo, n)
+    flag, ext = (fh, hi) if d < 0 else (fl, lo)
+    best: tuple[float, int] | None = None
+    for j in np.nonzero(flag)[0]:
+        j = int(j)
+        conf = int(ts[j]) + (n + 1) * MIN
+        x = float(ext[j])
+        k0 = int(np.searchsorted(ts, conf))
+        seg = hi[k0:] if d < 0 else lo[k0:]
+        hit = seg > x if d < 0 else seg < x
+        if not hit.any():
+            continue
+        k = k0 + int(np.argmax(hit))
+        h_ts = int(ts[k])
+        swing_px = float(sw["swing"])
+        above = (swing_px > x) if d < 0 else (swing_px < x)
+        if a <= h_ts <= s_ts and above and (best is None or h_ts > best[1]):
+            best = (x, h_ts)
+    if best is None:
+        return None
+    return {"level": best[0], "first_sweep": _utc(best[1]),
+            "minutes_between": (int(sw["sweep_ts"]) - best[1]) // MIN}  # fmt: skip
+
+
+def _sweep_order(p: Any, sw: dict[str, Any], d: int, t: int) -> dict[str, Any]:
+    same = cvdsrc.sweep_order(p.ts, p.high, p.low, float(sw["swing"]), d, int(sw["extreme_ts"]), t)
+    prior = _prior_sweep(p, sw, d)
+    ordinal = max(same["ordinal"] or 1, 2 if prior is not None else 1)
+    gaps: list[int] = [int(g) for g in (same.get("minutes_between"),
+                                        prior["minutes_between"] if prior else None)
+                       if g is not None]  # fmt: skip
+    return {"ordinal": ordinal, "minutes_between": min(gaps) if gaps else None,
+            "same_level": {**same, "previous": _utc(same.get("previous")),
+                           "push_starts": [_utc(x) for x in same.get("push_starts", [])],
+                           "start": _utc(same.get("start"))},
+            "of_prior_sweep": prior}  # fmt: skip
+
+
+def _cvd_sources(c: dict[str, Any], mm: pl.DataFrame, sw: dict[str, Any] | None, cfg: AppConfig,
+                 data_dir: Path, t: int, d: int, rest: Any | None,
+                 now_ms: int | None) -> dict[str, Any]:  # fmt: skip
+    st = cvdsrc.stated(c.get("note"))
+    out: dict[str, Any] = {"stated": st, "checks": None, "agree": None, "meta": None}
+    if sw is None:
+        return out
+    anchor = m9.anchor_of(t, cfg)
+    ser, meta = cvdsrc.series(data_dir, str(c["symbol"]), anchor, t,
+                              mm.filter(pl.col("minute_ts") >= anchor), rest, now_ms)  # fmt: skip
+    ck = cvdsrc.checks(ser, anchor, int(sw["swing_ts"]), int(sw["extreme_ts"]), t, d)
+    out.update(checks=ck, meta={**meta, "anchor": _utc(anchor), "swing": _utc(int(sw["swing_ts"])),
+                                "sweep": _utc(int(sw["extreme_ts"]))},
+               agree={k: cvdsrc.agrees(v, st) for k, v in ck.items()})  # fmt: skip
+    return out
+
+
 def _session(t: int, cfg: AppConfig) -> str:
     mod = (t % DAY) // MIN
     for name, (a, b) in m8.ctx_sessions(cfg):
@@ -264,8 +336,12 @@ def _variants(ctx8: m8.Context, ctx9: m9.Context, cfg: AppConfig, d: int, t: int
     return out
 
 
-def card(c: dict[str, Any], m: pl.DataFrame, cfg: AppConfig, data_dir: Path) -> dict[str, Any]:
-    """The feature card of call c on 1m klines m (see `load`)."""
+def card(c: dict[str, Any], m: pl.DataFrame, cfg: AppConfig, data_dir: Path,
+         trades: list[dict[str, Any]] | None = None, rest: Any | None = None,
+         now_ms: int | None = None) -> dict[str, Any]:  # fmt: skip
+    """The feature card of call / plan c on 1m klines m (see `load`). trades: our trades of
+    every variant (for a plan's "traded there"); rest: a spot REST client for the 1s klines of
+    the TV-style CVD (None: cached hours only, else 1m candles)."""
     sym = str(c["symbol"])
     d = 1 if c["side"] == "long" else -1
     t = int(c["ts_utc"]) // MIN * MIN
@@ -351,8 +427,11 @@ def card(c: dict[str, Any], m: pl.DataFrame, cfg: AppConfig, data_dir: Path) -> 
                 "cost_r": _costs_r(cfg, sym, entry, r) if r else None}  # fmt: skip
     mod = (t % DAY) // MIN
     dropped = [0]
+    kind = c.get("kind") or "entry"
+    path_all = m8.prepare(m, d0, end, cfg, sym).path
+    sw1 = sweeps.get("1m") or main
     return {
-        "id": int(c["id"]), "symbol": sym, "side": c["side"], "time_utc": _utc(t),
+        "id": int(c["id"]), "kind": kind, "symbol": sym, "side": c["side"], "time_utc": _utc(t),
         "zone": [zl, zh], "entry": c.get("entry"), "sl": c.get("sl"), "tp": c.get("tp"),
         "note": c.get("note"), "last_close_before": last, "atr1h": atr,
         "session": _session(t, cfg), "min_after_london_open_end": mod - LONDON_OPEN_END_MIN,
@@ -367,9 +446,13 @@ def card(c: dict[str, Any], m: pl.DataFrame, cfg: AppConfig, data_dir: Path) -> 
                    for k, v in sweeps.items()},
         "cvd_divergence": div, "absorption": absorb, "structure_shift": shifts,
         "deltas_before": deltas, "risk": risk,
+        "overlap": ov.analyse(c, ctx8, ctx9, mm, cfg, t, atr),
+        "cvd_sources": _cvd_sources(c, mm, sw1, cfg, data_dir, t, d, rest, now_ms),
+        "sweep_order": None if sw1 is None else _sweep_order(p, sw1, d, t),
+        "plan_after": ov.plan_outcome(c, path_all, t, atr, trades or [], cfg) if kind == "plan" else None,
         "variants": _variants(m8.prepare(m, d0 - DAY, end, cfg, sym),
                               m9.prepare(m, d0 - DAY, end, cfg, sym), cfg, d, t),
-        "outcome_after": _outcome(m8.prepare(m, d0, end, cfg, sym).path, c, t),
+        "outcome_after": _outcome(path_all, c, t),
         "data_end": _utc(end),
     }  # fmt: skip
 
@@ -382,7 +465,7 @@ def _md(cd: dict[str, Any]) -> str:
         return "–" if x is None else format(x, f)
 
     b, vp, rk = cd["bias"], cd["session_profile"] or {}, cd["risk"] or {}
-    L = [f"# Call #{cd['id']} — {cd['symbol']} {cd['side']} {cd['time_utc']} UTC", "",
+    L = [f"# {'Plan' if cd.get('kind') == 'plan' else 'Call'} #{cd['id']} — {cd['symbol']} {cd['side']} {cd['time_utc']} UTC", "",
          f"Zone {cd['zone'][0]:,} – {cd['zone'][1]:,}; entry {cd['entry']}, SL {cd['sl']}, "
          f"TP {cd['tp']}. Note: {cd['note'] or '–'}", "",
          "All features are computed from 1m candles **before** the call time (no lookahead); the "
@@ -453,6 +536,7 @@ def _md(cd: dict[str, Any]) -> str:
               f"target {n(rk.get('target_r'), '.2f')} R; round-trip cost taker/taker "
               f"{n(cr.get('taker_taker'), '.3f')} R, maker/taker {n(cr.get('maker_taker'), '.3f')} R, "
               f"maker/maker {n(cr.get('maker_maker'), '.3f')} R."]  # fmt: skip
+    L += _md_overlap(cd) + _md_cvd(cd)
     L += ["", "## Variant rules around the call (diagnostics, later candles)", ""]
     for v, rows in cd["variants"].items():
         if isinstance(rows, str):
@@ -484,6 +568,74 @@ def _md(cd: dict[str, Any]) -> str:
         "",
     ]
     return "\n".join(L) + "\n"
+
+
+def _md_overlap(cd: dict[str, Any]) -> list[str]:
+    o = cd.get("overlap")
+    if not o:
+        return []
+    L = ["", "## His zone vs ours (at the call, candles before it)", "",
+         f"**{o['badge']}** — our same-side zones cover {o['zone_cover']:.0%} of his zone; "
+         f"counterpart (zone ≥ 30 % or level inside): {o['counterpart']}."
+         + (f" Chart: [{o['chart']}]({o['chart']})." if o.get("chart") else ""), "",
+         "| type | covered | best of ours | overlap | distance ATR | fresh |", "|---|---|---|---|---|---|"]  # fmt: skip
+    for g, b in o["by_type"].items():
+        L.append(f"| {g} | – | none within 3 ATR | – | – | – |" if b is None else
+                 f"| {g} | {b['covered']} | {b['best']} | {b['overlap']:.0%} | "
+                 f"{'–' if b['dist_atr'] is None else b['dist_atr']} | {b['fresh']} |")  # fmt: skip
+    L += ["", "| ours | type | level / zone | known from | overlap | distance ATR | fresh | first touch |",
+          "|---|---|---|---|---|---|---|---|"]  # fmt: skip
+    for it in o["items"]:
+        lvl = f"{it['low']:,.1f} – {it['high']:,.1f}" if "low" in it else f"{it['price']:,.1f}"
+        L.append(f"| {it['name']} | {it['type']} | {lvl} | {it['known_from']} | {it['overlap']:.0%} | "
+                 f"{'–' if it['dist_atr'] is None else it['dist_atr']} | {it['fresh']} | {it['first_touch'] or '–'} |")  # fmt: skip
+    pa = cd.get("plan_after")
+    if pa:
+        vs = "; ".join(f"{v}: " + ", ".join(f"#{x['id']} {x['entry_ts']}" for x in xs)
+                       for v, xs in sorted(pa["variants"].items())) or "none"  # fmt: skip
+        L += ["", "### Plan outcome (after the plan time; not a feature)", "",
+              f"- Reached within {pa['horizon_h']} h: {pa['reached']}"
+              + (f" at {pa['reach_ts']} ({pa['hours_to_reach']} h)" if pa["reached"] else "")
+              + f"; data to {pa['data_end']}.",
+              f"- From the near edge after the touch: favourable {pa['mfe_atr']} ATR, adverse "
+              f"{pa['mae_atr']} ATR; 1m close beyond the far edge: {pa['far_broken'] or 'no'}.",
+              f"- Variants trading there (entry within {pa['horizon_h']} h, zone ± tolerance): {vs}."]  # fmt: skip
+    return L
+
+
+def _md_cvd(cd: dict[str, Any]) -> list[str]:
+    cs_ = cd.get("cvd_sources") or {}
+    so = cd.get("sweep_order")
+    L = ["", "## CVD at the sweep by source and method", ""]
+    st = cs_.get("stated") or {}
+    L.append(f"His reading (note): {st.get('text') or 'none written'} → divergence "
+             f"{st.get('divergence')}, red / green after the sweep {st.get('red')}.")  # fmt: skip
+    if so:
+        sl, pr = so["same_level"], so["of_prior_sweep"]
+        L.append(f"Entry sweep: **{ORD.get(so['ordinal'], str(so['ordinal']))}** within 60 min"
+                 + (f", {so['minutes_between']} min after the previous" if so["minutes_between"] is not None else "")
+                 + f" (pushes beyond the swept level in 60 min: {sl['pushes_60m']}"
+                 + (f", starting {', '.join(x[11:] for x in sl['push_starts'])}" if sl.get("push_starts") else "")
+                 + (f"; the swept swing was made by a sweep of {pr['level']:,.1f} at {pr['first_sweep']}" if pr else "")
+                 + ").")  # fmt: skip
+    if not cs_.get("checks"):
+        return L + ["", "No 1m sweep before the call: no CVD check."]
+    mt = cs_["meta"]
+    L += ["", f"Swing minute {mt['swing']}, sweep minute {mt['sweep']}; CVD from the session anchor "
+          f"{mt['anchor']}. TV method sub-bars: Binance spot {mt.get('spot_tv_subbar')}, others 1m"
+          " (Bybit / OKX: the Binance perp candle's direction; Coinbase: the Binance spot candle's)."
+          + (f" Errors: {mt['errors']}." if mt.get("errors") else ""), "",
+          "| source | method | CVD swing → sweep | leg Δ | divergence | Δ 5 min after (min) | red / green | agrees |",
+          "|---|---|---|---|---|---|---|---|"]  # fmt: skip
+
+    def n(x: Any) -> str:
+        return "–" if x is None else f"{x:+,.1f}"
+
+    for k, v in cs_["checks"].items():
+        L.append(f"| {cvdsrc.LABELS[v['source']]} | {v['method']} | {n(v['cvd_swing'])} → {n(v['cvd_sweep'])} | "
+                 f"{n(v['leg_delta'])} | {v['divergence']} | {n(v['after_delta'])} ({v['after_minutes']}) | "
+                 f"{v['red']} | {cs_['agree'].get(k)} |")  # fmt: skip
+    return L
 
 
 def summary_md(cards: list[dict[str, Any]]) -> str:
@@ -521,7 +673,104 @@ def summary_md(cards: list[dict[str, Any]]) -> str:
             + (f"{rk['cost_r']['taker_taker']:.3f}" if rk.get("cost_r") else "–") + " | "
             f"{vres('e')} | {vres('f')} | {vres('g')} | {oc.get('status', '–')} |"
         )  # fmt: skip
+    L += _summary_overlap(cards) + _summary_cvd(cards)
     return "\n".join(L) + "\n"
+
+
+def _summary_overlap(cards: list[dict[str, Any]]) -> list[str]:
+    cs = [cd for cd in cards if cd.get("overlap")]
+    if not cs:
+        return []
+    L = ["", "## His zones vs ours", "",
+         "Per type of ours: share of his zones (calls and plans) with a zone of that type "
+         "overlapping ≥ 30 % of his zone, or a level of that type inside it (at his time, "
+         "candles before it).", "", "| type | covered | share |", "|---|---|---|"]  # fmt: skip
+    for g in ov.TYPES:
+        k = sum(1 for cd in cs if (cd["overlap"]["by_type"].get(g) or {}).get("covered"))
+        L.append(f"| {g} | {k} / {len(cs)} | {k / len(cs):.0%} |")
+    L += ["", "| # | kind | time UTC | his zone | badge |", "|---|---|---|---|---|"]
+    for cd in cs:
+        o = cd["overlap"]
+        L.append(f"| {cd['id']} | {cd.get('kind', 'entry')} | {cd['time_utc']} | "
+                 f"{o['zone'][0]:,.1f} – {o['zone'][1]:,.1f} | {o['badge']} |")  # fmt: skip
+    nc = [cd for cd in cs if not cd["overlap"]["counterpart"]]
+    L += ["", "### Brak odpowiednika", ""]
+    L += [f"- #{cd['id']} {cd['time_utc']} {cd['side']} {cd['overlap']['zone'][0]:,.1f} – "
+          f"{cd['overlap']['zone'][1]:,.1f}" + (f": ![5m]({cd['overlap']['chart']})" if cd["overlap"].get("chart") else "")
+          for cd in nc] or ["- none: every zone of his has a counterpart of ours."]  # fmt: skip
+    pl_ = [cd for cd in cs if cd.get("plan_after")]
+    if pl_:
+        L += ["", "### Plans: did price come to his zone (48 h, outcome)", "",
+              "| # | time UTC | reached | after h | MFE ATR | MAE ATR | far edge broken | variants there |",
+              "|---|---|---|---|---|---|---|---|"]  # fmt: skip
+        for cd in pl_:
+            pa = cd["plan_after"]
+            L.append(f"| {cd['id']} | {cd['time_utc']} | {pa['reached']} | {pa['hours_to_reach'] or '–'} | "
+                     f"{pa['mfe_atr'] if pa['mfe_atr'] is not None else '–'} | "
+                     f"{pa['mae_atr'] if pa['mae_atr'] is not None else '–'} | {pa['far_broken'] or 'no'} | "
+                     f"{', '.join(sorted(pa['variants'])) or '–'} |")  # fmt: skip
+    return L
+
+
+def _summary_cvd(cards: list[dict[str, Any]]) -> list[str]:
+    keys = [f"{s}|{m}" for s in cvdsrc.SOURCES for m in cvdsrc.METHODS]
+    L = ["", "## CVD: which source × method agrees with his reading", "",
+         "✓ = every CVD condition he wrote in the note (divergence at the sweep; \"czerwone\" = "
+         "CVD falling in the 5 min after it) holds at that source in that method; ✗ = not; – = "
+         "he wrote none, or data missing at that source. Methods: agg = true aggressor delta, "
+         "tv = TradingView-style candle approximation.", "",
+         "| # | his reading | sweep | " + " | ".join(
+             f"{cvdsrc.LABELS[k.split('|')[0]]} {'agg' if k.endswith('aggressor') else 'tv'}" for k in keys) + " |",
+         "|---|---|---|" + "---|" * len(keys)]  # fmt: skip
+    score = dict.fromkeys(keys, 0)
+    rated = dict.fromkeys(keys, 0)
+    for cd in cards:
+        cs_ = cd.get("cvd_sources") or {}
+        ag = cs_.get("agree") or {}
+        so = cd.get("sweep_order") or {}
+        cells = []
+        for k in keys:
+            v = ag.get(k)
+            cells.append("–" if v is None else "✓" if v else "✗")
+            if v is not None:
+                rated[k] += 1
+                score[k] += int(v)
+        sw = (
+            "–"
+            if not so
+            else {1: "1st", 2: "2nd", 3: "3rd"}.get(so["ordinal"], f"{so['ordinal']}th")
+            + (f" (+{so['minutes_between']} min)" if so.get("minutes_between") is not None else "")
+        )
+        L.append(
+            f"| {cd['id']} | {(cs_.get('stated') or {}).get('text') or '–'} | {sw} | "
+            + " | ".join(cells)
+            + " |"
+        )
+
+    def share(k: str) -> float:
+        return score[k] / rated[k] if rated[k] else 0.0
+
+    top = max(score.values()) if score else 0
+    best_share = max((share(k) for k in keys if score[k] == top), default=0.0)
+    best = [k for k in keys if top > 0 and score[k] == top and share(k) == best_share]
+    L.append(
+        "| **matches** | | | "
+        + " | ".join(
+            (f"**{score[k]}/{rated[k]}**" if k in best else f"{score[k]}/{rated[k]}") for k in keys
+        )
+        + " |"
+    )
+    n_rated = sum(
+        1 for cd in cards if ((cd.get("cvd_sources") or {}).get("stated") or {}).get("text")
+    )
+    every = [k for k in keys if rated[k] and score[k] == rated[k] == n_rated]
+    L += ["", "Most often in agreement (count, then share of the calls rated there): " + (", ".join(
+        f"{cvdsrc.LABELS[k.split('|')[0]]} {'aggressor' if k.endswith('aggressor') else 'TV-style'}"
+        f" ({score[k]}/{rated[k]})" for k in best) if best else "none yet") + ". "
+        + (f"Agreeing on every call with a stated reading ({n_rated}): " + ", ".join(every) + ". " if every
+           else f"No combination agrees on every call with a stated reading ({n_rated}). ")
+        + "With a handful of calls this is a description, not evidence."]  # fmt: skip
+    return L
 
 
 def write(cards: list[dict[str, Any]], out_dir: Path) -> list[Path]:

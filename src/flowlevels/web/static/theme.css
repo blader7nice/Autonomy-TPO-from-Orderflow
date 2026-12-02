@@ -537,3 +537,7 @@ tr.call-card > td { background: var(--surface-2); padding: var(--s2); white-spac
   .call-chart { height: 280px; }
   tr.call-card > td { padding: var(--s1); }
 }
+/* Porównanie: plan badge and overlap badge (D-070) */
+.badge.plan { color: var(--accent-strong); background: var(--accent-bg); border-color: transparent; margin-left: 4px; }
+.ovl { margin-top: 4px; font-size: 12px; color: var(--text-2); white-space: normal; max-width: 260px; }
+.ovl.none { color: var(--amber); }

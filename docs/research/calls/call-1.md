@@ -47,6 +47,58 @@ Deltas before the call (base asset; minutes present):
 
 Risk: stop 24.5 bps = 0.30 × ATR(1h); target 6.40 R; round-trip cost taker/taker 0.542 R, maker/taker 0.353 R, maker/maker 0.164 R.
 
+## His zone vs ours (at the call, candles before it)
+
+**pokrycie 48% · strefa 30m** — our same-side zones cover 48% of his zone; counterpart (zone ≥ 30 % or level inside): True.
+
+| type | covered | best of ours | overlap | distance ATR | fresh |
+|---|---|---|---|---|---|
+| H1/M30 | True | strefa 30m | 48% | – | False |
+| HTF 4H/D | False | strefa 4H | 0% | 0.3 | True |
+| sesja VAH/POC/VAL | False | VAH sesji | 0% | 1.95 | None |
+| pd/pw VAH/VAL/POC | False | pwVAH | 0% | 0.12 | False |
+| nPOC | False | nPOC | 0% | 0.29 | True |
+| sesje high/low | False | high Azji | 0% | 1.11 | False |
+
+| ours | type | level / zone | known from | overlap | distance ATR | fresh | first touch |
+|---|---|---|---|---|---|---|---|
+| high Londynu | sesje high/low | 61,479.0 | rozwijający się | 100% | – | None | – |
+| strefa 30m | H1/M30 | 61,394.4 – 61,494.9 | 2026-11-27 15:30 | 48% | – | False | 2026-12-01 11:05 |
+| strefa 1H | H1/M30 | 61,434.2 – 61,607.6 | 2026-11-27 16:00 | 25% | – | False | 2026-12-01 11:05 |
+| pwVAH | pd/pw VAH/VAL/POC | 61,240.0 | 2026-11-30 00:00 | 0% | 0.12 | False | 2026-12-01 09:33 |
+| nPOC | nPOC | 61,625.0 | 2026-12-01 00:00 | 0% | 0.29 | True | – |
+| strefa 4H | HTF 4H/D | 61,629.4 – 62,206.9 | 2026-11-27 20:00 | 0% | 0.3 | True | – |
+| strefa D | HTF 4H/D | 61,959.3 – 64,056.0 | 2026-11-22 00:00 | 0% | 0.95 | False | 2026-11-23 13:56 |
+| high Azji | sesje high/low | 60,742.4 | 2026-12-01 07:00 | 0% | 1.11 | False | 2026-12-01 08:02 |
+| high Azji (wczoraj) | sesje high/low | 60,631.5 | 2026-11-30 07:00 | 0% | 1.33 | False | 2026-12-01 05:19 |
+| low Londynu | sesje high/low | 60,434.4 | rozwijający się | 0% | 1.72 | None | – |
+| VAH sesji | sesja VAH/POC/VAL | 60,320.0 | przy callu | 0% | 1.95 | None | – |
+| pdVAH | pd/pw VAH/VAL/POC | 60,100.0 | 2026-12-01 00:00 | 0% | 2.38 | False | 2026-12-01 02:19 |
+| high Londynu (wczoraj) | sesje high/low | 60,082.7 | 2026-11-30 12:00 | 0% | 2.42 | False | 2026-12-01 02:19 |
+| pwPOC | pd/pw VAH/VAL/POC | 59,935.0 | 2026-11-30 00:00 | 0% | 2.71 | False | 2026-11-30 00:01 |
+
+## CVD at the sweep by source and method
+
+His reading (note): cvd czerwone → divergence None, red / green after the sweep True.
+Entry sweep: **first** within 60 min (pushes beyond the swept level in 60 min: 1, starting 10:40).
+
+Swing minute 2026-12-01 09:50, sweep minute 2026-12-01 11:05; CVD from the session anchor 2026-11-30 13:30. TV method sub-bars: Binance spot 1s, others 1m (Bybit / OKX: the Binance perp candle's direction; Coinbase: the Binance spot candle's).
+
+| source | method | CVD swing → sweep | leg Δ | divergence | Δ 5 min after (min) | red / green | agrees |
+|---|---|---|---|---|---|---|---|
+| Binance spot | aggressor | +1,325.3 → +1,380.3 | +55.0 | False | +18.3 (4) | False | False |
+| Binance perp | aggressor | – → – | +516.1 | False | -65.3 (4) | True | True |
+| Bybit perp | aggressor | +2,108.0 → +2,351.8 | +243.8 | False | -4.6 (4) | True | True |
+| OKX perp | aggressor | – → – | – | None | – (0) | None | None |
+| Coinbase spot | aggressor | – → – | – | None | – (0) | None | None |
+| Binance spot | tv | +1,710.0 → +1,884.1 | +174.0 | False | -6.4 (4) | True | True |
+| Binance perp | tv | – → – | +958.4 | False | +18.9 (4) | False | False |
+| Bybit perp | tv | +6,692.7 → +7,095.2 | +402.5 | False | +48.6 (4) | False | False |
+| OKX perp | tv | – → – | – | None | – (0) | None | None |
+| Coinbase spot | tv | – → – | – | None | – (0) | None | None |
+| perp suma | aggressor | – → – | – | None | – (0) | None | None |
+| perp suma | tv | – → – | – | None | – (0) | None | None |
+
 ## Variant rules around the call (diagnostics, later candles)
 
 - **e** (15m bars): 10:15 blocked by bias; 10:30 blocked by bias; 10:45 blocked by bias; 11:00 blocked by bias; 11:15 blocked by bias

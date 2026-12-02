@@ -146,7 +146,8 @@ CREATE TABLE IF NOT EXISTS profesor_calls (  -- manual call journal (ITERATION-8
     tp REAL,
     note TEXT,
     source TEXT,                       -- e.g. "discord 2026-11-27 15:07"
-    created_ts INTEGER NOT NULL
+    created_ts INTEGER NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'entry' -- entry | plan (zone announced before price is there)
 );
 CREATE TABLE IF NOT EXISTS chart_cache (
     symbol TEXT NOT NULL,
@@ -247,8 +248,19 @@ class Store:
             self.db.execute("PRAGMA journal_mode=WAL")
             self.db.execute("PRAGMA synchronous=NORMAL")
             self.db.executescript(SCHEMA)
+            self._migrate()
             self.set_kv("schema_version", str(SCHEMA_VERSION))
         self.db.row_factory = sqlite3.Row
+
+    def _migrate(self) -> None:
+        """Columns added after a table existed (CREATE TABLE IF NOT EXISTS keeps old tables):
+        profesor_calls.kind (2026-12-02, D-070; existing rows = 'entry'). Only the call journal
+        changes; ledgers are untouched."""
+        cols = {r[1] for r in self.db.execute("PRAGMA table_info(profesor_calls)").fetchall()}
+        if "kind" not in cols:
+            with self.db:
+                self.db.execute("ALTER TABLE profesor_calls ADD COLUMN kind TEXT NOT NULL "
+                                "DEFAULT 'entry'")  # fmt: skip
 
     def close(self) -> None:
         self.db.close()

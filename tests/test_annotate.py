@@ -12,7 +12,7 @@ from flowlevels.research import annotate as an
 from tests.test_paper import DAY, MIN, T0, _klines
 from tests.test_paper_g import _relaxed, _with_taker
 
-AFTER = ("variants", "outcome_after", "data_end")
+AFTER = ("variants", "outcome_after", "data_end", "plan_after")
 
 
 def test_card_features_use_only_candles_before_the_call(tmp_path: Path) -> None:
@@ -41,4 +41,4 @@ def test_card_features_use_only_candles_before_the_call(tmp_path: Path) -> None:
     paths = an.write([a], tmp_path / "calls")
     assert {p.name for p in paths} == {"call-7.json", "call-7.md"}
     md = an.summary_md([a])
-    assert md.count("\n| 7 |") == 1 and np.isfinite(a["atr1h"])
+    assert md.count("\n| 7 |") == 3 and np.isfinite(a["atr1h"])  # main, overlap, CVD tables

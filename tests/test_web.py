@@ -103,6 +103,15 @@ def test_call_chart_on_1m(tmp_path: Path) -> None:
     st = Store(tmp_path / "paper" / "paper.sqlite")
     cid = pc.add_call(st, t, "BTC", "short", (b[-200][2], b[-200][2] + 20), note="x")
     st.close()
+    st = Store(tmp_path / "paper" / "paper.sqlite")
+    pid = pc.add_call(st, t, "BTC", "short", (b[-200][2], b[-200][2] + 20), kind="plan")
+    st.close()
+    cmp = c.get("/api/compare").json()
+    assert [(x["id"], x["kind"], x["overlap"]) for x in cmp["calls"]] == [
+        (cid, "entry", None),
+        (pid, "plan", None),
+    ]
+    assert cmp["variants"][0]["total"] == 1  # the match rate counts his entries only
     d = c.get(f"/api/calls/{cid}/chart").json()
     assert d["card"] is None and d["call"]["id"] == cid and d["t"] == t // 1000
     assert d["bars"][0][0] == d["t"] - 3 * 3600 and all(x[0] >= d["bars"][0][0] for x in d["cvd"])

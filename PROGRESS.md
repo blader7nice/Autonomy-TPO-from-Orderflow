@@ -1,6 +1,6 @@
 # PROGRESS
 
-Current phase: **LIVE PAPER FORWARD TEST running** (installed by the owner on 2026-11-28; ledgers start at the first systemd start). Dashboard fixes + verification layer (D-048) and Telegram redesign (D-049) done 2026-11-28; deploy = restart `flowlevels-paper` and `flowlevels-web`. FINAL-KILL stands; ITERATION-6 (imbalance filter) and ITERATION-7 (Initial Balance filter), research only, both rejected 2026-11-29. ITERATION-8 "El Profesor replica" INCONCLUSIVE (29 trades in A < 30) 2026-11-30; paper variant e (fidelity check) live with the Profesor call journal; paper variant f "Profesor v2" (D-062/D-063, backtest negative, informational) added 2026-12-01; research configuration `P8|v3` "Profesor v3" (D-064/D-065) KILLED by its pre-registered rule 2026-12-01 (no variant g). HTF bands and per-venue CVD pane redesigned (D-065, display only); monochrome candles on every chart (D-066) and a violet 4H EMA50 (D-067), display only. Paper variant g "Profesor 1m" (`P9|g`, D-068 / D-069, BTC only, limit entries; backtest negative, informational) added 2026-12-02 with the call annotator and 1m / 5m BTC charts. Cumulative in-sample configurations 92. Hold-out runs: 0.
+Current phase: **LIVE PAPER FORWARD TEST running** (installed by the owner on 2026-11-28; ledgers start at the first systemd start). Dashboard fixes + verification layer (D-048) and Telegram redesign (D-049) done 2026-11-28; deploy = restart `flowlevels-paper` and `flowlevels-web`. FINAL-KILL stands; ITERATION-6 (imbalance filter) and ITERATION-7 (Initial Balance filter), research only, both rejected 2026-11-29. ITERATION-8 "El Profesor replica" INCONCLUSIVE (29 trades in A < 30) 2026-11-30; paper variant e (fidelity check) live with the Profesor call journal; paper variant f "Profesor v2" (D-062/D-063, backtest negative, informational) added 2026-12-01; research configuration `P8|v3` "Profesor v3" (D-064/D-065) KILLED by its pre-registered rule 2026-12-01 (no variant g). HTF bands and per-venue CVD pane redesigned (D-065, display only); monochrome candles on every chart (D-066) and a violet 4H EMA50 (D-067), display only. Paper variant g "Profesor 1m" (`P9|g`, D-068 / D-069, BTC only, limit entries; backtest negative, informational) added 2026-12-02 with the call annotator and 1m / 5m BTC charts. Call journal plans, zone-overlap and CVD-by-source analysis (D-070, research tooling) 2026-12-02. Cumulative in-sample configurations 92. Hold-out runs: 0.
 
 ## Phase 0 — Repo skeleton ✅ (2026-11-25)
 - Done: uv project (Python 3.12, `uv.lock`), package layout `src/flowlevels/*`, typed settings
@@ -638,3 +638,32 @@ No rule change: hashes a–e unchanged, no ledger reset.
 - Tests: `tests/test_paper_g.py` (11), `tests/test_annotate.py`, and web tests for 1m / 5m,
   trade bars, the call chart and the compare table.
 - Deploy: restart `flowlevels-paper` (ledger g, Telegram) and `flowlevels-web` (dashboard).
+
+## Profesor plans, his zones vs ours, CVD by source (owner, 2026-12-02) — D-070, research tooling
+- Journal: `flowlevels calls add --kind plan|entry` (default entry; the 2 logged calls are
+  entries). Plans match our entries in the 48 h after them; the match rate counts entries only.
+  Porównanie shows a "plan" badge and an overlap badge per call.
+- Annotator cards (`flowlevels calls annotate --all`, `docs/research/calls/`) now include:
+  - his zone vs every zone / level type of ours at the call;
+  - for plans, the 48 h reach / MFE / MAE and the variants trading there;
+  - the CVD condition at the sweep for 6 sources × 2 methods (aggressor, TradingView-style;
+    Binance spot from 1s klines);
+  - first / second sweep within 60 min.
+- SUMMARY.md: coverage per zone type, "brak odpowiednika" cases with a 5m chart, and the
+  source × method agreement table.
+- Results (2 calls, descriptive only):
+  - #1: covered 48 % by a touched 30m zone; no HTF / session-profile / level counterpart
+    inside.
+  - #2: covered 100 % by a 30m and a 1H zone plus the prior-day NY low inside.
+  - H1/M30 covers 2/2; sesje high/low 1/2; HTF, session profile, pd/pw and nPOC 0/2; no
+    "brak odpowiednika" case yet.
+  - Entry sweep: #1 first; #2 third push within 60 min (19 min after the previous one; the swept
+    swing was itself made by a sweep at 11:49).
+  - CVD agreement: no source × method agrees on both calls. #1 "czerwone": Binance perp
+    aggressor, Bybit perp aggressor, Binance spot TV (1s). #2 "bearish div 1m": OKX perp
+    aggressor and combined perp aggressor only. For #2 the 5-min "red" check is unknown (sweep
+    minute 12:21, call 12:22).
+- Tests: `tests/test_calls_plans.py` (11, incl. CVD checks unchanged when minutes ≥ t change,
+  and plan overlap unchanged when candles after t change), web compare kind / overlap.
+- Deploy: restart `flowlevels-web` (Porównanie badges, card lines). `flowlevels-paper` gets the
+  `kind` column on its next start (migration). No rule, hash or ledger change.

@@ -686,6 +686,22 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
         return _j({"tf": tf, "bars": history.bars_between(df, FINE_MS[tf], a // 1000,
                                                            min(z, last) // 1000)})  # fmt: skip
 
+    def card_of(c: dict[str, Any]) -> dict[str, Any] | None:
+        """The annotator card of call / plan c (docs/research/calls), only when it was written
+        for this very call (same symbol and minute; another ledger can reuse an id)."""
+        f = calls_dir / f"call-{int(c['id'])}.json"
+        if not f.exists():
+            return None
+        try:
+            card = json.loads(f.read_text())
+        except ValueError:
+            return None
+        when = dt.datetime.fromtimestamp(int(c["ts_utc"]) / 1000, dt.UTC)
+        if not isinstance(card, dict) or card.get("symbol") != c["symbol"] or card.get(
+            "time_utc") != when.strftime("%Y-%m-%d %H:%M"):  # fmt: skip
+            return None
+        return card
+
     @app.get("/api/calls/{cid}/chart")
     def call_chart(cid: int) -> JSONResponse:
         """A logged call on 1m (D-068 Part A): bars 3 h before to 3 h after, the Binance perp
@@ -701,15 +717,7 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
         sym = str(c["symbol"])
         t = int(c["ts_utc"]) // MIN * MIN
         anchor = verify.anchor_of(s)
-        card = None
-        f = calls_dir / f"call-{cid}.json"
-        if f.exists():
-            with contextlib.suppress(ValueError):
-                card = json.loads(f.read_text())
-            when = dt.datetime.fromtimestamp(int(c["ts_utc"]) / 1000, dt.UTC)
-            if not isinstance(card, dict) or card.get("symbol") != sym or card.get(
-                "time_utc") != when.strftime("%Y-%m-%d %H:%M"):  # fmt: skip
-                card = None  # a card of another ledger's call with the same id
+        card = card_of(c)
         if anchor is None or sym not in symbols:
             return _j({"bars": [], "cvd": [], "card": card, "call": c})
         df, _ = candles.get(sym, min(anchor, t - 86_400_000))
@@ -762,6 +770,11 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
         ]
         table = [{**r, "label": label_of(r["id"]), "color": VARIANT_COLORS.get(r["id"], "#cbd5e1")}
                  for r in pc.variant_table(s, cfg, c)]  # fmt: skip
+        for x in c.calls:  # overlap badge of the annotator card (D-070), when written
+            cd = card_of(x)
+            o = (cd or {}).get("overlap") or {}
+            x["overlap"] = ({"badge": o.get("badge"), "counterpart": o.get("counterpart"),
+                             "cover": o.get("zone_cover")} if o else None)  # fmt: skip
         return _j({"calls": c.calls, "variants": vs, "unmatched": c.unmatched, "table": table})
 
     @app.get("/api/health")

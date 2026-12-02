@@ -52,6 +52,79 @@ Deltas before the call (base asset; minutes present):
 
 Risk: stop 12.5 bps = 0.17 × ATR(1h); target 6.67 R; round-trip cost taker/taker 1.068 R, maker/taker 0.694 R, maker/maker 0.320 R.
 
+## His zone vs ours (at the call, candles before it)
+
+**pokrycie 100% · strefa 30m + strefa 1H + low NY (wczoraj)** — our same-side zones cover 100% of his zone; counterpart (zone ≥ 30 % or level inside): True.
+
+| type | covered | best of ours | overlap | distance ATR | fresh |
+|---|---|---|---|---|---|
+| H1/M30 | True | strefa 30m | 100% | – | False |
+| HTF 4H/D | False | strefa 4H | 0% | 1.04 | False |
+| sesja VAH/POC/VAL | False | POC sesji | 0% | 0.75 | None |
+| pd/pw VAH/VAL/POC | False | pdVAL | 0% | 0.07 | False |
+| nPOC | – | none within 3 ATR | – | – | – |
+| sesje high/low | True | low NY (wczoraj) | 100% | – | False |
+
+| ours | type | level / zone | known from | overlap | distance ATR | fresh | first touch |
+|---|---|---|---|---|---|---|---|
+| strefa 30m | H1/M30 | 60,064.6 – 60,359.2 | 2026-12-02 10:00 | 100% | – | False | 2026-12-02 11:57 |
+| strefa 1H | H1/M30 | 60,064.6 – 60,732.7 | 2026-12-02 11:00 | 100% | – | False | 2026-12-02 11:57 |
+| low NY (wczoraj) | sesje high/low | 60,111.8 | 2026-12-01 20:00 | 100% | – | False | 2026-12-01 22:37 |
+| strefa 30m | H1/M30 | 60,156.8 – 60,732.7 | 2026-12-02 09:30 | 4% | – | True | – |
+| strefa 30m | H1/M30 | 59,816.2 – 60,064.7 | 2026-12-02 10:30 | 0% | 0.02 | False | 2026-12-02 11:04 |
+| pdVAL | pd/pw VAH/VAL/POC | 60,190.0 | 2026-12-02 00:00 | 0% | 0.07 | False | 2026-12-02 04:23 |
+| strefa 30m | H1/M30 | 60,264.0 – 60,373.0 | 2026-12-01 23:30 | 0% | 0.23 | False | 2026-12-02 04:35 |
+| high Azji | sesje high/low | 60,264.8 | 2026-12-02 07:00 | 0% | 0.23 | False | 2026-12-02 08:00 |
+| pwPOC | pd/pw VAH/VAL/POC | 59,935.0 | 2026-11-30 00:00 | 0% | 0.31 | False | 2026-11-30 00:01 |
+| strefa 1H | H1/M30 | 60,372.9 – 60,497.1 | 2026-12-02 00:00 | 0% | 0.47 | False | 2026-12-02 08:00 |
+| low Londynu (wczoraj) | sesje high/low | 60,434.4 | 2026-12-01 12:00 | 0% | 0.61 | False | 2026-12-01 14:01 |
+| pdPOC | pd/pw VAH/VAL/POC | 60,455.0 | 2026-12-02 00:00 | 0% | 0.65 | False | 2026-12-02 08:00 |
+| strefa 30m | H1/M30 | 60,458.8 – 60,615.8 | 2026-12-01 22:00 | 0% | 0.66 | False | 2026-12-02 08:00 |
+| strefa 1H | H1/M30 | 60,458.8 – 60,657.8 | 2026-12-01 23:00 | 0% | 0.66 | False | 2026-12-02 08:00 |
+| POC sesji | sesja VAH/POC/VAL | 59,735.0 | przy callu | 0% | 0.75 | None | – |
+| strefa 30m | H1/M30 | 60,630.6 – 60,854.4 | 2026-12-01 18:30 | 0% | 1.04 | False | 2026-12-01 18:36 |
+| strefa 1H | H1/M30 | 60,630.1 – 60,861.1 | 2026-12-01 22:00 | 0% | 1.04 | False | 2026-12-02 08:01 |
+| strefa 4H | HTF 4H/D | 60,630.1 – 61,108.7 | 2026-12-02 04:00 | 0% | 1.04 | False | 2026-12-02 08:01 |
+| VAH sesji | sesja VAH/POC/VAL | 60,640.0 | przy callu | 0% | 1.06 | None | – |
+| VAL sesji | sesja VAH/POC/VAL | 59,570.0 | przy callu | 0% | 1.11 | None | – |
+| low Londynu | sesje high/low | 59,561.7 | 2026-12-02 12:00 | 0% | 1.13 | True | – |
+| high Londynu | sesje high/low | 60,732.7 | 2026-12-02 12:00 | 0% | 1.26 | True | – |
+| strefa 30m | H1/M30 | 60,736.7 – 60,861.1 | 2026-12-01 20:30 | 0% | 1.27 | True | – |
+| high Azji (wczoraj) | sesje high/low | 60,742.4 | 2026-12-01 07:00 | 0% | 1.28 | False | 2026-12-01 08:02 |
+| low Azji | sesje high/low | 59,475.1 | 2026-12-02 07:00 | 0% | 1.32 | True | – |
+| strefa 30m | H1/M30 | 60,886.6 – 61,196.5 | 2026-12-01 14:30 | 0% | 1.6 | False | 2026-12-01 14:47 |
+| low Azji (wczoraj) | sesje high/low | 59,233.6 | 2026-12-01 07:00 | 0% | 1.86 | True | – |
+| pdVAH | pd/pw VAH/VAL/POC | 61,140.0 | 2026-12-02 00:00 | 0% | 2.16 | True | – |
+| strefa 30m | H1/M30 | 61,188.9 – 61,389.9 | 2026-12-01 14:00 | 0% | 2.27 | False | 2026-12-01 14:48 |
+| pwVAH | pd/pw VAH/VAL/POC | 61,240.0 | 2026-11-30 00:00 | 0% | 2.38 | False | 2026-12-01 09:33 |
+| high NY (wczoraj) | sesje high/low | 61,294.5 | 2026-12-01 20:00 | 0% | 2.5 | True | – |
+| strefa 30m | H1/M30 | 61,394.4 – 61,494.9 | 2026-11-27 15:30 | 0% | 2.72 | False | 2026-12-01 11:05 |
+| strefa 1H | H1/M30 | 61,434.2 – 61,607.6 | 2026-11-27 16:00 | 0% | 2.81 | False | 2026-12-01 11:05 |
+| high Londynu (wczoraj) | sesje high/low | 61,479.0 | 2026-12-01 12:00 | 0% | 2.91 | True | – |
+| pwVAL | pd/pw VAH/VAL/POC | 58,730.0 | 2026-11-30 00:00 | 0% | 2.97 | False | 2026-11-30 14:53 |
+
+## CVD at the sweep by source and method
+
+His reading (note): cvd bearish div 1m → divergence True, red / green after the sweep None.
+Entry sweep: **third** within 60 min, 19 min after the previous (pushes beyond the swept level in 60 min: 3, starting 11:50, 11:53, 12:12; the swept swing was made by a sweep of 60,006.2 at 2026-12-02 11:49).
+
+Swing minute 2026-12-02 12:07, sweep minute 2026-12-02 12:21; CVD from the session anchor 2026-12-01 13:30. TV method sub-bars: Binance spot 1s, others 1m (Bybit / OKX: the Binance perp candle's direction; Coinbase: the Binance spot candle's).
+
+| source | method | CVD swing → sweep | leg Δ | divergence | Δ 5 min after (min) | red / green | agrees |
+|---|---|---|---|---|---|---|---|
+| Binance spot | aggressor | +1,485.1 → +1,539.1 | +53.9 | False | – (0) | None | False |
+| Binance perp | aggressor | -3,212.7 → -3,110.9 | +101.9 | False | – (0) | None | False |
+| Bybit perp | aggressor | -23.0 → -6.2 | +16.8 | False | – (0) | None | False |
+| OKX perp | aggressor | – → – | -201.3 | True | – (0) | None | True |
+| Coinbase spot | aggressor | – → – | +42.7 | False | – (0) | None | False |
+| Binance spot | tv | +770.2 → +815.4 | +45.3 | False | – (0) | None | False |
+| Binance perp | tv | -2,157.0 → -2,074.5 | +82.5 | False | – (0) | None | False |
+| Bybit perp | tv | -1,399.0 → -1,319.5 | +79.6 | False | – (0) | None | False |
+| OKX perp | tv | – → – | +7.2 | False | – (0) | None | False |
+| Coinbase spot | tv | – → – | +25.2 | False | – (0) | None | False |
+| perp suma | aggressor | – → – | -82.6 | True | – (0) | None | True |
+| perp suma | tv | – → – | +169.2 | False | – (0) | None | False |
+
 ## Variant rules around the call (diagnostics, later candles)
 
 - **e** (15m bars): 11:30 blocked by sfp; 11:45 blocked by premium; 12:00 blocked by premium; 12:15 blocked by sfp; 12:30 blocked by poi
