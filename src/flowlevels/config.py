@@ -539,15 +539,50 @@ class Iteration8V3Config(_Strict):
     prior_configs: int = 90
 
 
+class Iteration9Config(_Strict):
+    """Paper variant g "Profesor 1m" = `P9|g` (DECISIONS D-068, pre-registered 2026-12-02):
+    daily bias -> 1h / 30m / 4H / D zone overlapping the session volume-profile VAH / VAL ->
+    1m sweep of a 1m swing, 1m CVD divergence, 1m structure shift -> limit entry at the broken
+    swing low (retest). Only g's rule hash reads this section."""
+
+    symbols: list[str] = Field(default_factory=lambda: ["BTCUSDT"])
+    session_start_min: int = 420  # R1: fills 07:00 <= t < 20:00 UTC
+    session_end_min: int = 1200
+    weekend_block_from_min: int = 6840  # Fri 18:00 UTC (minutes after Monday 00:00) -> Sun end
+    max_trades_per_day: int = 1
+    profile_anchor_min: int = 810  # R4: 13:30 UTC of the previous UTC day
+    profile_row: float = 10.0  # R4: volume-profile row (BTC bucket, USD)
+    zone_timeframes: list[str] = Field(default_factory=lambda: ["1h", "30m", "4h", "1d"])  # R5
+    zone_max_age_days: int = 7
+    zone_vah_tol_k_atr: float = 0.25  # R5: zone overlaps VAH / VAL +/- 0.25 x ATR(1h)
+    swing_fractal_n: int = 3  # R7a: 1m fractal 3/3
+    swing_max_age_min: int = 60  # R7a: swing high formed within the last 60 min
+    shift_minutes: int = 15  # R7c: structure shift within 15 min after the sweep
+    limit_valid_minutes: int = 15  # R8: limit order valid 15 min after the shift
+    fill_through_ticks: int = 1  # R8: filled only if price trades through by >= 1 tick
+    stop_ticks: int = 2  # R9: stop = X + max(2 ticks, 0.05 x ATR(1h))
+    stop_k_atr: float = 0.05
+    stop_floor_cost_mult: float = 2.0  # R9: floor = 2 x (maker + taker cost)
+    tp1_min_r: float = 3.0  # R10
+    tp1_fraction: float = 0.5
+    target_fractal_n: int = 3  # R10: 1m and 5m fractal 3/3 lows / highs
+    htf_runner_days: int = 150  # R10: runner HTF zones created in the last 150 days
+    time_stop_utc_min: int = 1200  # R10: time stop at 20:00 UTC ...
+    time_stop_minutes: int = 480  # ... or 8 h after the fill, whichever first
+    # informational backtest (does not gate paper, D-068)
+    prior_configs: int = 91
+
+
 class PaperVariant(_Strict):
     """One paper-test variant (docs/PAPER_TEST.md). stop 'far' = POI far edge - k x ATR(1h);
     'wick' = the 30m confirmation candle's wick extreme - k x ATR(1h) (T2 only).
     trigger 'SFP' (variant e, D-055/D-057) = the ITERATION-8 primary rule set (`iteration8`):
     stop 'sweep' (sweep extreme + k x ATR(1h)), exit2 'be' (TP1, break-even, runner); trigger
-    'SFP2' (variant f, D-062) = `P8|v2` (`iteration8` + `iteration8v2`), same stop and exits."""
+    'SFP2' (variant f, D-062) = `P8|v2` (`iteration8` + `iteration8v2`), same stop and exits;
+    trigger 'P1M' (variant g, D-068) = `P9|g` (`iteration9`), 1m trigger, same stop / exit kinds."""
 
     id: str
-    trigger: Literal["T1", "T2", "SFP", "SFP2"]
+    trigger: Literal["T1", "T2", "SFP", "SFP2", "P1M"]
     stop: Literal["far", "wick", "sweep"]
     k: float = Field(ge=0)
     exit2: Literal["lvl", "trail", "be"]
@@ -556,9 +591,9 @@ class PaperVariant(_Strict):
     def _wick_needs_t2(self) -> PaperVariant:
         if self.stop == "wick" and self.trigger != "T2":
             raise ValueError("the wick stop is defined for T2 only")
-        sfp = (self.trigger in ("SFP", "SFP2"), self.stop == "sweep", self.exit2 == "be")
+        sfp = (self.trigger in ("SFP", "SFP2", "P1M"), self.stop == "sweep", self.exit2 == "be")
         if any(sfp) and not all(sfp):
-            raise ValueError("triggers SFP / SFP2 go with stop 'sweep' and exit2 'be' only")
+            raise ValueError("triggers SFP / SFP2 / P1M go with stop 'sweep' and exit2 'be' only")
         return self
 
 
@@ -695,6 +730,7 @@ class AppConfig(_Strict):
     iteration8: Iteration8Config = Iteration8Config()
     iteration8v2: Iteration8V2Config = Iteration8V2Config()
     iteration8v3: Iteration8V3Config = Iteration8V3Config()
+    iteration9: Iteration9Config = Iteration9Config()
     paper: PaperConfig = PaperConfig()
     shadow: ShadowConfig = ShadowConfig()
 

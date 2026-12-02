@@ -947,6 +947,89 @@ def _cmd_p8_explain(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_iter9_run(args: argparse.Namespace) -> int:
+    """P9|g = paper variant g "Profesor 1m" (DECISIONS D-068): informational backtest on A and B
+    (BTCUSDT only) in the ITER-8 report format + limit fill rate + cost in R. Never touches the
+    hold-out; does not gate paper."""
+    import resource
+    import time
+    from pathlib import Path
+
+    import yaml
+
+    from flowlevels.research import iter9
+    from flowlevels.research.report import apply_costs
+
+    settings, cfg = _setup()
+    t0 = time.perf_counter()
+    stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
+    run_id = f"{stamp}-iter9-{config_hash(cfg)[:8]}"
+    out = settings.data_dir / "research/runs" / run_id
+    out.mkdir(parents=True, exist_ok=True)
+    tr_raw, meta = iter9.g_trades(cfg, settings.data_dir)
+    md, summary = iter9.report(tr_raw, meta, cfg)
+    tr = apply_costs(tr_raw, cfg, only=("default",)) if tr_raw.height else tr_raw
+    ex = iter9.example_charts(tr, cfg, settings.data_dir, Path(args.screens)) if tr.height else ""
+    secs = time.perf_counter() - t0
+    rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6
+    i9 = cfg.iteration9
+    head = (
+        f'# P9|g — paper variant g "Profesor 1m" — informational backtest — run `{run_id}`\n\n'
+        f"Commit `{git_commit()}`, config `{config_hash(cfg)}`. Pre-registration: DECISIONS D-068, "
+        "committed before any g code (rules R1–R11: daily bias → 1h / 30m / 4H / D zone at the "
+        "session volume-profile VAH / VAL (profile from 13:30 UTC of the previous day, b / P "
+        "shape) → price inside the zone → 1m sweep of a 1m swing, 1m CVD divergence, 1m "
+        "structure shift → limit retest entry, stop beyond the sweep, TP1 ≥ 3 R then BE). Windows "
+        f"A {cfg.plan.a_start} … {cfg.plan.a_end}, B {cfg.plan.b_start} … {cfg.plan.b_end}; the "
+        f"hold-out {cfg.plan.holdout_start} … {cfg.plan.holdout_end} is not run (0 runs). "
+        f"{', '.join(i9.symbols)} only. Costs `{cfg.costs.fee_profile}` + `{cfg.costs.slippage}` "
+        "slippage: maker limit entry (no slippage), maker TP legs, taker + slippage on stop / BE "
+        f"/ time exits. Cumulative in-sample configurations {i9.prior_configs} → "
+        f"{i9.prior_configs + 1}. Run time {secs:.0f} s, peak RSS {rss:.2f} GB (`nice -n 10`). "
+        "**Informational only: it does not gate paper (g runs regardless, owner decision); no "
+        "tuning; variants a–f unchanged.** Orderflow = 1m delta from the Binance kline taker-buy "
+        "volume (D-054).\n\n"
+    )
+    md = head + md
+    if tr_raw.height:
+        tr_raw.write_parquet(out / "trades.parquet", compression="zstd")
+    (out / "config.yaml").write_text(yaml.safe_dump(cfg.model_dump(mode="json"), sort_keys=False))
+    info = {"summary": summary, "meta": meta, "commit": git_commit(), "rss_gb": rss, "secs": secs}
+    (out / "meta.json").write_text(json.dumps(info, indent=2, default=str))
+    full = md + "\n## Example trades (5 best and 5 worst by net R)\n\n" + ex
+    (out / "REPORT.md").write_text(full)
+    dest = Path(args.copy_to)
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / "ITER9-G.md").write_text(full)
+    print(md)
+    print(f"Run dir: {out}")
+    return 0
+
+
+def _cmd_p9_explain(args: argparse.Namespace) -> int:
+    """Rule-by-rule result of variant g (P9|g, D-068) for every 1m sweep with the sweep minute
+    in [--from, --to) on the stored candles (research + live store + taker store), plus the
+    15-minute top-down state. Diagnostics only: nothing here changes a rule."""
+    from pathlib import Path
+
+    from flowlevels.paper.calls import _candles, norm_symbol, parse_ts
+    from flowlevels.strategies import method9 as m9
+
+    settings, cfg = _setup()
+    sym = norm_symbol(args.symbol)
+    t0, t1 = parse_ts(args.start), parse_ts(args.to)
+    day = 86_400_000
+    start = t0 // day * day
+    anchor = start - cfg.iteration5.warmup_days * day
+    m = m9.with_taker(_candles(settings.data_dir, sym, anchor, 2**62), Path(settings.data_dir), sym)
+    end = int(m["minute_ts"].max()) + 60_000  # type: ignore[arg-type]
+    ctx = m9.prepare(m, start, end, cfg, sym)
+    d = -1 if args.side == "short" else 1
+    out = m9.explain(ctx, cfg, d, t0, t1)
+    print(json.dumps(out if args.state else out["sweeps"], default=str, indent=1))
+    return 0
+
+
 def _cmd_calls(args: argparse.Namespace) -> int:
     """Manual call journal of the replicated trader (ITERATION-8 step 4, D-057). Writes only
     the profesor_calls table of the paper database (WAL: safe next to the running engine)."""
@@ -957,7 +1040,7 @@ def _cmd_calls(args: argparse.Namespace) -> int:
 
     settings, cfg = _setup()
     db = Path(args.db) if args.db else settings.data_dir / "paper" / "paper.sqlite"
-    store = Store(db, readonly=args.action == "list" and db.exists())
+    store = Store(db, readonly=args.action in ("list", "annotate") and db.exists())
     if args.action == "add":
         zone = pc.parse_zone(args.zone)
         cid = pc.add_call(store, args.ts, args.symbol, args.side, zone, args.entry, args.sl,
@@ -966,6 +1049,25 @@ def _cmd_calls(args: argparse.Namespace) -> int:
         return 0
     if args.action == "import":
         print(f"{pc.import_csv(store, Path(args.file))} calls imported")
+        return 0
+    if args.action == "annotate":  # research tooling (Part A of the 2026-12-02 request)
+        import json as _json
+
+        from flowlevels.research import annotate as an
+
+        todo = [c for c in pc.calls(store) if args.all or int(c["id"]) == args.id]
+        if not todo:
+            print("no matching call")
+            return 1
+        out = Path(args.out)
+        for c in todo:
+            m = an.load(settings.data_dir, str(c["symbol"]), int(c["ts_utc"]), cfg)
+            an.write([an.card(c, m, cfg, settings.data_dir)], out)
+            print(f"call #{c['id']}: {out / f'call-{c["id"]}.md'}")
+        cards = [_json.loads(f.read_text()) for f in sorted(out.glob("call-*.json"),
+                 key=lambda f: int(f.stem.split("-")[1]))]  # fmt: skip
+        (out / "SUMMARY.md").write_text(an.summary_md(cards))
+        print(f"summary: {out / 'SUMMARY.md'} ({len(cards)} calls)")
         return 0
     cmp = pc.compare(store, cfg, settings.data_dir)
     vs = sorted(cmp.rates)
@@ -1558,6 +1660,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--side", default="short", choices=["short", "long"])
     p.add_argument("--from", dest="start", required=True, help="UTC, e.g. 2026-12-01T10:00")
     p.add_argument("--to", required=True, help="UTC, exclusive")
+    p = add("iter9-run", _cmd_iter9_run, "P9|g (variant g): informational backtest A/B, BTC")
+    p.add_argument("--copy-to", default="docs/research")
+    p.add_argument("--screens", default="docs/screens/iter9")
+    p = add("p9-explain", _cmd_p9_explain, "variant g (P9|g): per-sweep rule results")
+    p.add_argument("--symbol", default="BTCUSDT")
+    p.add_argument("--side", default="short", choices=["short", "long"])
+    p.add_argument("--from", dest="start", required=True, help="UTC, e.g. 2026-12-02T11:00")
+    p.add_argument("--to", required=True, help="UTC, exclusive")
+    p.add_argument("--state", action="store_true", help="also the 15-minute top-down state")
     p = add("calls", _cmd_calls, "Profesor call journal: add / list / import (D-057)")
     p.add_argument("--db", default=None, help="SQLite path (default data/paper/paper.sqlite)")
     cs = p.add_subparsers(dest="action", required=True)
@@ -1572,6 +1683,11 @@ def build_parser() -> argparse.ArgumentParser:
     ca.add_argument("--note", default="")
     ca.add_argument("--source", default="", help='e.g. "discord 2026-11-27 15:07"')
     cs.add_parser("list", help="list calls with their matches per variant")
+    cn = cs.add_parser("annotate", help="feature card per call (no lookahead) + SUMMARY.md")
+    g = cn.add_mutually_exclusive_group(required=True)
+    g.add_argument("--id", type=int, help="one call")
+    g.add_argument("--all", action="store_true", help="every logged call")
+    cn.add_argument("--out", default="docs/research/calls")
     ci = cs.add_parser(
         "import", help="import a CSV (ts_utc,symbol,side,zone,entry,sl,tp,note,source)"
     )

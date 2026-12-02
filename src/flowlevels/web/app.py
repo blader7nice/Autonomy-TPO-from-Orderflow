@@ -36,6 +36,12 @@ log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
 MIN = 60_000
 TF_MS = {"15m": 900_000, "30m": 1_800_000, "1h": 3_600_000, "4h": 14_400_000}
+# 1m / 5m (D-068, BTC only = iteration9.symbols): built on demand from the stored 1m candles
+# (the engine's chart cache holds 15m-4h); default spans 48 h / 7 d, older bars lazily.
+FINE_MS = {"1m": 60_000, "5m": 300_000}
+FINE_SPAN = {"1m": 2 * 86_400_000, "5m": 7 * 86_400_000}
+ALL_MS = {**FINE_MS, **TF_MS}
+CALLS_DIR = Path("docs/research/calls")  # annotator cards (flowlevels calls annotate)
 # Frontend assets whose content sets the version in their URLs (cache busting, see index()).
 VERSIONED = ("app.js", "charts.js", "theme.css", "wide.css")
 CLIENT_ERRORS_PER_MIN = 30
@@ -68,6 +74,7 @@ VARIANT_COLORS = {
     "d": "#f1f5f9",
     "e": "#f59e0b",
     "f": "#bef264",
+    "g": "#f9a8d4",  # D-068: light orchid, validated against a-f, chart and CVD colours
 }
 
 
@@ -182,7 +189,58 @@ def _reasons_sfp2(t: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
+def _reasons_p1m(t: dict[str, Any]) -> list[dict[str, Any]]:
+    """Variant g (P9|g, D-068): top-down daily bias -> session profile -> POI at VAH / VAL ->
+    1m sweep + CVD divergence -> 1m structure shift -> limit retest entry."""
+    d = int(t["direction"])
+    cmp = ">" if d > 0 else "<"
+    cj: dict[str, Any] = {}
+    with contextlib.suppress(TypeError, ValueError):
+        cj = json.loads(t.get("chart_json") or "{}")
+
+    def num(k: str) -> str:
+        v = cj.get(k)
+        return f"{float(v):.6g}" if v is not None else "?"
+
+    edge = "VAH" if d < 0 else "VAL"
+    return [
+        {"rule": "Bias (daily)", "ok": True,
+         "text": f"daily close {t['close_d']:.6g} {cmp} daily EMA50 {t['emad']:.6g}, EMA50 "
+                 f"{'rising' if d > 0 else 'falling'}; 4H counter-moves are the setup"},
+        {"rule": "Session volume profile", "ok": True,
+         "text": f"from 13:30 UTC of the previous day: VAH {num('vah')}, POC {num('poc')}, VAL "
+                 f"{num('val')}; POC in the {'upper' if d > 0 else 'lower'} half "
+                 f"({'P' if d > 0 else 'b'}-shape), price {'below' if d > 0 else 'above'} POC"},
+        {"rule": "POI at VAH / VAL", "ok": True,
+         "text": f"1h / 30m / 4H / D zone(s) overlapping the session {edge} ± 0.25 × ATR(1h), "
+                 "price inside: " + str(t["pois"]).replace(";", " · ")},
+        {"rule": "Sweep 1m + CVD", "ok": True,
+         "text": f"1m candle at {_utc(t['a_ts'])} traded beyond the 1m swing {t['swing']:.6g} to "
+                 f"{t['extreme']:.6g}; perp 1m CVD at the sweep extreme "
+                 f"{'≥' if d > 0 else '≤'} CVD at that swing (divergence)"},
+        {"rule": "Structure shift 1m", "ok": True,
+         "text": f"1m close at {_utc(int(t['b_ts']) + 60_000)} beyond the leg's 1m swing "
+                 f"{num('mss_level')}, within 15 min of the sweep"},
+        {"rule": "Limit entry (retest)", "ok": True,
+         "text": f"limit at {t['entry']:.6g}, valid 15 min, filled only when traded through by "
+                 f"≥ 1 tick; maker fee; filled at {_utc(t['entry_ts'])}"},
+        {"rule": "Stop", "ok": True,
+         "text": f"sweep extreme {t['extreme']:.6g} {'−' if d > 0 else '+'} max(2 ticks, 0.05 × "
+                 f"ATR(1h)) → {t['stop']:.6g}; at least 2 × (maker + taker cost); never widened"},
+        {"rule": "TP1 ≥ 3R", "ok": True,
+         "text": f"{t['tp1']:.6g} = {t['tp1_r']:.2f}R (first 1m / 5m swing, session POC or "
+                 f"{'VAH' if d > 0 else 'VAL'} ≥ 3R); 50 % exits there, then stop to BE + fees"},
+        {"rule": "Runner", "ok": True,
+         "text": ("next level in the list or HTF zone (TP2); " if t.get("tp2") is not None
+                  else "") + "time stop 20:00 UTC or 8 h, whichever first"},
+        {"rule": "Filters", "ok": True,
+         "text": "BTCUSDT only; fill 07:00–20:00 UTC, not Fri 18:00 – Sun; one trade per UTC day"},
+    ]  # fmt: skip
+
+
 def _reasons(t: dict[str, Any]) -> list[dict[str, Any]]:
+    if t["trigger"] == "P1M":
+        return _reasons_p1m(t)
     if t["trigger"] == "SFP":
         return _reasons_sfp(t)
     if t["trigger"] == "SFP2":
@@ -264,11 +322,12 @@ def _utc(ms: int | None) -> str:
 
 def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False,
                tg: notify.Telegram | None = None, rest_url: str | None = None,
-               verify_loop: bool = True) -> FastAPI:  # fmt: skip
+               verify_loop: bool = True, calls_dir: Path = CALLS_DIR) -> FastAPI:  # fmt: skip
     db = Db(db_path)
     symbols = list(cfg.iteration5.symbols)
     fetch = verify.rest_fetcher(rest_url) if rest_url and not demo else None
     candles = verify.Candles(data_dir, fetch)
+    fine_syms = set(cfg.iteration9.symbols)
     vstate: dict[str, Any] = {"result": None, "running": False, "last_run": 0.0}
     vlock = asyncio.Lock()
 
@@ -351,6 +410,7 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
             "variants": variants(s),
             "open": n_open,
             "max_lag_s": max(lags) / 1000 if lags else None,
+            "fine_symbols": sorted(fine_syms),
             "last_update_ms": last_upd,
             "thresholds": {
                 "freeze": cfg.paper.freeze_trades,
@@ -360,19 +420,58 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
             },
         })  # fmt: skip
 
+    def known_tf(symbol: str, tf: str) -> bool:
+        return symbol in symbols and (tf in TF_MS or (tf in FINE_MS and symbol in fine_syms))
+
+    def payload(s: Store, symbol: str, tf: str) -> tuple[dict[str, Any], int] | None:
+        """(chart payload, updated_ts): the engine's cache for 15m-4h; 1m / 5m built from the
+        stored 1m candles up to the engine's last computation (same bar builder, EMA points
+        of the 4H payload), so they show exactly the minutes the engine had."""
+        if tf in TF_MS:
+            r = s.one(
+                "SELECT payload, updated_ts FROM chart_cache WHERE symbol=? AND tf=?", (symbol, tf)
+            )
+            return None if r is None else (json.loads(r["payload"]), int(r["updated_ts"]))
+        ov = s.one("SELECT payload, updated_ts FROM chart_cache WHERE symbol=? AND tf='overlay'",
+                   (symbol,))  # fmt: skip
+        r4 = s.one("SELECT payload FROM chart_cache WHERE symbol=? AND tf='4h'", (symbol,))
+        anchor = verify.anchor_of(s)
+        if ov is None or r4 is None or anchor is None:
+            return None
+        end = int(json.loads(ov["payload"])["end"]) * 1000
+        df, _ = candles.get(symbol, anchor)
+        if df.height:  # no REST tail (tests, outage): up to the newest stored minute
+            end = min(end, int(df["minute_ts"].max()) + MIN)  # type: ignore[arg-type]
+        step = FINE_MS[tf]
+        start = (end - FINE_SPAN[tf]) // step * step
+        bars = history.bars_between(df, step, start // 1000, end // 1000)
+        h4 = json.loads(r4["payload"])
+        first = bars[0][0] if bars else end // 1000
+        ema = {k: [q for q in h4.get(k, []) if first - 86_400 <= q[0] <= end // 1000]
+               for k in ("ema4", "emad")}  # fmt: skip
+        return {"tf": tf, "bars": bars, **ema}, int(ov["updated_ts"])
+
+    def session_profile(symbol: str, df: Any, end: int) -> dict[str, Any] | None:
+        """Session volume profile of g (from 13:30 UTC of the previous UTC day, D-068)."""
+        from flowlevels.strategies import method9 as m9
+
+        vp = m9.session_vp_df(df, cfg, symbol, end)
+        if vp is None:
+            return None
+        return {"vah": vp.vah, "poc": vp.poc, "val": vp.val, "hi": vp.hi, "lo": vp.lo,
+                "anchor": vp.anchor // 1000, "shape": vp.shape}  # fmt: skip
+
     @app.get("/api/chart/{symbol}/{tf}")
     def chart(symbol: str, tf: str) -> JSONResponse:
-        if symbol not in symbols or tf not in TF_MS:
+        if not known_tf(symbol, tf):
             raise HTTPException(404, "unknown symbol or timeframe")
         s = store()
-        r = s.one(
-            "SELECT payload, updated_ts FROM chart_cache WHERE symbol=? AND tf=?", (symbol, tf)
-        )
+        pl_ = payload(s, symbol, tf)
         ov = s.one("SELECT payload FROM chart_cache WHERE symbol=? AND tf='overlay'", (symbol,))
-        if r is None or ov is None:
+        if pl_ is None or ov is None:
             return _j({"empty": True})
-        p = json.loads(r["payload"])
-        step = TF_MS[tf]
+        p, upd = pl_
+        step = ALL_MS[tf]
         t_from = int(p["bars"][0][0]) * 1000 if p["bars"] else 0
         vmap = {v["id"]: v for v in variants(s)}
         trades = [
@@ -450,6 +549,8 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
                     cfg, symbol, df, end, cfg.paper.zone_history_days
                 )
                 rd["zones_days"] = cfg.paper.zone_history_days
+                if symbol in fine_syms:
+                    rd["session_vp"] = session_profile(symbol, df, end)
             except Exception as exc:
                 log.warning("readout %s: %s", symbol, exc)
                 rd = {"error": type(exc).__name__}
@@ -463,7 +564,7 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
                 hz = {"error": type(exc).__name__}
         return _j({
             **p, "overlay": overlay, "markers": markers,
-            "positions": open_pos, "updated_ts": r["updated_ts"],
+            "positions": open_pos, "updated_ts": upd,
             "last_minute_ts": state["last_minute_ts"] if state else None, "readout": rd,
             "htf": hz,
         })  # fmt: skip
@@ -480,26 +581,26 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
     def older_bars(symbol: str, tf: str, before: int, limit: int = 400) -> JSONResponse:
         """Bars before `before` (s) for lazy history on 15m / 30m / 1h, back to the 4H chart's
         first bar (D-061)."""
-        if symbol not in symbols or tf not in history.LAZY_TFS or not 1 <= limit <= 2000:
+        if not known_tf(symbol, tf) or tf not in history.LAZY_TFS or not 1 <= limit <= 2000:
             raise HTTPException(404, "unknown symbol or timeframe")
         s = store()
         fl, anchor = floor_4h(s, symbol), verify.anchor_of(s)
         if fl is None or anchor is None:
             return _j({"bars": [], "done": True})
         df, _ = candles.get(symbol, anchor)
-        return _j(history.older(df, TF_MS[tf], before, fl[0], limit, fl[1]))
+        return _j(history.older(df, ALL_MS[tf], before, fl[0], limit, fl[1]))
 
     @app.get("/api/cvd/{symbol}/{tf}")
     def cvd(symbol: str, tf: str, mode: str = "day", start: int | None = None) -> JSONResponse:
         """Spot vs perp CVD at each chart bar's close + the last-hour badge (D-058); with
         `start` (s), also at the lazily loaded older bars from there (D-061)."""
-        if symbol not in symbols or tf not in TF_MS or mode not in ("day", "24h"):
+        if not known_tf(symbol, tf) or mode not in ("day", "24h"):
             raise HTTPException(404, "unknown symbol, timeframe or mode")
         s = store()
-        r = s.one("SELECT payload FROM chart_cache WHERE symbol=? AND tf=?", (symbol, tf))
-        if r is None:
+        pl_ = payload(s, symbol, tf)
+        if pl_ is None:
             return _j({"empty": True})
-        times = [int(b[0]) for b in json.loads(r["payload"])["bars"]]
+        times = [int(b[0]) for b in pl_[0]["bars"]]
         anchor = verify.anchor_of(s)
         tail = None
         if anchor is not None:
@@ -508,9 +609,9 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
                 tail = candles.taker_tail(symbol)
                 fl = floor_4h(s, symbol)
                 if start is not None and fl is not None and times and tf in history.LAZY_TFS:
-                    old = history.bars_between(df, TF_MS[tf], max(start, fl[0]), times[0])
+                    old = history.bars_between(df, ALL_MS[tf], max(start, fl[0]), times[0])
                     times = [int(b[0]) for b in old] + times
-        return _j(shadow_view.cvd_payload(cfg, data_dir, symbol, TF_MS[tf], times, mode, tail))
+        return _j(shadow_view.cvd_payload(cfg, data_dir, symbol, ALL_MS[tf], times, mode, tail))
 
     @app.get("/api/positions")
     def positions() -> JSONResponse:
@@ -564,6 +665,69 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
             "color": vmap.get(t["variant"], {}).get("color"),
         })  # fmt: skip
 
+    @app.get("/api/trades/{tid}/bars")
+    def trade_bars(tid: int, tf: str) -> JSONResponse:
+        """A BTC trade's chart on 1m / 5m (D-068): bars from the stored 1m candles around the
+        trade (sweep / touch - 3 h (1m) or 12 h (5m) to the exit + 1 h / 6 h)."""
+        s = store()
+        t = s.one("SELECT symbol, a_ts, entry_ts, exit_ts FROM trades WHERE id=?", (tid,))
+        if t is None:
+            raise HTTPException(404, "trade not found")
+        if not known_tf(t["symbol"], tf) or tf not in FINE_MS:
+            raise HTTPException(404, "1m / 5m only for " + ", ".join(sorted(fine_syms)))
+        anchor = verify.anchor_of(s)
+        if anchor is None:
+            return _j({"tf": tf, "bars": []})
+        df, _ = candles.get(t["symbol"], anchor)
+        lead, tail = (3, 1) if tf == "1m" else (12, 6)
+        a = int(t["a_ts"] or t["entry_ts"]) - lead * 3_600_000
+        z = int(t["exit_ts"] or 2**53) + tail * 3_600_000
+        last = int(df["minute_ts"].max()) + MIN if df.height else z  # type: ignore[arg-type]
+        return _j({"tf": tf, "bars": history.bars_between(df, FINE_MS[tf], a // 1000,
+                                                           min(z, last) // 1000)})  # fmt: skip
+
+    @app.get("/api/calls/{cid}/chart")
+    def call_chart(cid: int) -> JSONResponse:
+        """A logged call on 1m (D-068 Part A): bars 3 h before to 3 h after, the Binance perp
+        1m CVD from the first bar, and the annotator card (POIs, session VAH / POC / VAL,
+        sweep) when `flowlevels calls annotate` has written it."""
+        from flowlevels.paper import calls as pc
+        from flowlevels.shadow import cvd as scvd
+
+        s = store()
+        c = next((x for x in pc.calls(s) if int(x["id"]) == cid), None)
+        if c is None:
+            raise HTTPException(404, "call not found")
+        sym = str(c["symbol"])
+        t = int(c["ts_utc"]) // MIN * MIN
+        anchor = verify.anchor_of(s)
+        card = None
+        f = calls_dir / f"call-{cid}.json"
+        if f.exists():
+            with contextlib.suppress(ValueError):
+                card = json.loads(f.read_text())
+            when = dt.datetime.fromtimestamp(int(c["ts_utc"]) / 1000, dt.UTC)
+            if not isinstance(card, dict) or card.get("symbol") != sym or card.get(
+                "time_utc") != when.strftime("%Y-%m-%d %H:%M"):  # fmt: skip
+                card = None  # a card of another ledger's call with the same id
+        if anchor is None or sym not in symbols:
+            return _j({"bars": [], "cvd": [], "card": card, "call": c})
+        df, _ = candles.get(sym, min(anchor, t - 86_400_000))
+        a, z = t - 3 * 3_600_000, t + 3 * 3_600_000
+        bars = history.bars_between(df, MIN, a // 1000, z // 1000)
+        cv: list[list[float]] = []
+        with contextlib.suppress(Exception):
+            dl = scvd.Delta(scvd.load_perp(data_dir, sym, a, z, None))
+            for b in bars:
+                d, _v, n = dl.window(a, int(b[0]) * 1000 + MIN)
+                if n:
+                    cv.append([b[0], round(d, 3)])
+        sp = None
+        with contextlib.suppress(Exception):
+            sp = session_profile(sym, df, t)
+        return _j({"bars": bars, "cvd": cv, "card": card, "call": c, "session_vp": sp,
+                   "t": t // 1000})  # fmt: skip
+
     @app.get("/api/trades/{tid}/png")
     def trade_png(tid: int) -> FileResponse:
         s = store()
@@ -596,7 +760,9 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
             {"id": v, "label": label_of(v), "color": VARIANT_COLORS.get(v, "#cbd5e1"), **r}
             for v, r in sorted(c.rates.items())
         ]
-        return _j({"calls": c.calls, "variants": vs, "unmatched": c.unmatched})
+        table = [{**r, "label": label_of(r["id"]), "color": VARIANT_COLORS.get(r["id"], "#cbd5e1")}
+                 for r in pc.variant_table(s, cfg, c)]  # fmt: skip
+        return _j({"calls": c.calls, "variants": vs, "unmatched": c.unmatched, "table": table})
 
     @app.get("/api/health")
     def health() -> JSONResponse:

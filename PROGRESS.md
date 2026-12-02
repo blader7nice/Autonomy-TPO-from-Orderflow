@@ -1,6 +1,6 @@
 # PROGRESS
 
-Current phase: **LIVE PAPER FORWARD TEST running** (installed by the owner on 2026-11-28; ledgers start at the first systemd start). Dashboard fixes + verification layer (D-048) and Telegram redesign (D-049) done 2026-11-28; deploy = restart `flowlevels-paper` and `flowlevels-web`. FINAL-KILL stands; ITERATION-6 (imbalance filter) and ITERATION-7 (Initial Balance filter), research only, both rejected 2026-11-29. ITERATION-8 "El Profesor replica" INCONCLUSIVE (29 trades in A < 30) 2026-11-30; paper variant e (fidelity check) live with the Profesor call journal; paper variant f "Profesor v2" (D-062/D-063, backtest negative, informational) added 2026-12-01; research configuration `P8|v3` "Profesor v3" (D-064/D-065) KILLED by its pre-registered rule 2026-12-01 (no variant g). HTF bands and per-venue CVD pane redesigned (D-065, display only); monochrome candles on every chart (D-066) and a violet 4H EMA50 (D-067), display only. Cumulative in-sample configurations 91. Hold-out runs: 0.
+Current phase: **LIVE PAPER FORWARD TEST running** (installed by the owner on 2026-11-28; ledgers start at the first systemd start). Dashboard fixes + verification layer (D-048) and Telegram redesign (D-049) done 2026-11-28; deploy = restart `flowlevels-paper` and `flowlevels-web`. FINAL-KILL stands; ITERATION-6 (imbalance filter) and ITERATION-7 (Initial Balance filter), research only, both rejected 2026-11-29. ITERATION-8 "El Profesor replica" INCONCLUSIVE (29 trades in A < 30) 2026-11-30; paper variant e (fidelity check) live with the Profesor call journal; paper variant f "Profesor v2" (D-062/D-063, backtest negative, informational) added 2026-12-01; research configuration `P8|v3` "Profesor v3" (D-064/D-065) KILLED by its pre-registered rule 2026-12-01 (no variant g). HTF bands and per-venue CVD pane redesigned (D-065, display only); monochrome candles on every chart (D-066) and a violet 4H EMA50 (D-067), display only. Paper variant g "Profesor 1m" (`P9|g`, D-068 / D-069, BTC only, limit entries; backtest negative, informational) added 2026-12-02 with the call annotator and 1m / 5m BTC charts. Cumulative in-sample configurations 92. Hold-out runs: 0.
 
 ## Phase 0 — Repo skeleton ✅ (2026-11-25)
 - Done: uv project (Python 3.12, `uv.lock`), package layout `src/flowlevels/*`, typed settings
@@ -607,3 +607,34 @@ No rule change: hashes a–e unchanged, no ledger reset.
   against zones, variants, CVD venues, status and candle colours; contrast 3.4:1 on up and
   5.6:1 on down bodies. Amber / gold rejected (too close to the testing zone, variant e, OKX;
   1.3–2.2:1 on white candles). Daily EMA stays grey dashed. Test in `tests/test_chartstyle.py`.
+
+## Variant g "Profesor 1m" + call annotator + 1m / 5m (owner, 2026-12-02) — D-068 (pre-registration), D-069
+- `strategies/method9.py` implements rules R1–R11 in top-down order:
+  1. daily bias;
+  2. session volume profile from 13:30 UTC of the previous day, b / P shape;
+  3. a 1h / 30m / 4H / D zone at VAH / VAL ± 0.25 ATR, with price inside it;
+  4. 1m fractal sweep, 1m CVD divergence, 1m shift within 15 min;
+  5. limit order at the broken level, maker, filled only when traded through by 1 tick;
+  6. TP1 ≥ 3 R for 50 %, then BE + fees, a runner and a time stop.
+- Paper ledger g, hash 741076df4992; hashes and ledgers of a–f unchanged. Telegram images and
+  the trade PNG are on 1m; dashboard colour #f9a8d4.
+- Backtest (informational, `flowlevels iter9-run`, `docs/research/ITER9-G.md`): A+B N 78, win
+  17.9 %, mean −0.467 R (−10.3 bps); fill rate A 81.7 %, B 87.1 %; cost 0.345 R per trade.
+- Replay: call #1 is blocked by R5 (no zone at the VAH). For call #2, g takes its own 12:04
+  short inside the call zone, which is stopped out.
+- `flowlevels calls annotate [--id N | --all]` writes a feature card per call (JSON + markdown)
+  to `docs/research/calls/`, plus `SUMMARY.md`. No-lookahead test: `tests/test_annotate.py`.
+- Porównanie:
+  - an e / f / g table: match rate, trades, win rate, BE share, mean net R, cost R per trade,
+    and g's limit fill rate;
+  - the same lines in the weekly Telegram report;
+  - an expandable card per call: a 1m chart (call zone, POIs, session VAH / POC / VAL, sweep,
+    entry / SL / TP) and the 1m Binance perp CVD.
+- 1m / 5m, BTC only:
+  - chart page: POIs, HTF zones, session profile lines and a side card, AUTO / zakres 4H,
+    markers, synced CVD and margin panes, lazy older bars;
+  - a 1m / 5m switch in the BTC trade detail.
+  - Render takes < 0.1 s after the data arrives at 390 / 1440 / 2560 px; smoke PASS.
+- Tests: `tests/test_paper_g.py` (11), `tests/test_annotate.py`, and web tests for 1m / 5m,
+  trade bars, the call chart and the compare table.
+- Deploy: restart `flowlevels-paper` (ledger g, Telegram) and `flowlevels-web` (dashboard).

@@ -92,6 +92,7 @@
   --v-b: #22d3ee;
   --v-c: #ec4899;
   --v-d: #f1f5f9;
+  --session-vp: #38bdf8; /* session volume profile VAH / POC / VAL (previous NY open, D-068) */
   /* spacing: 8px grid (4px only for hairline gaps) */
   --s05: 4px;
   --s1: 8px;
@@ -523,3 +524,16 @@ p.note code { font-family: var(--mono); color: var(--text-2); }
 }
 .boot-err { white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-2); background: var(--surface-2); border-radius: var(--r1); padding: 8px; margin: 8px 0 12px; }
 .view-host { display: contents; }
+
+/* Porównanie: expandable call cards (D-068) */
+tr.call-row .caret { display: inline-block; width: 1em; color: var(--muted); }
+tr.call-card > td { background: var(--surface-2); padding: var(--s2); white-space: normal; }
+.call-body { display: flex; flex-direction: column; gap: var(--s2); position: sticky; }
+.call-kv .v { white-space: normal; overflow: visible; }
+.call-kv { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.call-chart { position: relative; height: 360px; border-radius: var(--r3); overflow: hidden; border: 1px solid var(--border); background: var(--surface); }
+.call-cvd { height: 140px; }
+@media (max-width: 640px) {
+  .call-chart { height: 280px; }
+  tr.call-card > td { padding: var(--s1); }
+}

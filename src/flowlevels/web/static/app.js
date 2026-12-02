@@ -48,7 +48,10 @@ function fExact(symbol, x, extra = 3) {
   while (dp.length > p && dp.endsWith("0")) dp = dp.slice(0, -1);
   return (x < 0 ? "−" : "") + Number(ip).toLocaleString("en-US") + (dp ? "." + dp : "");
 }
-const TF_S = { "15m": 900, "30m": 1800, "1h": 3600, "4h": 14400 };
+const TF_S = { "1m": 60, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "4h": 14400 };
+const TFS = ["1m", "5m", "15m", "30m", "1h", "4h"];
+const FINE_TFS = ["1m", "5m"]; // BTC only (D-068): built on demand from the stored 1m candles
+const fineOk = (sym) => (S.summary?.fine_symbols || ["BTCUSDT"]).includes(sym);
 function fTime(ms, withYear = false) {
   if (!ms) return "–";
   const d = new Date(ms);
@@ -227,7 +230,7 @@ function zoneTip(sym, b) {
 }
 
 // ------------------------------------------------------------------ chart page
-const LAZY_TFS = ["15m", "30m", "1h"]; // timeframes with lazy older history (D-061)
+const LAZY_TFS = ["1m", "5m", "15m", "30m", "1h"]; // timeframes with lazy older history (D-061, D-068)
 const XFLOW_SYMBOL = "BTCUSDT"; // multi-exchange CVD lines (D-061)
 // CVD lines of the pane: [key, label in the header, short name in the readout, colour token].
 // BTC (D-065): spot venues in cool hues, perp venues in warm hues, "Perp suma" (off by
@@ -264,21 +267,22 @@ const ChartPage = {
     this.allHtf = LS.get("allHtf", "0") === "1";
     const syms = S.summary?.symbols || ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT"];
     if (!syms.includes(this.symbol)) this.symbol = syms[0];
+    if (!TFS.includes(this.tf) || (FINE_TFS.includes(this.tf) && !fineOk(this.symbol))) this.tf = "15m";
     el.innerHTML = `<div class="page">${demoBanner()}
       <div class="page-head"><h1>Chart</h1>
         <div class="chips sym" id="syms">${syms.map((s) => `<button class="chip${s === this.symbol ? " active" : ""}" data-s="${s}">${short(s)}</button>`).join("")}</div>
-        <div class="seg" id="tfs">${["15m", "30m", "1h", "4h"].map((t) => `<button class="${t === this.tf ? "active" : ""}" data-t="${t}">${t}</button>`).join("")}</div>
+        <div class="seg" id="tfs">${TFS.map((t) => `<button class="${t === this.tf ? "active" : ""}" data-t="${t}"${FINE_TFS.includes(t) ? ` data-fine="1"${fineOk(this.symbol) ? "" : " hidden"}` : ""}>${t}</button>`).join("")}</div>
         <button class="chip toggle${this.used ? " active" : ""}" id="used" aria-pressed="${this.used}" title="Przetestowane i unieważnione strefy z ostatnich dni, wyblakłe; najedź lub dotknij, by zobaczyć powód"><span class="tick">${this.used ? "✓" : ""}</span>pokaż zużyte strefy</button>
         <button class="chip toggle${this.allHtf ? " active" : ""}" id="allhtf" aria-pressed="${this.allHtf}" title="Domyślnie najbliższe świeże strefy 4H / D: maks. 3 nad i 3 pod ceną. Włączone: wszystkie świeże strefy HTF"><span class="tick">${this.allHtf ? "✓" : ""}</span>wszystkie strefy HTF</button>
         <div id="bias-badge">${skel(36, "132px")}</div>
       </div>
       <div class="split">
-        <div style="min-width:0"><div class="readout" id="ohlc"></div><div class="chart-wrap"><div class="chart-el" id="chart"></div><div class="zone-tip" id="ztip" hidden></div><button class="scale-btn r4h-btn${this.range4h ? " active" : ""}" id="r4h" aria-pressed="${this.range4h}" title="Na 15m / 30m / 1h zakres ceny jak na widoku 4H: widoczne świece 4H plus najbliższa strefa HTF powyżej i poniżej"${LAZY_TFS.includes(this.tf) ? "" : " hidden"}>zakres 4H</button><button class="scale-btn auto-btn active" id="autobtn" aria-pressed="true" title="Autoskala włączona">AUTO</button></div>
+        <div style="min-width:0"><div class="readout" id="ohlc"></div><div class="chart-wrap"><div class="chart-el" id="chart"></div><div class="zone-tip" id="ztip" hidden></div><button class="scale-btn r4h-btn${this.range4h ? " active" : ""}" id="r4h" aria-pressed="${this.range4h}" title="Na 1m / 5m / 15m / 30m / 1h zakres ceny jak na widoku 4H: widoczne świece 4H plus najbliższa strefa HTF powyżej i poniżej"${LAZY_TFS.includes(this.tf) ? "" : " hidden"}>zakres 4H</button><button class="scale-btn auto-btn active" id="autobtn" aria-pressed="true" title="Autoskala włączona">AUTO</button></div>
           <div class="cvd-head"><span class="cvd-title">CVD</span><span id="cvd-keys"></span><span id="cvd-bars"></span><span id="cvd-val"></span><span class="spacer"></span><span id="cvd-badge"></span><div class="seg" id="cvdm">${[["day", "dzień UTC"], ["24h", "24h"]].map(([m, l]) => `<button class="${m === this.cvdMode ? "active" : ""}" data-m="${m}">${l}</button>`).join("")}</div></div>
           <div class="cvd-wrap"><div class="chart-el" id="cvd"></div><div class="cvd-tip" id="cvd-tip" hidden></div></div>
           <div id="mrg-block" hidden><div class="cvd-head"><span class="cvd-title">Bitfinex margin L/S</span><span class="key"><i class="bar" style="background:${token("--green")}"></i>Δ longs (w górę)</span><span class="key"><i class="bar" style="background:${token("--red")}"></i>Δ shorts (w dół)</span><span id="mrg-val"></span></div>
           <div class="cvd-wrap mrg-wrap"><div class="chart-el" id="mrg"></div></div></div>
-          <div class="legend"><span><i class="box htf" style="border-color:${token("--zone-htf-d-short-edge")};background:${token("--zone-htf-d-short")}"></i>strefa D</span><span><i class="box htf4" style="border-color:${token("--zone-htf-4h-short-edge")};background:${token("--zone-htf-4h-short")}"></i>strefa 4H</span><span title="Strefy jednej strony nachodzące na siebie lub bliżej niż 0,25 × ATR(4h): jedna strefa z etykietą, np. 4H ×3 albo D + 4H"><i class="box htf4" style="border-color:${token("--zone-htf-4h-long-edge")};background:${token("--zone-htf-4h-long")}"></i>połączone strefy (×n)</span><span><i style="border-color:${token("--green")}"></i>▲▼ entry (variant)</span><span><i style="border-color:${token("--ema4")}"></i>4H EMA50</span><span><i class="dash" style="border-color:${token("--emad")}"></i>Daily EMA50</span><span><i class="box" style="border-color:${token("--zone-long-edge")};background:${token("--zone-long")}"></i>Demand POI</span><span><i class="box" style="border-color:${token("--zone-short-edge")};background:${token("--zone-short")}"></i>Supply POI</span><span><i class="dash" style="border-color:${token("--level")}"></i>TPO level</span><span id="lg-used"${this.used ? "" : " hidden"}><i class="box used" style="border-color:${token("--zone-long-used-edge")};background:${token("--zone-long-used")}"></i>zużyta strefa</span><span>↑↓ value off-scale</span><span><i class="box" style="border-color:${token("--muted")};border-radius:50%;width:10px"></i>skipped setup</span></div>
+          <div class="legend"><span><i class="box htf" style="border-color:${token("--zone-htf-d-short-edge")};background:${token("--zone-htf-d-short")}"></i>strefa D</span><span><i class="box htf4" style="border-color:${token("--zone-htf-4h-short-edge")};background:${token("--zone-htf-4h-short")}"></i>strefa 4H</span><span title="Strefy jednej strony nachodzące na siebie lub bliżej niż 0,25 × ATR(4h): jedna strefa z etykietą, np. 4H ×3 albo D + 4H"><i class="box htf4" style="border-color:${token("--zone-htf-4h-long-edge")};background:${token("--zone-htf-4h-long")}"></i>połączone strefy (×n)</span><span><i style="border-color:${token("--green")}"></i>▲▼ entry (variant)</span><span><i style="border-color:${token("--ema4")}"></i>4H EMA50</span><span><i class="dash" style="border-color:${token("--emad")}"></i>Daily EMA50</span><span><i class="box" style="border-color:${token("--zone-long-edge")};background:${token("--zone-long")}"></i>Demand POI</span><span><i class="box" style="border-color:${token("--zone-short-edge")};background:${token("--zone-short")}"></i>Supply POI</span><span><i class="dash" style="border-color:${token("--level")}"></i>TPO level</span><span id="lg-svp"${fineOk(this.symbol) ? "" : " hidden"} title="Profil wolumenu sesji od 13:30 UTC poprzedniego dnia (otwarcie NY), jak w wariancie g"><i class="dash" style="border-color:${token("--session-vp")}"></i>sesja VAH / POC / VAL</span><span id="lg-used"${this.used ? "" : " hidden"}><i class="box used" style="border-color:${token("--zone-long-used-edge")};background:${token("--zone-long-used")}"></i>zużyta strefa</span><span>↑↓ value off-scale</span><span><i class="box" style="border-color:${token("--muted")};border-radius:50%;width:10px"></i>skipped setup</span></div>
         </div>
         <div class="grid" id="side">${skel(180)}${skel(120)}</div>
       </div></div>`;
@@ -287,6 +291,14 @@ const ChartPage = {
       if (!b) return;
       this.symbol = b.dataset.s; LS.set("symbol", this.symbol);
       el.querySelectorAll("#syms .chip").forEach((c) => c.classList.toggle("active", c === b));
+      const fine = fineOk(this.symbol); // 1m / 5m buttons: BTC only (D-068)
+      el.querySelectorAll("#tfs [data-fine]").forEach((x) => { x.hidden = !fine; });
+      el.querySelector("#lg-svp").hidden = !fine;
+      if (!fine && FINE_TFS.includes(this.tf)) {
+        this.tf = "15m"; LS.set("tf", this.tf);
+        el.querySelectorAll("#tfs button").forEach((c) => c.classList.toggle("active", c.dataset.t === this.tf));
+        el.querySelector("#r4h").hidden = !LAZY_TFS.includes(this.tf);
+      }
       this.fit = true; this.older = null; this.refresh();
     });
     el.querySelector("#tfs").addEventListener("click", (e) => {
@@ -449,10 +461,16 @@ const ChartPage = {
     const W = this.paneW();
     if (!W) return;
     const nv = Math.min(n, Math.max(40, Math.floor(W / (W < 560 ? 3.5 : 2.5))));
-    const px = this.labels.maxWidth(this.paneH()) + 26; // + leader lines
+    const px = this.labelRoom(W);
     const extra = Math.ceil((px * nv) / Math.max(W - px, 80));
     this.chart.timeScale().setVisibleLogicalRange({ from: n - nv - 0.5, to: n - 1 + extra });
     this.fitLabels(3);
+  },
+  // Room for the price labels right of the newest candle (+ leader lines), at most 40 % of the
+  // pane: on 1m / 5m most levels are off-scale and their clamped pills merge into one long pill,
+  // which must not push the candles out of view (D-068).
+  labelRoom(W) {
+    return Math.min(this.labels.maxWidth(this.paneH()) + 26, 0.4 * W);
   },
   // Keep the newest candle left of the price labels while the latest bars are in view: the
   // labels' width depends on the price scale, which follows the visible bars, so re-measure
@@ -464,7 +482,7 @@ const ChartPage = {
       const n = this.data.bars.length;
       if (!r || !W || r.to < n - 1) return; // scrolled back in history: leave the view alone
       const bs = W / (r.to - r.from);
-      const need = (this.labels.maxWidth(this.paneH()) + 26) / bs;
+      const need = this.labelRoom(W) / bs;
       const have = r.to - (n - 1);
       if (Math.abs(need - have) < 1) return;
       ts.setVisibleLogicalRange({ from: r.from + need - have, to: r.to + need - have });
@@ -482,6 +500,7 @@ const ChartPage = {
     }
     if (sym !== this.symbol || tf !== this.tf) return; // a newer selection is loading
     if (!this.chart || !this.el?.isConnected) return; // the page was left meanwhile
+    const tArrive = performance.now();
     if (d.empty) {
       this.el.querySelector("#side").innerHTML = `<div class="card">${empty("No chart data yet", "The engine writes the first chart after its first computation.")}</div>`;
       return;
@@ -501,6 +520,8 @@ const ChartPage = {
       console.error("chart render:", e);
       this.el.querySelector("#side").innerHTML = errorCard(e, () => this.refresh(), "Błąd wykresu");
     }
+    // render time after the data arrived (smoke test reads it; < 1 s on mobile, D-068)
+    requestAnimationFrame(() => { window.__chartRender = { tf, bars: d.bars.length, ms: performance.now() - tArrive }; });
     this.refreshCvd();
   },
   render(d, sym) {
@@ -531,6 +552,13 @@ const ChartPage = {
     for (const lv of d.overlay.levels) {
       this.lines.push(priceLine(this.cs, lv.price, token("--level"), "", 2, false));
       items.push({ price: lv.price, name: lv.name, text: fPx(sym, lv.price), bg: token("--surface-3"), fg: token("--text-2"), lc: token("--level"), group: "tpo", mergePx: 4, prio: 1, clamp: true });
+    }
+    const svp = (d.readout || {}).session_vp; // g's session profile (BTC, D-068)
+    if (svp) {
+      for (const [k, name, style] of [["vah", "sesja VAH", 2], ["poc", "sesja POC", 0], ["val", "sesja VAL", 2]]) {
+        this.lines.push(priceLine(this.cs, svp[k], token("--session-vp"), "", style, false, 1));
+        items.push({ price: svp[k], name, text: fPx(sym, svp[k]), bg: token("--surface-3"), fg: token("--session-vp"), lc: token("--session-vp"), group: "svp", mergePx: 4, prio: 1, clamp: true });
+      }
     }
     const cur = (pts) => (pts.length ? pts[pts.length - 1][1] : null);
     const e4v = cur(d.ema4), edv = cur(d.emad);
@@ -1040,10 +1068,17 @@ const ChartPage = {
       const rows = uz.slice(0, 12).map((z) => `<div class="row poi-row" title="${esc(zoneWhy(z))}"><span class="badge ${z.dir > 0 ? "long" : "short"}">${z.dir > 0 ? "POPYT" : "PODAŻ"}</span><div class="grow"><div class="text-2">${z.tf} · ${z.reason === "broken" ? "przebita" : z.reason === "expired" ? "wygasła" : "przetestowana"} ${fTime(z.changed)}</div><div class="num muted px">${fPx(this.symbol, z.near)} – ${fPx(this.symbol, z.far)} · od ${fTime(z.created)}</div></div></div>`).join("");
       usedCard = `<div class="card"><div class="card-head"><h3>Zużyte strefy</h3><span class="spacer muted" style="font-size:12px">${uz.length} z ostatnich ${days} dni · UTC</span></div><div class="rows">${rows || empty("", "Brak przetestowanych ani unieważnionych stref.", true)}</div>${uz.length > 12 ? `<div class="muted" style="font-size:12px;padding-top:8px">+${uz.length - 12} starszych: na wykresie lub <code>flowlevels zones</code></div>` : ""}</div>`;
     }
+    const sv = (d.readout || {}).session_vp;
+    const svpCard = sv ? `<div class="card"><div class="card-head"><h3>Profil sesji</h3><span class="spacer muted" style="font-size:12px">od ${fTime(sv.anchor * 1000)} UTC (NY open)</span></div><div class="kv">
+        <div><span class="label">VAH</span><span class="v">${fPx(this.symbol, sv.vah)}</span></div>
+        <div><span class="label">POC</span><span class="v">${fPx(this.symbol, sv.poc)}</span></div>
+        <div><span class="label">VAL</span><span class="v">${fPx(this.symbol, sv.val)}</span></div>
+        <div><span class="label">Kształt</span><span class="v">${sv.shape === "b" ? "b (POC w dolnej połowie)" : sv.shape === "P" ? "P (POC w górnej połowie)" : "D"}</span></div></div>
+        <p class="muted note" style="margin:8px 0 0">Wariant g: shorty tylko nad POC przy profilu b, longi pod POC przy profilu P.</p></div>` : "";
     this.el.querySelector("#side").innerHTML = `
       <div class="card"><div class="card-head"><h3>Bias at the last close</h3></div><div class="rows">${checks || empty("Not enough data", "", true)}</div>${vals}</div>
       <div class="card"><div class="card-head"><h3>Open positions</h3><span class="spacer badge">${d.positions.length}</span></div><div class="rows">${pos}</div></div>
-      <div class="card"><div class="card-head"><h3>Fresh POIs</h3><span class="spacer muted" style="font-size:12px">nearest first</span></div><div class="rows">${pois}</div></div>${htfCard}${usedCard}`;
+      <div class="card"><div class="card-head"><h3>Fresh POIs</h3><span class="spacer muted" style="font-size:12px">nearest first</span></div><div class="rows">${pois}</div></div>${svpCard}${htfCard}${usedCard}`;
     flash(this.el);
   },
   destroy() { this.chart?.remove(); this.cvd?.remove(); this.mrg?.remove(); this.chart = null; this.cvd = null; this.mrg = null; this.cs = null; },
@@ -1201,9 +1236,9 @@ const Sheet = {
       : t.exit2 === "lvl" ? (t.tp2 != null ? f(t.tp2) : "none → stop/time") : "1.5 × ATR trail";
     const reasons = t.reasons.map((r) => `<li><span class="check ${r.ok ? "ok" : "no"}">${r.ok ? I.check : I.dash}</span><span class="rule">${esc(r.rule)}</span><span class="txt num">${esc(r.text)}</span></li>`).join("");
     sh.querySelector(".sheet-body").innerHTML = `
-      <div class="readout compact"><div class="rl"><b>${short(t.symbol)}/USDT · ${t.chart?.tf || ""}</b><span class="muted">entry ${fTime(t.entry_ts, true)}</span></div></div>
+      <div class="readout compact"><div class="rl"><b>${short(t.symbol)}/USDT · <span id="ttf-name">${t.chart?.tf || ""}</span></b><span class="muted">entry ${fTime(t.entry_ts, true)}</span>${fineOk(t.symbol) && t.chart ? `<span class="spacer" style="margin-left:auto"></span><div class="seg" id="ttf">${[...new Set([t.chart.tf, ...FINE_TFS])].map((x) => `<button data-t="${x}" class="${x === t.chart.tf ? "active" : ""}">${x}</button>`).join("")}</div>` : ""}</div></div>
       <div class="trade-chart"><div class="chart-el" id="tchart"></div></div>
-      <div class="legend" style="padding-top:0;margin-top:-8px"><span><i class="box" style="border-color:${token("--amber")};background:${token("--amber")}"></i>${t.trigger === "SFP" ? "15m SFP → 5m structure shift" : t.trigger === "SFP2" ? "15m SFP (liquidity) → 15m structure shift" : (t.trigger === "T1" ? "sweep, close-back" : "touch, " + esc(t.pattern || "confirmation")) + " (30m)"}</span><span>${t.direction > 0 ? "▲" : "▼"} entry</span><span>● exits (x1 half, x2 rest)</span><span><i class="box" style="border-color:${token(t.direction > 0 ? "--zone-long-edge" : "--zone-short-edge")};background:${token(t.direction > 0 ? "--zone-long" : "--zone-short")}"></i>POI</span></div>
+      <div class="legend" style="padding-top:0;margin-top:-8px"><span><i class="box" style="border-color:${token("--amber")};background:${token("--amber")}"></i>${t.trigger === "P1M" ? "1m sweep → 1m structure shift → limit" : t.trigger === "SFP" ? "15m SFP → 5m structure shift" : t.trigger === "SFP2" ? "15m SFP (liquidity) → 15m structure shift" : (t.trigger === "T1" ? "sweep, close-back" : "touch, " + esc(t.pattern || "confirmation")) + " (30m)"}</span>${t.trigger === "P1M" ? `<span><i class="dash" style="border-color:${token("--session-vp")}"></i>sesja VAH / POC / VAL</span>` : ""}<span>${t.direction > 0 ? "▲" : "▼"} entry</span><span>● exits (x1 half, x2 rest)</span><span><i class="box" style="border-color:${token(t.direction > 0 ? "--zone-long-edge" : "--zone-short-edge")};background:${token(t.direction > 0 ? "--zone-long" : "--zone-short")}"></i>POI</span></div>
       <div class="card"><div class="kv">
         <div><span class="label">Net result</span><span class="v ${cls(t.net_r)}"><b>${fR(t.net_r)}</b></span></div>
         <div><span class="label">Net bps</span><span class="v ${cls(t.net_bps)}">${fBps(t.net_bps)}</span></div>
@@ -1223,9 +1258,24 @@ const Sheet = {
       <div class="card"><div class="card-head"><h3>Why it was taken</h3><span class="spacer muted" style="font-size:12px">rules version ${esc(t.version)}</span></div><ul class="reasons">${reasons}</ul></div>
       <div class="muted" style="font-size:12px">Detected ${fTime(t.detected_ts, true)}${t.detected_late ? " (late: found after downtime from backfilled data)" : ""}. ${t.has_png ? `<a href="/api/trades/${t.id}/png" target="_blank" rel="noopener">Static chart (PNG)</a>` : ""}</div>`;
     this.chart(t);
+    const seg = sh.querySelector("#ttf");
+    if (seg) seg.addEventListener("click", async (e) => { // the same trade on 1m / 5m (BTC, D-068)
+      const b = e.target.closest("[data-t]");
+      if (!b || b.classList.contains("active")) return;
+      const tf = b.dataset.t;
+      seg.querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === b));
+      sh.querySelector("#ttf-name").textContent = tf;
+      let c = t.chart;
+      if (tf !== t.chart.tf) {
+        try { c = { ...t.chart, tf, bars: (await api(`/api/trades/${t.id}/bars?tf=${tf}`)).bars }; } catch (err) {
+          console.warn("trade bars:", err); return;
+        }
+      }
+      if (this.id === id) this.chart(t, c);
+    });
   },
-  chart(t) {
-    const c = t.chart;
+  chart(t, cc = null) {
+    const c = cc || t.chart;
     const el = document.getElementById("tchart");
     if (!c || !el) return;
     if (this.ch) this.ch.remove();
@@ -1253,18 +1303,27 @@ const Sheet = {
     add(t.tp1, "TP1", token("--green"), 0);
     if (t.tp2 != null && t.exit2 !== "trail") add(t.tp2, "TP2", token("--green"), 2);
     if (c.swing != null && t.trigger === "T1") add(c.swing, "15m swing", token("--muted"), 1, 1);
+    if (t.trigger === "P1M") { // g: the swept 1m swing, the broken level and the session profile
+      if (c.swing != null) add(c.swing, "1m swing", token("--muted"), 1, 1);
+      for (const [k, name, st] of [["vah", "sesja VAH", 2], ["poc", "sesja POC", 0], ["val", "sesja VAL", 2]]) {
+        if (c[k] == null) continue;
+        priceLine(s, c[k], token("--session-vp"), "", st, false, 1);
+        items.push({ price: c[k], name, text: fPx(t.symbol, c[k]), bg: token("--surface-3"), fg: token("--session-vp"), lc: token("--session-vp"), prio: 1, clamp: true });
+      }
+    }
     for (const [pts, name, col] of [[c.ema4, "4H EMA", "--ema4"], [c.emad, "D EMA", "--emad"]]) {
       const v = valueAt(pts, ts[ts.length - 1]);
       if (v != null) items.push({ price: v, name, text: fPx(t.symbol, v), bg: token(col), fg: token("--bg"), clamp: true, prio: 2 });
     }
     labels.set(items, el.clientWidth < 560);
     bands.set(c.pois.map((p) => ({ ...poiBand({ ...p, dir: t.direction, state: "fresh", from: c.a_ts - 6 * 1800, to: null }), label: "" })), ts);
-    const step = c.tf === "15m" ? 900 : 1800;
+    const step = TF_S[c.tf] || 1800;
     const snap = (ms) => Math.floor(ms / 1000 / step) * step;
+    const snapS = (sec) => Math.floor(sec / step) * step;
     const d = t.direction;
     const mk = [
-      { time: c.a_ts, position: d > 0 ? "belowBar" : "aboveBar", shape: "square", color: token("--amber"), text: "", size: 0.7 },
-      { time: c.b_ts, position: d > 0 ? "belowBar" : "aboveBar", shape: "square", color: token("--amber"), text: "", size: 0.7 },
+      { time: snapS(c.a_ts), position: d > 0 ? "belowBar" : "aboveBar", shape: "square", color: token("--amber"), text: "", size: 0.7 },
+      { time: snapS(c.b_ts), position: d > 0 ? "belowBar" : "aboveBar", shape: "square", color: token("--amber"), text: "", size: 0.7 },
       { time: snap(t.entry_ts), position: d > 0 ? "belowBar" : "aboveBar", shape: d > 0 ? "arrowUp" : "arrowDown", color: d > 0 ? token("--green") : token("--red"), text: "", size: 1.3 },
     ];
     if (t.x1_ts) mk.push({ time: snap(t.x1_ts), position: d > 0 ? "aboveBar" : "belowBar", shape: "circle", color: t.x1_px != null && d * (t.x1_px - t.entry) > 0 ? token("--green") : token("--red"), text: "x1", size: 0.9 });
@@ -1274,7 +1333,7 @@ const Sheet = {
     s.setMarkers([...uniq.values()]);
     // zoom to the trade: 50 bars before the touch to 20 bars after the exit (or the last bar)
     const endT = t.x2_ts ? snap(t.x2_ts) : ts[ts.length - 1];
-    const i0 = Math.max(0, ts.findIndex((x) => x >= c.a_ts) - 50);
+    const i0 = Math.max(0, ts.findIndex((x) => x >= snapS(c.a_ts)) - 50);
     let i1 = ts.findIndex((x) => x >= endT);
     i1 = i1 < 0 ? ts.length - 1 : Math.min(ts.length - 1, i1 + 20);
     const to = Math.max(i1, i0 + 60), W = el.clientWidth - 70, px = labels.maxWidth() + 10;
@@ -1495,9 +1554,17 @@ const ComparePage = {
     const tiles = V.map((x) => `<div class="card tile"><div class="tile-top">${vtag(x.label || x.id, "", x.color)}</div>
       <div><div class="label">Zgodność z callami</div><div class="kpi-value">${x.rate == null ? "–" : fPct(x.rate)}</div></div>
       <div class="kpi-sub">${x.matched} / ${x.total} calli · ${(d.unmatched[x.id] || []).length} naszych sygnałów bez calla</div></div>`).join("");
+    const pct = (x) => (x == null ? "–" : fPct(x));
+    const trows = (d.table || []).map((r) => r.inactive
+      ? `<tr><td>${vtag(r.label || r.id, "", r.color)}</td><td colspan="7" class="muted">jeszcze nie działa (silnik nie uruchomiony ponownie)</td></tr>`
+      : `<tr><td>${vtag(r.label || r.id, "", r.color)}</td><td class="r num">${r.match ? `${r.match.matched}/${r.match.total} (${pct(r.match.rate)})` : "–"}</td><td class="r num">${r.trades} <span class="muted">(${r.closed} zamkn.)</span></td>
+        <td class="r num">${pct(r.win)}</td><td class="r num">${pct(r.be)}</td><td class="r num ${cls(r.mean_r)}">${fR(r.mean_r)}</td><td class="r num">${r.cost_r == null ? "–" : r.cost_r.toFixed(2) + "R"}</td>
+        <td class="r num">${r.id === "g" ? (r.fill ? `${r.fill.filled}/${r.fill.placed} (${pct(r.fill.rate)})` : "–") : '<span class="muted">rynek</span>'}</td></tr>`).join("");
+    const table = trows ? `<div class="card"><div class="card-head"><h3>Warianty Profesora obok siebie</h3><span class="spacer muted" style="font-size:12px">zamknięte transakcje, netto po kosztach</span></div>
+      <div class="table-wrap"><table><thead><tr><th>Wariant</th><th class="r">Zgodność z callami</th><th class="r">Transakcje</th><th class="r">Trafność</th><th class="r">Udział BE</th><th class="r">Śr. R netto</th><th class="r">Koszt / transakcję</th><th class="r">Wypełnienie limitów</th></tr></thead><tbody>${trows}</tbody></table></div></div>` : "";
     const rule = `<div class="muted" style="font-size:12px">Dopasowanie: ten sam symbol i kierunek, nasz sygnał w ±6 h od calla, nasze wejście lub ekstremum sweepu w strefie calla ± 0,25 × ATR(1h). Wynik calla: odtworzony na świecach 1m (brutto, bez kosztów); nasz wynik netto po kosztach.</div>`;
     if (!d.calls.length) {
-      this.el.querySelector(".page").innerHTML = `${head}<div class="grid grid-4">${tiles}</div>
+      this.el.querySelector(".page").innerHTML = `${head}<div class="grid grid-4">${tiles}</div>${table}
         <div class="card">${empty("Brak zapisanych calli", "Dodaj call: flowlevels calls add --ts 2026-11-27T15:07 --symbol BTC --side short --zone 97000-97400 --note \"...\"")}</div>${rule}`;
       return;
     }
@@ -1505,9 +1572,10 @@ const ComparePage = {
     const ours = (t) => (t ? `<span class="badge win" title="trade #${t.id}">✓</span> <span class="${cls(t.net_r)}">${t.status === "open" ? "otwarty" : fR(t.net_r)}</span>` : `<span class="muted">–</span>`);
     const rows = d.calls.slice().reverse().map((c) => {
       const f = (x) => fPx(c.symbol, x);
-      return `<tr><td class="num">${fTime(c.ts_utc)}</td><td><b>${short(c.symbol)}</b></td><td>${side(c.side === "long" ? 1 : -1)}</td>
+      return `<tr class="click call-row" data-cid="${c.id}" aria-expanded="false" title="Rozwiń kartę calla"><td class="num"><span class="caret">▸</span> ${fTime(c.ts_utc)}</td><td><b>${short(c.symbol)}</b></td><td>${side(c.side === "long" ? 1 : -1)}</td>
         <td class="num">${f(c.zone_low)} – ${f(c.zone_high)}</td><td class="r num">${f(c.entry)}</td><td class="r num">${f(c.sl)}</td><td class="r num">${f(c.tp)}</td><td>${his(c)}</td>
-        ${V.map((x) => `<td class="r num">${ours(c.match[x.id])}</td>`).join("")}<td class="text-2">${esc(c.note || "")}${c.source ? ` <span class="muted">· ${esc(c.source)}</span>` : ""}</td></tr>`;
+        ${V.map((x) => `<td class="r num">${ours(c.match[x.id])}</td>`).join("")}<td class="text-2">${esc(c.note || "")}${c.source ? ` <span class="muted">· ${esc(c.source)}</span>` : ""}</td></tr>
+        <tr class="call-card" data-for="${c.id}" hidden><td colspan="${9 + V.length}"><div class="call-body"></div></td></tr>`;
     }).join("");
     const pairs = d.calls.filter((c) => c.match[this.v]).map((c) => {
       const t = c.match[this.v];
@@ -1517,8 +1585,9 @@ const ComparePage = {
     const um = (d.unmatched[this.v] || []).slice().reverse().map((t) => `<tr class="click" data-id="${t.id}"><td class="num">${fTime(t.entry_ts)}</td><td><b>${short(t.symbol)}</b></td><td>${side(t.direction)}</td>
       <td class="r num">${fPx(t.symbol, t.entry)}</td><td class="text-2">${t.status === "open" ? "otwarty" : exitLabel(t.exit_kind)}</td><td class="r num ${cls(t.net_r)}">${t.status === "open" ? "–" : fR(t.net_r)}</td></tr>`).join("");
     const sel = `<select class="select" id="cv" aria-label="Wariant">${V.map((x) => `<option value="${x.id}">${esc(x.label)}</option>`).join("")}</select>`;
-    this.el.querySelector(".page").innerHTML = `${head}<div class="grid grid-4">${tiles}</div>
-      <div class="card"><div class="card-head"><h3>Calle (${d.calls.length})</h3></div>
+    this.destroy();
+    this.el.querySelector(".page").innerHTML = `${head}<div class="grid grid-4">${tiles}</div>${table}
+      <div class="card"><div class="card-head"><h3>Calle (${d.calls.length})</h3><span class="spacer muted" style="font-size:12px">kliknij wiersz: karta calla i wykres 1m</span></div>
         <div class="table-wrap"><table><thead><tr><th>Call (UTC)</th><th>Symbol</th><th>Strona</th><th>Strefa</th><th class="r">Wejście</th><th class="r">SL</th><th class="r">TP</th><th>Wynik calla</th>${V.map((x) => `<th class="r">${vtag(x.id, "", x.color)}</th>`).join("")}<th>Notatka</th></tr></thead><tbody>${rows}</tbody></table></div></div>
       <div class="card"><div class="card-head"><h3>Wariant</h3><span class="spacer"></span>${sel}</div>
         <div class="grid grid-2">
@@ -1529,10 +1598,141 @@ const ComparePage = {
     cv.value = this.v;
     cv.addEventListener("change", (e) => { this.v = e.target.value; LS.set("cmp_v", this.v); this.refresh(); });
     this.el.querySelectorAll("tr[data-id]").forEach((r) => r.addEventListener("click", () => { location.hash = `#/trades/${r.dataset.id}`; }));
+    this.el.querySelectorAll("tr.call-row").forEach((r) => r.addEventListener("click", () => this.toggleCard(r)));
+    for (const cid of this.openCards || []) {
+      const r = this.el.querySelector(`tr.call-row[data-cid="${cid}"]`);
+      if (r) this.toggleCard(r, true);
+    }
     flash(this.el);
   },
-  destroy() {},
+  // Expandable call card (D-068 Part A): the annotator's features at the call time and a 1m
+  // chart 3 h before / after it (POIs, session VAH / POC / VAL, sweep, entry / SL / TP, 1m CVD).
+  async toggleCard(row, force = false) {
+    const cid = Number(row.dataset.cid);
+    const tr = this.el.querySelector(`tr.call-card[data-for="${cid}"]`);
+    if (!tr) return;
+    this.openCards = this.openCards || new Set();
+    const open = force || tr.hidden;
+    tr.hidden = !open;
+    row.setAttribute("aria-expanded", String(open));
+    row.querySelector(".caret").textContent = open ? "▾" : "▸";
+    if (!open) { this.openCards.delete(cid); this.dropCharts(cid); return; }
+    this.openCards.add(cid);
+    const body = tr.querySelector(".call-body");
+    body.innerHTML = skel(260);
+    let d;
+    try { d = await api(`/api/calls/${cid}/chart`); } catch (e) {
+      body.innerHTML = errorCard(e, () => this.toggleCard(row, true));
+      return;
+    }
+    if (tr.hidden || !this.el?.isConnected) return;
+    // the card spans the visible table width (the table itself may scroll sideways)
+    const wrap = tr.closest(".table-wrap");
+    const off = body.getBoundingClientRect().left - wrap.getBoundingClientRect().left + wrap.scrollLeft; // natural left inside the table
+    const pad = parseFloat(getComputedStyle(tr.firstElementChild).paddingLeft);
+    body.style.left = `${pad}px`; // sticky: stays in view while the table scrolls sideways
+    body.style.width = `${Math.max(260, wrap.clientWidth - Math.max(off, pad) - pad)}px`;
+    body.innerHTML = callCardHtml(d) + `<div class="call-chart"><div class="chart-el" id="cc${cid}"></div></div><div class="cvd-head"><span class="cvd-title">CVD 1m (Binance perp)</span><span class="muted" style="font-size:12px">od pierwszej świecy wykresu</span></div><div class="cvd-wrap call-cvd"><div class="chart-el" id="cv${cid}"></div></div>`;
+    this.drawCall(cid, d);
+  },
+  drawCall(cid, d) {
+    this.dropCharts(cid);
+    const el = this.el.querySelector(`#cc${cid}`), ev = this.el.querySelector(`#cv${cid}`);
+    if (!el || !d.bars.length) return;
+    const c = d.call, card = d.card || {}, sym = c.symbol, dir = c.side === "long" ? 1 : -1;
+    const ch = baseChart(el);
+    const s = candles(ch, sym, c.entry ?? c.zone_high);
+    s.applyOptions({ priceLineVisible: false });
+    const bars = d.bars.map((b) => ({ time: b[0], open: b[1], high: b[2], low: b[3], close: b[4] }));
+    s.setData(bars);
+    const ts = bars.map((b) => b.time);
+    const bands = new Bands(), labels = new PaneLabels();
+    s.attachPrimitive(bands); s.attachPrimitive(labels);
+    const items = [];
+    const line = (price, name, color, style, prio = 3, fg = token("--bg"), bg = color) => {
+      if (price == null) return;
+      priceLine(s, price, color, "", style, false, 1);
+      items.push({ price, name, text: fPx(sym, price), bg, fg, lc: color, prio, clamp: true });
+    };
+    line(c.entry, "wejście", token("--text"), 0);
+    line(c.sl, "SL", token("--red"), 0);
+    line(c.tp, "TP", token("--green"), 0);
+    const sp = card.session_profile || d.session_vp;
+    if (sp) for (const [k, name, st] of [["vah", "sesja VAH", 2], ["poc", "sesja POC", 0], ["val", "sesja VAL", 2]]) line(sp[k], name, token("--session-vp"), st, 1, token("--session-vp"), token("--surface-3"));
+    const sw = (card.sweeps || {})["1m"] || (card.sweeps || {})["5m"];
+    if (sw) line(sw.swing, `swing ${sw.tf}`, token("--muted"), 1, 1, token("--text-2"), token("--surface-3"));
+    labels.set(items, el.clientWidth < 560);
+    const tsec = (str) => (str ? Math.floor(Date.parse(str.replace(" ", "T") + ":00Z") / 1000) : null);
+    const zoneBands = [{ ...poiBand({ kind: "call", dir, near: dir < 0 ? c.zone_low : c.zone_high, far: dir < 0 ? c.zone_high : c.zone_low, state: "fresh", from: ts[0], to: null }), label: "strefa calla" }];
+    // POIs within 0.5 ATR at the call: fresh ones as zones, touched ones faded (to the touch)
+    for (const z of (card.pois_near || []).filter((x) => x.low != null).slice(0, 8)) {
+      const zd = z.side === "demand" ? 1 : -1, near = zd > 0 ? z.high : z.low, far = zd > 0 ? z.low : z.high;
+      const from = Math.max(ts[0], tsec(z.created) || ts[0]);
+      zoneBands.push(z.fresh
+        ? { ...poiBand({ kind: z.kind, dir: zd, near, far, state: "fresh", from, to: null }) }
+        : usedBand({ dir: zd, near, far, created: from * 1000, changed: (tsec(z.first_touch) || ts[ts.length - 1]) * 1000 }));
+    }
+    bands.set(zoneBands, ts);
+    const mk = [{ time: Math.floor(d.t / 60) * 60, position: dir > 0 ? "belowBar" : "aboveBar", shape: dir > 0 ? "arrowUp" : "arrowDown", color: dir > 0 ? token("--green") : token("--red"), text: "call", size: 1.3 }];
+    if (sw && tsec(sw.extreme_ts)) mk.push({ time: tsec(sw.extreme_ts), position: dir > 0 ? "belowBar" : "aboveBar", shape: "square", color: token("--amber"), text: "sweep", size: 0.8 });
+    s.setMarkers(mk.filter((m) => m.time >= ts[0] && m.time <= ts[ts.length - 1]).sort((a, b) => a.time - b.time));
+    const cv = baseChart(ev, { timeScale: { visible: false } });
+    cv.applyOptions({ handleScale: false, handleScroll: false });
+    const base = cv.addLineSeries({ color: "rgba(0,0,0,0)", lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    base.setData(ts.map((t) => ({ time: t, value: 0 })));
+    const ln = cv.addLineSeries({ color: token("--cvd-perp"), lineWidth: 2, priceLineVisible: false, priceFormat: { type: "custom", minMove: 1e-9, formatter: fmtQty } });
+    ln.setData(d.cvd.map(([t, v]) => ({ time: t, value: v })));
+    ch.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (r) cv.timeScale().setVisibleLogicalRange(r); });
+    const i0 = Math.max(0, ts.findIndex((x) => x >= d.t) - 90);
+    ch.timeScale().setVisibleLogicalRange({ from: i0, to: Math.min(ts.length - 1, i0 + 240) + 40 });
+    this.charts = this.charts || {};
+    this.charts[cid] = [ch, cv];
+  },
+  dropCharts(cid) {
+    for (const c of (this.charts || {})[cid] || []) c.remove();
+    if (this.charts) delete this.charts[cid];
+  },
+  destroy() {
+    for (const k of Object.keys(this.charts || {})) this.dropCharts(k);
+  },
 };
+
+// The annotator card of a call (docs/research/calls, `flowlevels calls annotate`).
+function callCardHtml(d) {
+  const cd = d.card;
+  if (!cd) return `<p class="muted note">Brak karty: uruchom <code>flowlevels calls annotate --id ${d.call.id}</code>.</p>`;
+  const sym = cd.symbol, f = (x) => (x == null ? "–" : fPx(sym, x));
+  const b = cd.bias || {}, vp = cd.session_profile || {}, pd = cd.premium_discount || {}, rk = cd.risk || {};
+  const sw = Object.values(cd.sweeps || {}).filter(Boolean);
+  const dv = (cd.cvd_divergence || []).map((x) => `${x.res} Δ ${x.delta_sum == null ? "–" : fmtQty(x.delta_sum)} → ${x.divergence ? "dywergencja" : "brak"}`).join(" · ");
+  const dl = cd.deltas_before || {};
+  const dRow = (k, name) => (dl[k] ? `${name} ${["15m", "30m", "60m"].map((w) => (dl[k][w] ? fmtQty(dl[k][w].delta) : "–")).join(" / ")}` : "");
+  const vres = (v) => {
+    const rows = (cd.variants || {})[v];
+    if (!Array.isArray(rows) || !rows.length) return "–";
+    const oc = rows.filter((r) => r.outcome).map((r) => (r.outcome === "taken" ? `wejście${r.fill ? " " + r.fill : ""}` : r.outcome));
+    if (oc.length) return esc(oc.join(", "));
+    const last = rows[rows.length - 1];
+    return esc(last.first_fail ? `blokuje ${last.first_fail}` : "brak potwierdzenia");
+  };
+  const oc = cd.outcome_after || {};
+  const kv = (k, v) => `<div><span class="label">${k}</span><span class="v">${v}</span></div>`;
+  return `<div class="kv call-kv">
+    ${kv("Sesja", `${esc(cd.session)} · ${cd.min_after_london_open_end} min po końcu otwarcia Londynu · ${cd.min_after_ny_open} min od otwarcia NY`)}
+    ${kv("Bias D / 4H", `${b.daily_b1 > 0 ? "long" : b.daily_b1 < 0 ? "short" : "brak"} / ${b.h4_b1 > 0 ? "long" : b.h4_b1 < 0 ? "short" : "brak"}${b.h4_counter_move ? " (4H przeciw: setup)" : ""}`)}
+    ${kv("Zakres 1H", `${f(pd.range_low)} – ${f(pd.range_high)} · ${pd.zone === "premium" ? "premium" : pd.zone === "discount" ? "discount" : "–"} (${pd.entry_pos == null ? "–" : fPct(pd.entry_pos)})`)}
+    ${kv("Profil sesji", `VAH ${f(vp.vah)} · POC ${f(vp.poc)} · VAL ${f(vp.val)} · kształt ${esc(vp.shape || "–")} · cena ${vp.price_vs_poc === "above" ? "nad" : "pod"} POC`)}
+    ${kv("POI w ±0,5 ATR", `${(cd.pois_near || []).length} (świeże ${(cd.pois_near || []).filter((z) => z.fresh).length}) · unieważnione pominięte ${cd.zones_invalidated_near ?? 0}`)}
+    ${kv("Sweep (30 min)", sw.length ? sw.map((x) => `${x.tf} ${f(x.swing)} → ${f(x.extreme)} (${x.size_bps} bps, ${esc((x.sweep_ts || "").slice(11))})`).join(" · ") : "brak")}
+    ${kv("CVD przy sweepie", dv || "–")}
+    ${kv("Delta 15/30/60 min", [dRow("binance_perp", "Binance perp"), dRow("perp_sum", "perp suma"), dRow("coinbase_spot", "Coinbase")].filter(Boolean).join(" · ") || "–")}
+    ${kv("Absorpcja", esc(cd.absorption || "brak"))}
+    ${kv("Stop / cel", rk.stop_bps == null ? "–" : `${rk.stop_bps.toFixed(0)} bps = ${rk.stop_atr?.toFixed(2)} × ATR · cel ${rk.target_r?.toFixed(2)}R`)}
+    ${kv("Koszt w R", rk.cost_r ? `taker/taker ${rk.cost_r.taker_taker.toFixed(2)} · maker/taker ${rk.cost_r.maker_taker.toFixed(2)} · maker/maker ${rk.cost_r.maker_maker.toFixed(2)}` : "–")}
+    ${kv("Warianty e / f / g", `${vres("e")} · ${vres("f")} · ${vres("g")}`)}
+    ${kv("Wynik (po callu)", `${esc(HIS[oc.status] || oc.status || "–")}${oc.mae_r != null ? ` · MAE ${oc.mae_r.toFixed(2)}R` : ""}${oc.minutes_to_tp != null ? ` · TP po ${oc.minutes_to_tp} min` : ""}${oc.be_touch_after_1r ? " · powrót do wejścia po +1R" : ""}`)}
+  </div>`;
+}
 
 // ------------------------------------------------------------------ router + live updates
 const PAGE_OBJ = { chart: ChartPage, positions: PositionsPage, trades: TradesPage, performance: PerformancePage, compare: ComparePage, health: HealthPage };

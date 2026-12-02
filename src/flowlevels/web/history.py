@@ -15,7 +15,7 @@ import polars as pl
 
 from flowlevels.strategies.method4 import make_bars
 
-LAZY_TFS = ("15m", "30m", "1h")
+LAZY_TFS = ("1m", "5m", "15m", "30m", "1h")  # 1m / 5m: BTC only (D-068)
 
 
 def bars_between(df: pl.DataFrame, step: int, start_s: int, before_s: int) -> list[list[float]]:

@@ -22,6 +22,7 @@ from tests.test_paper import CFG0, DAY, MIN, T0, FakeExchange, _engine, _klines
 HOUR = 60 * MIN
 M15 = 15 * MIN
 FROZEN = ["5f187deaebad", "4212db816bd3", "8d6c2744357c", "b4d08eeff602", "ed15b337d52e"]
+G_HASH = "741076df4992"  # variant g (D-068): not moved by the f / v2 sections
 
 
 def _with_taker(m: pl.DataFrame, seed: int) -> pl.DataFrame:
@@ -52,14 +53,15 @@ def test_variant_f_config() -> None:
     f = next(v for v in CFG0.paper.variants if v.id == "f")
     assert is_m8(f) and key_of(f) == "P8|v2" and f.trigger == "SFP2"
     assert label_of("f") == "f — Profesor v2"
-    assert [rules_hash(CFG0, v) for v in CFG0.paper.variants] == [*FROZEN, "bf7291f9c639"]
+    hashes = [rules_hash(CFG0, v) for v in CFG0.paper.variants]
+    assert hashes == [*FROZEN, "bf7291f9c639", G_HASH]
     h = rules_hash(CFG0, f)
     # f moves with its own section and with the shared ITERATION-8 rules ...
     v2 = CFG0.iteration8v2.model_copy(update={"confirm_minutes": 60})
     c2 = CFG0.model_copy(update={"iteration8v2": v2})
     assert rules_hash(c2, f) != h
     # ... but e and a-d do not move with the new section
-    assert [rules_hash(c2, v) for v in CFG0.paper.variants if v.id != "f"] == FROZEN
+    assert [rules_hash(c2, v) for v in CFG0.paper.variants if v.id != "f"] == [*FROZEN, G_HASH]
     i8 = CFG0.iteration8.model_copy(update={"stop_k_atr": 0.2})
     assert rules_hash(CFG0.model_copy(update={"iteration8": i8}), f) != h
     # statistics / matching fields are not rules

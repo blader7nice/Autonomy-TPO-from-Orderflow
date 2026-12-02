@@ -44,6 +44,7 @@ VARIANT = {
     "d": "#f1f5f9",
     "e": "#f59e0b",
     "f": "#bef264",
+    "g": "#f9a8d4",  # D-068: light orchid, validated against a-f, chart and CVD colours
 }
 DPI = 100
 M30, H1, H4, DAY = m4.M30, m4.H1, m4.H4, m4.DAY
@@ -114,9 +115,10 @@ def render_setup(
     trades: list[dict[str, Any]],
     events: list[ExitEvent] | None = None,
     hours: int = 48,
+    step: int = M30,
 ) -> str:
     """One chart for one setup (all variants that entered on the same bar); `events` adds the
-    exit markers. Returns the PNG path."""
+    exit markers. `step` = bar size (30m; 1m for variant g, D-068). Returns the PNG path."""
     plt = _plt()
     import polars as pl
     from matplotlib.lines import Line2D
@@ -129,18 +131,20 @@ def render_setup(
     entry_ts = int(t0["entry_ts"])
     # the chart ends at the message's moment, also when it was detected late (backfill):
     # entry -> the detection minute after the entry, exit -> the close of the exit bar
-    until = entry_ts + 60_000 if not events else max(e.ts for e in events) // M30 * M30 + M30
+    until = entry_ts + 60_000 if not events else max(e.ts for e in events) // step * step + step
     end = min(int(ctx.end), until)
-    t_lo = min(end - hours * H1, entry_ts - 8 * H1) // M30 * M30
+    lead = 8 * H1 if step >= M30 else max(entry_ts - int(t0.get("a_ts") or entry_ts) + 45 * 60_000,
+                                          90 * 60_000)  # fmt: skip
+    t_lo = min(end - hours * H1, entry_ts - lead) // step * step
     m = ctx.m.filter((pl.col("minute_ts") >= t_lo) & (pl.col("minute_ts") < end))
-    b = m4.make_bars(m, M30)
+    b = m4.make_bars(m, step)
     ts, o, h, lo, c = b.ts, b.o, b.h, b.l, b.c
     n = len(ts)
     if n == 0:
-        raise ValueError("no 30m bars in the chart window")
+        raise ValueError("no bars in the chart window")
 
     def xp(t: int) -> float:
-        return float((t - int(ts[0])) / M30 - 0.5)
+        return float((t - int(ts[0])) / step - 0.5)
 
     fig = plt.figure(figsize=(10.8, 10.8), dpi=DPI, facecolor=BG)
     ax = fig.add_axes((0.105, 0.115, 0.66, 0.745), facecolor=BG)
@@ -181,9 +185,14 @@ def render_setup(
     ticks, labels = [], []
     for k, t in enumerate(ts):
         u = notify.local(int(t))
-        if u.minute == 0 and u.hour in (0, 12):
+        if step >= M30 and u.minute == 0 and u.hour in (0, 12):
             ticks.append(k - 0.5)
             labels.append(u.strftime("%d.%m") if u.hour == 0 else "12:00")
+        elif step < M30 and u.minute % (60 if n > 240 else 30) == 0:
+            ticks.append(k - 0.5)
+            labels.append(
+                u.strftime("%d.%m") if (u.hour, u.minute) == (0, 0) else u.strftime("%H:%M")
+            )
     ax.set_xticks(ticks, labels)
     for t in ticks:
         ax.axvline(t, color=TEXT, alpha=0.04, lw=1, zorder=0)
@@ -255,10 +264,10 @@ def render_setup(
     # ---- exit markers (one per price / kind, letters of the variants)
     marks: dict[tuple[str, float, int], list[str]] = {}
     for ev in events or []:
-        marks.setdefault((ev.kind, ev.price, ev.ts // M30), []).append(str(ev.trade["variant"]))
+        marks.setdefault((ev.kind, ev.price, ev.ts // step), []).append(str(ev.trade["variant"]))
     names = {"tp1": "TP1", "tp2": "TP2", "trail": "trail", "stop": "SL", "time": "czas"}
     for (kind, price, bar), vs in marks.items():
-        x = xp(bar * M30 + M30 // 2)
+        x = xp(bar * step + step // 2)
         good = d * (price - float(t0["entry"])) > 0
         ax.plot([x], [price], marker="X", ms=22, color=GREEN if good else RED, mec=TEXT,
                 mew=1.5, zorder=8)  # fmt: skip
@@ -319,8 +328,9 @@ def render_setup(
 
     # ---- title strip + subtitle + legend
     head = "Wyjścia" if events else None
-    when = until // M30 * M30 if events else entry_ts
-    title = f"{pair(str(t0['symbol']))} · {side(d)} · 30m · {_when(when)}"
+    when = until // step * step if events else entry_ts
+    tf = f"{step // 60_000}m" if step < H1 else f"{step // H1}h"
+    title = f"{pair(str(t0['symbol']))} · {side(d)} · {tf} · {_when(when)}"
     fig.add_artist(Rectangle((0, 0.925), 1, 0.075, transform=fig.transFigure, fc=SURF, lw=0))
     fig.add_artist(Rectangle((0, 0.925), 0.012, 0.075, transform=fig.transFigure,
                              fc=RED if d < 0 else GREEN, lw=0))  # fmt: skip

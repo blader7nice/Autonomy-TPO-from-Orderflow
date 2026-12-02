@@ -250,3 +250,78 @@ def match_rate_line(store: Store, cfg: AppConfig, variant: str = "e") -> str:
         f"Zgodność wariantu {variant} z callami Profesora: {r['matched']}/{r['total']} "
         f"({100 * r['rate']:.0f}%)"
     )
+
+
+# --------------------------------------------------------------------------- e / f / g table
+
+TABLE_VARIANTS = ("e", "f", "g")
+PLACED_EXCLUDE = ("no_target", "order_live")  # variant g signal outcomes with no order placed
+
+
+def variant_table(store: Store, cfg: AppConfig, cmp: Comparison | None = None,
+                  variants: tuple[str, ...] = TABLE_VARIANTS) -> list[dict[str, Any]]:  # fmt: skip
+    """Side-by-side figures of the Profesor variants (active ledgers): match rate vs the calls,
+    trades, win rate and BE share of closed trades, mean net R and mean cost in R per closed
+    trade, and the limit fill rate (variant g: filled orders / placed orders)."""
+    cmp = cmp or compare(store, cfg)
+    vers = {v["variant"]: v for v in store.versions()}
+    out = []
+    for vid in variants:
+        v = vers.get(vid)
+        if v is None:
+            if any(x.id == vid for x in cfg.paper.variants):  # configured, ledger not started
+                out.append({"id": vid, "inactive": True, "match": None, "trades": 0, "closed": 0,
+                            "win": None, "be": None, "mean_r": None, "cost_r": None,
+                            "fill": None})  # fmt: skip
+            continue
+        ts = store.rows("SELECT status, net_r, cost_r, exit_kind FROM trades WHERE variant=? "
+                        "AND version=?", (vid, v["version"]))  # fmt: skip
+        cl = [t for t in ts if t["status"] == "closed" and t["net_r"] is not None]
+        fill = None
+        if vid == "g":
+            sig = store.rows("SELECT outcome FROM signals WHERE variant=? AND version=?",
+                             (vid, v["version"]))  # fmt: skip
+            placed = [x for x in sig if x["outcome"] not in PLACED_EXCLUDE]
+            if placed:
+                filled = sum(1 for x in placed if x["outcome"] != "not_filled")
+                fill = {"filled": filled, "placed": len(placed), "rate": filled / len(placed)}
+        r = cmp.rates.get(vid) or {"matched": 0, "total": len(cmp.calls), "rate": None}
+        out.append({
+            "id": vid, "key": v["key"], "match": r, "trades": len(ts), "closed": len(cl),
+            "win": sum(1 for t in cl if t["net_r"] > 0) / len(cl) if cl else None,
+            "be": sum(1 for t in cl if t["exit_kind"] == "tp1+be") / len(cl) if cl else None,
+            "mean_r": sum(t["net_r"] for t in cl) / len(cl) if cl else None,
+            "cost_r": (sum(t["cost_r"] for t in cl if t["cost_r"] is not None) / len(cl)
+                       if cl else None),
+            "fill": fill,
+        })  # fmt: skip
+    return out
+
+
+def table_lines(rows: list[dict[str, Any]]) -> list[str]:
+    """One Polish line per variant for the weekly Telegram summary."""
+    from flowlevels.paper.variants import label_of
+
+    def pct(x: float | None) -> str:
+        return "–" if x is None else f"{100 * x:.0f}%"
+
+    out = []
+    for r in rows:
+        if r.get("inactive"):
+            out.append(f"{label_of(r['id'])}: jeszcze nie działa (silnik nie uruchomiony ponownie)")
+            continue
+        m = r["match"]
+        line = (f"{label_of(r['id'])}: zgodność z callami {m['matched']}/{m['total']} "
+                f"({pct(m['rate'])}) · transakcje {r['trades']} (zamknięte {r['closed']}) · "
+                f"trafność {pct(r['win'])} · BE {pct(r['be'])} · śr. "
+                + ("–" if r["mean_r"] is None else f"{r['mean_r']:+.2f}R")
+                + " netto · koszt "
+                + ("–" if r["cost_r"] is None else f"{r['cost_r']:.2f}R")
+                + "/transakcję")  # fmt: skip
+        if r["id"] == "g":
+            f = r["fill"]
+            line += " · wypełnienie limitów " + (
+                "–" if f is None else f"{f['filled']}/{f['placed']} ({pct(f['rate'])})"
+            )
+        out.append(line)
+    return out

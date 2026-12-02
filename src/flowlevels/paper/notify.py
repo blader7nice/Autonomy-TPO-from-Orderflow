@@ -148,6 +148,7 @@ TRIGGERS = {
     "T1": "wybicie 15m i powrót",
     "SFP": "SFP 15m + orderflow + zmiana struktury 5m",
     "SFP2": "SFP 15m (płynność) + orderflow + zmiana struktury 15m",
+    "P1M": "POI przy VAH/VAL sesji + sweep 1m + dywergencja CVD + zmiana struktury 1m (limit)",
 }
 EXIT_ICONS = {
     "tp1": "✅ TP1",

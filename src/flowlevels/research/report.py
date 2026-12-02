@@ -50,11 +50,14 @@ def apply_costs(
     trades: pl.DataFrame, cfg: AppConfig, only: tuple[str, ...] | None = None
 ) -> pl.DataFrame:
     """Add net_r_<scenario> and bps_<scenario> for every cost scenario (or `only` those),
-    valid trades only."""
+    valid trades only. Trades carrying per-leg columns (variant g, D-068: `entry_maker`,
+    `x1_maker`, `x2_maker`, `tp1_frac`) are costed per leg: maker entry without slippage, a
+    limit exit leg at the maker fee without slippage, any other leg taker + slippage."""
     t = trades.filter(pl.col("valid"))
     sym_bucket = {s: cfg.symbol(s).bucket for s in cfg.symbols}
     sym_tick = {s: i.tick for s, i in cfg.costs.execution_instruments.items()}
     cols = []
+    legs = {"x1_maker", "x2_maker", "tp1_frac", "entry_maker"} <= set(t.columns)
     for name, sc in cost_scenarios(cfg).items():
         if only is not None and name not in only:
             continue
@@ -66,10 +69,19 @@ def apply_costs(
             * ss.amount
         )
         d = pl.col("direction").cast(pl.Float64)
-        e_fill = pl.col("entry") + d * (0.0 if sc["maker_entry"] else 1.0) * slip
-        x_fill = pl.col("exit_px") - d * slip
-        fe = fp.maker_fee if sc["maker_entry"] else fp.taker_fee
-        net = d * (x_fill - e_fill) - fe * e_fill - fp.taker_fee * x_fill
+        if legs:  # variant g (D-068): maker limit entry, each exit leg maker (limit) or taker
+            fr = pl.col("tp1_frac")
+            net = d * -pl.col("entry") - fp.maker_fee * pl.col("entry")
+            for w, px, mk in ((fr, "x1_px", "x1_maker"), (1 - fr, "x2_px", "x2_maker")):
+                maker = pl.col(mk).cast(pl.Boolean)
+                xf = pl.col(px) - d * pl.when(maker).then(0.0).otherwise(slip)
+                fee = pl.when(maker).then(fp.maker_fee).otherwise(fp.taker_fee)
+                net = net + w * (d * xf - fee * xf)
+        else:
+            e_fill = pl.col("entry") + d * (0.0 if sc["maker_entry"] else 1.0) * slip
+            x_fill = pl.col("exit_px") - d * slip
+            fe = fp.maker_fee if sc["maker_entry"] else fp.taker_fee
+            net = d * (x_fill - e_fill) - fe * e_fill - fp.taker_fee * x_fill
         cols += [
             (net / pl.col("r_unit")).alias(f"net_r_{name}"),
             (net / pl.col("entry") * 1e4).alias(f"bps_{name}"),

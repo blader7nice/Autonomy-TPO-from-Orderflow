@@ -150,9 +150,15 @@ def symbol_payloads(ctx: m5.Context, n_bars: int) -> dict[str, dict[str, Any]]:
 def trade_payload(ctx: m5.Context, t: dict[str, Any]) -> dict[str, Any]:
     """Chart of one trade with every rule element (trigger timeframe bars)."""
     step = int(t["trig_step"])
-    b = ctx.b15 if step == m4.M15 else ctx.b30
-    a = int(t["a_ts"]) - (30 if step == m4.M15 else 48) * m4.H1
-    z = min(int(t.get("exit_ts") or ctx.end) + 6 * m4.H1, ctx.end)
+    if step == m4.MIN:  # variant g (D-068): 1m bars around the sweep
+        p1 = ctx.path
+        b = m4.Bars(m4.MIN, p1.ts, p1.open, p1.high, p1.low, p1.close)
+        a = int(t["a_ts"]) - 3 * m4.H1
+        z = min(int(t.get("exit_ts") or ctx.end) + m4.H1, ctx.end)
+    else:
+        b = ctx.b15 if step == m4.M15 else ctx.b30
+        a = int(t["a_ts"]) - (30 if step == m4.M15 else 48) * m4.H1
+        z = min(int(t.get("exit_ts") or ctx.end) + 6 * m4.H1, ctx.end)
     i0, i1 = np.searchsorted(b.ts, [a, z])
     bars = [
         [int(ts) // 1000, float(o), float(h), float(lo), float(c)]
@@ -165,8 +171,13 @@ def trade_payload(ctx: m5.Context, t: dict[str, Any]) -> dict[str, Any]:
         kind, rest = p.split(":")
         near, far = (float(v) for v in rest.split("/"))
         pois.append({"kind": kind, "near": near, "far": far})
+    extra: dict[str, Any] = {}
+    if step == m4.MIN:
+        extra = {k: _num(float(t[k])) for k in ("vah", "poc", "val", "mss_level", "be_px")
+                 if t.get(k) is not None}  # fmt: skip
     return {
-        "tf": "15m" if step == m4.M15 else "30m",
+        **extra,
+        "tf": {m4.MIN: "1m", m4.M15: "15m"}.get(step, "30m"),
         "bars": bars,
         "ema4": ema_closed(ctx.b4, ctx.ema4, ctx.end, a),
         "emad": ema_closed(ctx.bd, ctx.emad, ctx.end, a),

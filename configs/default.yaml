@@ -437,6 +437,36 @@ iteration8v3:
   min_ci_lower_r: -0.1
   prior_configs: 90          # cumulative in-sample configurations before P8|v3
 
+# ---- Paper variant g "Profesor 1m" = P9|g (DECISIONS D-068, pre-registered 2026-12-02 before any
+# code): daily bias -> 1h / 30m / 4H / D zone at the session VAH / VAL -> 1m sweep + 1m CVD
+# divergence + 1m structure shift -> limit retest entry. Only g's rule hash reads this section.
+iteration9:
+  symbols: [BTCUSDT]
+  session_start_min: 420     # fills 07:00 <= t < 20:00 UTC
+  session_end_min: 1200
+  weekend_block_from_min: 6840  # Fri 18:00 UTC (minutes after Monday 00:00 UTC) -> Sunday end
+  max_trades_per_day: 1      # per UTC day of the fill
+  profile_anchor_min: 810    # session volume profile from 13:30 UTC of the previous UTC day
+  profile_row: 10.0          # volume-profile row = BTC bucket (USD)
+  zone_timeframes: [1h, 30m, 4h, 1d]
+  zone_max_age_days: 7
+  zone_vah_tol_k_atr: 0.25   # zone overlaps session VAH (short) / VAL (long) +/- 0.25 x ATR(1h)
+  swing_fractal_n: 3         # 1m fractal 3/3
+  swing_max_age_min: 60      # swept 1m swing formed within the last 60 min
+  shift_minutes: 15          # 1m structure shift within 15 min after the sweep
+  limit_valid_minutes: 15    # limit at the broken swing valid 15 min after the shift
+  fill_through_ticks: 1      # filled only if traded through by >= 1 tick (queue-safe)
+  stop_ticks: 2              # stop = sweep extreme + max(2 ticks, 0.05 x ATR(1h))
+  stop_k_atr: 0.05
+  stop_floor_cost_mult: 2.0  # stop distance >= 2 x (maker + taker cost)
+  tp1_min_r: 3.0             # TP1 = first of {1m / 5m swing, session POC, session VAL} >= 3 R
+  tp1_fraction: 0.5
+  target_fractal_n: 3
+  htf_runner_days: 150       # runner may also target 4H / D HTF zones created in the last 150 days
+  time_stop_utc_min: 1200    # time stop 20:00 UTC or 8 h after the fill, whichever first
+  time_stop_minutes: 480
+  prior_configs: 91          # cumulative in-sample configurations before P9|g (-> 92)
+
 paper:
   variants:
     - {id: a, trigger: T2, stop: far, k: 0.5, exit2: trail}
@@ -448,6 +478,8 @@ paper:
     - {id: e, trigger: SFP, stop: sweep, k: 0.1, exit2: be}
     # P8|v2 (iteration8 + iteration8v2 sections, D-062): "f — Profesor v2"
     - {id: f, trigger: SFP2, stop: sweep, k: 0.1, exit2: be}
+    # P9|g (iteration9 section, D-068): "g — Profesor 1m", BTCUSDT only, 1m trigger, limit entry
+    - {id: g, trigger: P1M, stop: sweep, k: 0.05, exit2: be}
   backtest:            # A+B, default costs (reference run 20261127T211931Z-paperref-a086f3e1, D-046)
     a: {n: 218, exp_r: -0.0790, exp_bps: -7.73, win_rate: 0.3991, source: "A+B in-sample, run 20261127T211931Z-paperref"}
     b: {n: 216, exp_r: -0.1095, exp_bps: -7.28, win_rate: 0.3843, source: "A+B in-sample, run 20261127T211931Z-paperref"}
@@ -455,6 +487,7 @@ paper:
     d: {n: 144, exp_r: -0.2300, exp_bps: -12.60, win_rate: 0.3542, source: "A+B in-sample, run 20261127T211931Z-paperref"}
     e: {n: 33, exp_r: 0.3713, exp_bps: 29.99, win_rate: 0.4848, source: "A+B in-sample, run 20261130T140052Z-iter8 (P8|primary, D-056)"}
     f: {n: 572, exp_r: -0.1839, exp_bps: -17.78, win_rate: 0.4143, source: "A+B in-sample, run 20261201T154259Z-iter8v2 (P8|v2, D-063, informational)"}
+    g: {n: 78, exp_r: -0.4670, exp_bps: -10.30, win_rate: 0.1795, source: "A+B in-sample, run 20261202T151145Z-iter9 (P9|g, D-068, informational)"}
   poll_offset_s: 3.0         # poll REST klines this many seconds after each minute
   poll_limit: 5              # klines per poll (REST weight 1)
   poll_retries: 3            # re-polls in the same minute when another symbol already shows a newer

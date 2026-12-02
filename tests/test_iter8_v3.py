@@ -27,7 +27,7 @@ def _rows(seed: int, cfg: Any) -> tuple[Any, list[dict[str, Any]], pl.DataFrame]
 
 def test_v3_section_moves_no_variant_hash() -> None:
     hashes = [rules_hash(CFG0, v) for v in CFG0.paper.variants]
-    assert hashes == [*FROZEN, "bf7291f9c639"]
+    assert hashes == [*FROZEN, "bf7291f9c639", "741076df4992"]  # e, f, g (D-068)
     v3 = CFG0.iteration8v3.model_copy(update={"min_bars_between": 5, "second_sweep_from_min": 0})
     c2 = CFG0.model_copy(update={"iteration8v3": v3})
     assert [rules_hash(c2, v) for v in CFG0.paper.variants] == hashes

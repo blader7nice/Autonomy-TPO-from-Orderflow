@@ -36,10 +36,11 @@ from flowlevels.paper import charts, notify, tgcharts
 from flowlevels.paper.feed import MIN, Fetch, KlineFeed
 from flowlevels.paper.stats import iso_week, variant_stats
 from flowlevels.paper.store import Store, now_ms
-from flowlevels.paper.variants import grid_of, is_m8, key_of, rules_hash
+from flowlevels.paper.variants import grid_of, is_custom, is_m8, is_m9, key_of, rules_hash
 from flowlevels.research.report import apply_costs
 from flowlevels.strategies import method5 as m5
 from flowlevels.strategies import method8 as m8
+from flowlevels.strategies import method9 as m9
 
 log = logging.getLogger(__name__)
 DAY = 86_400_000
@@ -289,8 +290,8 @@ class Engine:
             return None
         end = f.last_ts + MIN
         groups: dict[tuple[int, int, str], list[Ledger]] = {}
-        for lg in self.ledgers:  # method5 (a-d), ITERATION-8 e and f: never one context together
-            kind = lg.key if is_m8(lg.variant) else ""
+        for lg in self.ledgers:  # method5 (a-d), e, f, g (D-068): never one context together
+            kind = lg.key if is_custom(lg.variant) else ""
             groups.setdefault((lg.anchor, lg.run_start, kind), []).append(lg)
         bias = None
         self.pending = []
@@ -306,10 +307,15 @@ class Engine:
         bias = None
         for (anchor, run_start, kind), lgs in groups.items():
             p8 = bool(kind)
+            if kind == m9.KEY and s not in self.cfg.iteration9.symbols:
+                continue  # variant g: BTCUSDT only (D-068)
             m = f.df.filter(pl.col("minute_ts") >= anchor)
             sig: list[dict[str, Any]] = []
             ctx: m5.Context
-            if p8:  # variant e (P8|primary, D-055) or f (P8|v2, D-062)
+            if kind == m9.KEY:  # variant g (P9|g, D-068): 1m trigger, limit entry
+                ctx = m9.prepare(m, run_start, end, self.cfg, s)
+                rows = m9.trades(ctx, self.cfg, sig)
+            elif p8:  # variant e (P8|primary, D-055) or f (P8|v2, D-062)
                 ctx = m8.prepare(m, run_start, end, self.cfg, s)
                 rows = m8.trades(ctx, self.cfg, [m8.SPEC_BY_KEY[kind]], sig)
             else:
@@ -528,6 +534,9 @@ class Engine:
         if not self.tg.enabled:
             return None  # queued as 'disabled', never sent: no chart needed
         try:
+            if any(str(r.get("trigger")) == m9.TRIGGER for r in recs):  # g: 1m bars (D-068)
+                return tgcharts.render_setup(self.tg_dir / f"{name}.png", ctx, recs, events,
+                                             hours=3, step=MIN)  # fmt: skip
             return tgcharts.render_setup(self.tg_dir / f"{name}.png", ctx, recs, events)
         except Exception as exc:  # a chart must never block the message
             log.warning("telegram chart failed: %s", exc)
@@ -558,6 +567,7 @@ class Engine:
     ) -> str | None:
         from flowlevels.research.iter5 import chart_trade
         from flowlevels.research.iter8 import chart_trade8
+        from flowlevels.research.iter9 import chart_trade9
 
         self.charts_dir.mkdir(parents=True, exist_ok=True)
         p = self.charts_dir / f"{lg.variant.id}-{lg.version}-{r['symbol']}-{r['entry_ts']}.png"
@@ -573,7 +583,9 @@ class Engine:
             f"{state}"
         )
         try:
-            if is_m8(lg.variant):
+            if is_m9(lg.variant):
+                chart_trade9(r, ctx.m, p, title)
+            elif is_m8(lg.variant):
                 chart_trade8(r, ctx.m, p, title)
             else:
                 chart_trade(r, ctx.m, self.cfg, p, title)
@@ -644,10 +656,10 @@ class Engine:
             except Exception as exc:
                 log.warning("weekly chart failed: %s", exc)
         extra = []
-        try:  # match rates of variants e and f against the logged Profesor calls (D-057)
-            from flowlevels.paper.calls import match_rate_line
+        try:  # variants e / f / g side by side, incl. the match rate vs the calls (D-057, D-068)
+            from flowlevels.paper.calls import table_lines, variant_table
 
-            extra += [match_rate_line(self.store, self.cfg, v) for v in ("e", "f")]
+            extra += table_lines(variant_table(self.store, self.cfg))
         except Exception as exc:
             log.warning("call match rate failed: %s", exc)
         self.store.notify(

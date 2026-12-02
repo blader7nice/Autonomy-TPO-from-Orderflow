@@ -50,7 +50,7 @@ def test_variant_e_config() -> None:
     assert is_m8(e) and key_of(e) == "P8|primary"
     assert label_of("e") == "e — Profesor (replika)" and label_of("a") == "a"
     # a-d keep their rule versions; e has its own, which moves with the iteration8 rules only
-    assert [rules_hash(CFG0, v) for v in CFG0.paper.variants if v.id not in "ef"] == [
+    assert [rules_hash(CFG0, v) for v in CFG0.paper.variants if v.id not in "efg"] == [
         "5f187deaebad", "4212db816bd3", "8d6c2744357c", "b4d08eeff602"
     ]  # fmt: skip
     h = rules_hash(CFG0, e)

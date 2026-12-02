@@ -8,8 +8,9 @@ import json
 from flowlevels.config import AppConfig, PaperVariant
 from flowlevels.strategies import method5 as m5
 
-LABELS = {"e": "e — Profesor (replika)", "f": "f — Profesor v2"}  # user-facing, Polish
+LABELS = {"e": "e — Profesor (replika)", "f": "f — Profesor v2", "g": "g — Profesor 1m"}  # Polish
 P8_KEYS = {"SFP": "P8|primary", "SFP2": "P8|v2"}  # trigger -> ITERATION-8 config key
+P9_KEYS = {"P1M": "P9|g"}  # trigger -> variant g "Profesor 1m" (D-068)
 
 
 def is_m8(v: PaperVariant) -> bool:
@@ -18,17 +19,29 @@ def is_m8(v: PaperVariant) -> bool:
     return v.trigger in P8_KEYS
 
 
+def is_m9(v: PaperVariant) -> bool:
+    """Variant g (`P9|g`, D-068): the 1m rule set of strategies/method9 (`iteration9`)."""
+    return v.trigger in P9_KEYS
+
+
+def is_custom(v: PaperVariant) -> bool:
+    """A variant with its own rule module (e, f, g), not a method5 grid."""
+    return is_m8(v) or is_m9(v)
+
+
 def label_of(variant_id: str) -> str:
     return LABELS.get(variant_id, variant_id)
 
 
 def grid_of(v: PaperVariant) -> m5.Grid:
-    if is_m8(v):
-        raise ValueError(f"variant {v.id} is an ITERATION-8 variant, not a method5 grid")
+    if is_custom(v):
+        raise ValueError(f"variant {v.id} has its own rule module, not a method5 grid")
     return m5.Grid(v.trigger, v.k, v.exit2, v.stop)
 
 
 def key_of(v: PaperVariant) -> str:
+    if is_m9(v):
+        return P9_KEYS[v.trigger]
     return P8_KEYS[v.trigger] if is_m8(v) else grid_of(v).key
 
 
@@ -55,6 +68,8 @@ def rule_inputs(cfg: AppConfig, v: PaperVariant) -> dict[str, object]:
                            "min_samples": fc.baseline_min_samples}  # fmt: skip
     if v.trigger == "SFP2":  # f only: e's inputs (and version) stay exactly as before
         out["iteration8v2"] = cfg.iteration8v2.model_dump(mode="json", exclude={"prior_configs"})
+    if is_m9(v):  # g only (D-068): a-f inputs (and versions) stay exactly as before
+        out["iteration9"] = cfg.iteration9.model_dump(mode="json", exclude={"prior_configs"})
     return out
 
 
@@ -64,4 +79,4 @@ def rules_hash(cfg: AppConfig, v: PaperVariant) -> str:
 
 
 def variant_grids(cfg: AppConfig) -> list[m5.Grid]:
-    return [grid_of(v) for v in cfg.paper.variants if not is_m8(v)]
+    return [grid_of(v) for v in cfg.paper.variants if not is_custom(v)]

@@ -16,12 +16,15 @@ only produce evidence for the owner's decision under the rules below. Plan and d
 | d | `T1\|k0.5\|lvl` | 15m sweep + close-back + candle | POI far edge − 0.5 × ATR(1h) | next structural level ("next") |
 | e | `P8\|primary` | "e — Profesor (replika)": ITERATION-8 primary rules (D-055) — premium / discount of the 1H dealing range, POI incl. naked POCs and weekly VWAP, 15m SFP, orderflow (CVD divergence or absorption) + 5m structure shift, market entry at the MSS close, 07:00–20:00 UTC, no weekend | sweep extreme + 0.1 × ATR(1h), floor 3 × round-trip cost | 50 % at TP1 (first target ≥ 1 R), stop to break-even + costs, runner to the next target or the 24 h time stop |
 | f | `P8\|v2` | "f — Profesor v2" (D-062): e's rules with a daily-only bias (daily close vs EMA50 + slope; 4H not used), liquidity levels (prior / current-day Asia 00–07, London 07–12, NY 13:30–20:00 UTC session highs / lows, prior-day and developing VAH / VAL) as POIs and SFP references, orderflow = perp delta from the sweep extreme to the entry (or e's divergence / absorption), 15m structure shift within 90 min, entry at that 15m close | as e | as e; targets also include the liquidity levels and fresh 4H / 1D HTF zone edges |
+| g | `P9\|g` | "g — Profesor 1m" (D-068 / D-069), **BTC only**, in this order: daily bias; session volume profile from 13:30 UTC of the previous day (shorts above the POC of a b-shape, longs below the POC of a P-shape); a 1h / 30m / 4H / D zone overlapping the session VAH (VAL) ± 0.25 × ATR(1h), with price inside; a 1m sweep of a 1m fractal swing (≤ 60 min old), 1m CVD divergence and a 1m structure shift within 15 min; then a **limit** order at the broken level for 15 min, filled only when traded through by 1 tick (maker). 07:00–20:00 UTC, no weekend, max 1 trade per UTC day | sweep extreme + max(2 ticks, 0.05 × ATR(1h)), floor 2 × (maker + taker cost) | 50 % at TP1 (first 1m / 5m liquidity or session POC / VAL ≥ 3 R), stop to break-even + fees, runner to the next level or HTF zone edge; time stop 20:00 UTC or 8 h |
 
 Variant e is a **fidelity check** against the replicated trader's calls (D-057), not a profit
 candidate: its in-sample backtest was INCONCLUSIVE (29 trades in A, D-056). Its orderflow needs
 the 1m taker-buy volume, kept by the feed since 2026-11-30 (REST kline field 9); for minutes stored
 before that it is unknown, so in its first ~13 h e cannot confirm a setup whose sweep leg started
 before the restart (no trade, never a guessed delta). The "Common" paragraph below is for a–d.
+
+Variant g's in-sample backtest is negative (A+B N 78, −0.467 R; fill rate 82–87 %, D-069) and informational only: g runs as an observation of the replicated 1m method. Its fill rate (filled / placed limit orders) is shown on Porównanie and in the weekly report.
 
 Common (a–d): 4H + daily EMA50 bias at entry, POIs = prior-day/week TPO levels + fresh H1/M30 zones
 (first test), stop never closer than max(0.5 × ATR(1h), 3 × round-trip cost), 50 % at TP1
