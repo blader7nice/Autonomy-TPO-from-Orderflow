@@ -349,3 +349,63 @@ def test_htf_bands_default_nearest_merged_labels_apart(server: tuple[str, Path])
     assert r["mergedTfs"] == "D + 4H" and r["d"] is True
     assert r["minGap"] >= 18  # one pill height (PH): merged or pushed apart, never overlapping
     assert live["bands"] <= 6
+
+
+LABELS = """() => {
+  const l = window.__chartLabels || {pills: [], boxes: []};
+  const bx = [...l.pills, ...l.boxes], ov = [];
+  for (let i = 0; i < bx.length; i++) for (let j = i + 1; j < bx.length; j++) {
+    const a = bx[i], b = bx[j];
+    const hit = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    if (hit) ov.push([a.text, b.text]);
+  }
+  return {view: l.view, pills: l.pills.length, boxes: l.boxes.length, overlaps: ov,
+          render: (window.__chartRender || {}).ms};
+}"""
+
+
+@needs_browser
+@pytest.mark.parametrize("tf", ["15m", "1h", "4h"])
+def test_simple_view_default_on_mobile_labels_apart(server: tuple[str, Path], tf: str) -> None:
+    """D-072: phones open in "widok prosty": at most 8 level labels, no text drawn on the price
+    pane overlaps another (pills, zone tags, session / divergence labels), render < 1 s; the
+    full view keeps every label apart too and the overlay layer raises no error."""
+    from playwright.sync_api import sync_playwright
+
+    from flowlevels.web.smoke import VIEWPORTS
+
+    url, _ = server
+    got = {}
+    with sync_playwright() as pw:
+        br = pw.chromium.launch(args=["--disable-gpu"])
+        for vp in ("mobile", "desktop"):
+            ctx = br.new_context(**VIEWPORTS[vp])
+            ctx.add_init_script(
+                f"localStorage.setItem('symbol','BTCUSDT');localStorage.setItem('tf','{tf}');"
+                "localStorage.setItem('ind', JSON.stringify({sesje: true, big: true, vrvp: true,"
+                " htfc: true, vwap: true, oi: true}));"
+            )
+            page = ctx.new_page()
+            errs: list[str] = []
+            page.on("pageerror", lambda e, a=errs: a.append(str(e)))
+            page.on("console", lambda m, a=errs: a.append(m.text) if m.type == "error" else None)
+            page.goto(f"{url}/#/chart")
+            page.wait_for_selector("#viewseg")
+            page.wait_for_timeout(2000)
+            got[vp] = page.evaluate(LABELS)
+            # leave the page and come back: the overlays bind to the new charts
+            page.goto(f"{url}/#/positions")
+            page.goto(f"{url}/#/chart")
+            page.wait_for_selector("#viewseg")
+            page.wait_for_timeout(1500)
+            got[vp]["errs"] = errs + [
+                t.strip() for t in page.locator(".error-card").all_inner_texts()
+            ]
+            ctx.close()
+        br.close()
+    m, d = got["mobile"], got["desktop"]
+    assert m["view"] == "prosty" and d["view"] == "pelny"
+    assert 0 < m["pills"] <= 8, m
+    assert m["overlaps"] == [] and d["overlaps"] == [], (m, d)
+    assert m["render"] is not None and m["render"] < 1000
+    assert m["errs"] == [] and d["errs"] == []

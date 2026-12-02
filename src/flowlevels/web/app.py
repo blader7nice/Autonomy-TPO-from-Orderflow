@@ -30,7 +30,7 @@ from flowlevels.paper.engine import clean, ledger_stats
 from flowlevels.paper.store import Store, now_ms
 from flowlevels.paper.variants import label_of
 from flowlevels.shadow import view as shadow_view
-from flowlevels.web import history, readout
+from flowlevels.web import history, overlays, readout
 
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
@@ -549,8 +549,7 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
                     cfg, symbol, df, end, cfg.paper.zone_history_days
                 )
                 rd["zones_days"] = cfg.paper.zone_history_days
-                if symbol in fine_syms:
-                    rd["session_vp"] = session_profile(symbol, df, end)
+                rd["session_vp"] = session_profile(symbol, df, end)  # every symbol (D-072)
             except Exception as exc:
                 log.warning("readout %s: %s", symbol, exc)
                 rd = {"error": type(exc).__name__}
@@ -612,6 +611,30 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
                     old = history.bars_between(df, ALL_MS[tf], max(start, fl[0]), times[0])
                     times = [int(b[0]) for b in old] + times
         return _j(shadow_view.cvd_payload(cfg, data_dir, symbol, ALL_MS[tf], times, mode, tail))
+
+    @app.get("/api/overlays/{symbol}/{tf}")
+    def overlays_(symbol: str, tf: str, start: int | None = None) -> JSONResponse:
+        """His indicators for the chart's bars (D-072, display only): volume for the VRVP,
+        VWAP + sigma, killzones, HTF candles, open interest, big trades, RSI, divergences.
+        With `start` (s), also for the lazily loaded older bars from there."""
+        if not known_tf(symbol, tf):
+            raise HTTPException(404, "unknown symbol or timeframe")
+        s = store()
+        pl_ = payload(s, symbol, tf)
+        anchor = verify.anchor_of(s)
+        if pl_ is None or anchor is None:
+            return _j({"empty": True})
+        times = [int(b[0]) for b in pl_[0]["bars"]]
+        df, _ = candles.get(symbol, anchor)
+        fl = floor_4h(s, symbol)
+        if start is not None and fl is not None and times and tf in history.LAZY_TFS:
+            old = history.bars_between(df, ALL_MS[tf], max(start, fl[0]), times[0])
+            times = [int(b[0]) for b in old] + times
+        if not times or not df.height:
+            return _j({"empty": True})
+        step = ALL_MS[tf]
+        end = min(times[-1] * 1000 + step, int(df["minute_ts"].max()) + MIN)  # type: ignore[arg-type]
+        return _j(overlays.payload(cfg, data_dir, symbol, tf, step, times, df, end))
 
     @app.get("/api/positions")
     def positions() -> JSONResponse:

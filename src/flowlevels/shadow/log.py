@@ -99,6 +99,9 @@ class ShadowDb:
             self.db.execute("PRAGMA journal_mode=WAL")
             self.db.execute("PRAGMA synchronous=NORMAL")
             self.db.executescript(SCHEMA)
+            from flowlevels.shadow.divergence import SCHEMA as DIV_SCHEMA  # D-072
+
+            self.db.executescript(DIV_SCHEMA)
             for table in ("htf_zone_touches", "htf_swing_events"):  # columns added later (D-061)
                 have = {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}
                 for c in XFLOW:

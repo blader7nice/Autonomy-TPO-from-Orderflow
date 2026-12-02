@@ -705,6 +705,29 @@ class ShadowConfig(_Strict):
     badge_lead_factor: float = Field(default=2.0, ge=1.0)
     cvd_min_coverage: float = Field(default=0.98, gt=0, le=1)  # chart: min share of minutes
     xflow: XflowConfig = Field(default_factory=XflowConfig)
+    # D-072 (display + shadow logging only): Binance perp open interest (5m history, REST, the
+    # shadow service), big trades (perp aggressor prints >= notional, a WS feed in the xflow
+    # service) and the divergence shadow log (`divergence_events`)
+    fapi_rest_url: str = "https://fapi.binance.com"
+    fapi_weight_budget_1m: int = Field(default=300, ge=20, le=2000)
+    oi_enabled: bool = True
+    big_trades_ws_url: str = "wss://fstream.binance.com/market"  # routed (D-021)
+    big_trades_usd: dict[str, float] = Field(
+        default_factory=lambda: {"BTCUSDT": 1e6, "ETHUSDT": 5e5, "SOLUSDT": 2.5e5,
+                                 "BNBUSDT": 1e5, "XRPUSDT": 2.5e5, "DOGEUSDT": 1e5}
+    )  # fmt: skip
+    big_trades_enabled: bool = True
+    divergence_log: bool = True
+
+    @model_validator(mode="after")
+    def _routed_ws(self) -> ShadowConfig:
+        # the unrouted fstream root carries no aggTrade (silent socket, D-021): fail fast
+        from urllib.parse import urlsplit
+
+        u = urlsplit(self.big_trades_ws_url)
+        if u.hostname == "fstream.binance.com" and u.path.rstrip("/") != "/market":
+            raise ValueError("shadow.big_trades_ws_url must be wss://fstream.binance.com/market")
+        return self
 
 
 class AppConfig(_Strict):

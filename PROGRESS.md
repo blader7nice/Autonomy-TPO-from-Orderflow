@@ -687,3 +687,32 @@ No rule change: hashes a–e unchanged, no ledger reset.
 - Tests: `tests/test_hisview.py` (REST paging + window-only fetch + deadline, 1m/1s deltas,
   anchor periods, no lookahead, profiles, touches, taker fill).
 - Deploy: nothing to restart (research tooling only).
+
+## Readable chart, his indicators, divergence shadow log (owner, 2026-12-02) — D-072, display + shadow logging
+- Zones: tag in every band ("▼ SHORT · 1H · świeża", "▲ LONG · 4H · testowana", "połączone ×n"),
+  supply red / demand green everywhere, zones against the daily bias at 40 % and tagged
+  "przeciw biasowi"; same tags in the side panel.
+- Levels: session VAH/POC/VAL (now all six symbols) sky blue solid, pd grey dotted, pw light grey
+  dashed, short names, labels < 14 px apart merge. "widok prosty" (default < 768 px) / "pełny";
+  collapsible legend and indicator chips. One label space per pane: no text overlaps a pill or
+  another label.
+- His indicators (toggles): killzones + session high / low until taken, big trades (Binance perp
+  prints ≥ BTC 1M etc.; live via the xflow service on the routed `/market` WS, 3 days from the
+  archive), VRVP, 4H / D candle inset, VWAP ±1/2σ, Binance perp OI 5 min pane (shadow service,
+  `data/oi/`, 29 days). Endpoint `/api/overlays/{symbol}/{tf}`.
+- Divergences: confirmed 3/3 fractal, never repainted; 5m / 15m / 1h (+1m BTC); perp CVD, spot CVD,
+  RSI, OI, spot vs perp; per-type toggles (default CVD + OI), ≤ 3 per type, "prosty" only at zones.
+- Shadow log: `divergence_events` in data/shadow/shadow.sqlite, 40,389 events since 2026-09-28
+  (backfill 71 s, 383 MB RSS); the shadow service refreshes it once per UTC hour.
+  `docs/research/DIVERGENCES.md`: every type × tf "all" cell is 40–54 % hit, mean moves within
+  ±0.3 ATR(1h): no edge visible; no conclusion drawn (BACKLOG: review at 30 trades).
+- Fixes found on the way: big-trade WS default was the unrouted fstream root (silent for
+  aggTrade, D-021) → `/market` + config check; the paper Store's shared connection now runs each
+  statement under a lock (dashboard threads raced: sqlite3.InterfaceError).
+- Screens: `docs/screens/d072/{before,after}-btc-{1m,15m,4h}-{390,1440,2560}.png`; renders
+  33–98 ms (mobile < 1 s).
+- Tests: `tests/test_divergence.py` (no repaint, no lookahead in context and overlays, OI paging,
+  big-trade prints), `tests/test_web_smoke.py::test_simple_view_default_on_mobile_labels_apart`
+  (≤ 8 level labels, no overlaps, render < 1 s, re-entering the page).
+- a–g hashes unchanged (5f187deaebad … 741076df4992). Deploy: restart flowlevels-web,
+  flowlevels-shadow, flowlevels-xflow.

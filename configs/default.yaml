@@ -534,6 +534,20 @@ shadow:
   badge_min_imbalance: 0.05  # |delta / volume| below this counts as flat
   badge_lead_factor: 2.0     # one side "leads" when its |imbalance| is >= 2x the other's
   cvd_min_coverage: 0.98     # chart CVD: solid when >= 98 % of the window's minutes exist, else dashed
+  # his indicators (D-072): display + shadow logging only
+  fapi_rest_url: https://fapi.binance.com   # open interest history (5m), shadow service
+  fapi_weight_budget_1m: 300  # pause when the IP weight used this minute reaches this
+  oi_enabled: true
+  big_trades_ws_url: wss://fstream.binance.com/market   # routed (D-021); combined <symbol>@aggTrade stream (xflow service)
+  big_trades_usd:            # store / show perp aggressor prints >= this notional (USDT)
+    BTCUSDT: 1000000
+    ETHUSDT: 500000
+    SOLUSDT: 250000
+    BNBUSDT: 100000
+    XRPUSDT: 250000
+    DOGEUSDT: 100000
+  big_trades_enabled: true
+  divergence_log: true       # divergence_events in shadow.sqlite, recomputed every cycle
   # multi-exchange BTC taker flow (D-061): public trade streams -> 1m taker buy / sell (BTC)
   xflow:
     symbol: BTCUSDT

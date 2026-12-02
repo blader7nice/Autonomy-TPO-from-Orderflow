@@ -253,3 +253,12 @@ Caveats:
 `binance_regular`: maker 0.0200%, taker 0.0500% (VIP 0, no BNB discount). This is prior
 knowledge, not checked against Binance's fee page in this session. It is kept only as the
 alternative profile.
+
+## Open interest and big trades (D-072, display and shadow logging only)
+
+| Fact | Status |
+|---|---|
+| `GET https://fapi.binance.com/futures/data/openInterestHist?symbol=&period=5m&limit=&startTime=&endTime=`: rows `{symbol, sumOpenInterest (base), sumOpenInterestValue (USDT), timestamp (ms)}` | VERIFIED live 2026-12-02 |
+| startTime **alone** returns the NEWEST `limit` samples (not the ones after startTime); startTime + endTime returns the samples in that span, oldest first — page forward with both | VERIFIED live 2026-12-02 (first backfill got 500 rows only; refetched with endTime paging: 8352 rows per symbol, 5-min spacing, no gap) |
+| a startTime older than 30 days is refused (HTTP 400); the response has no `X-MBX-USED-WEIGHT-1M` header | VERIFIED live 2026-12-02 (we stay at 29 days, 1 request/s, inside the fapi weight budget) |
+| Perp aggTrade combined stream on the **routed** base `wss://fstream.binance.com/market/stream?streams=<sym>@aggTrade/...` (`T`, `p`, `q`, `m`; `m` true = seller aggressor) for big-trade prints; the unrouted root is silent for aggTrade (see 1. above) and config rejects it | VERIFIED live 2026-12-02: 173 messages in 15 s for BTC + ETH, all parsed. Archive backfill uses the daily aggTrades zips (VERIFIED above). |

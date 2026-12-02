@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -238,6 +239,9 @@ class Store:
     def __init__(self, path: Path, readonly: bool = False) -> None:
         self.path = path
         self.readonly = readonly
+        # one connection shared by the dashboard's request threads: a statement and its fetch
+        # run under this lock (concurrent use raised sqlite3.InterfaceError, D-072)
+        self.lock = threading.RLock()
         if readonly:
             self.db = sqlite3.connect(
                 f"file:{path}?mode=ro", uri=True, check_same_thread=False, timeout=5
@@ -267,19 +271,22 @@ class Store:
 
     @contextmanager
     def tx(self) -> Iterator[sqlite3.Connection]:
-        with self.db:
+        with self.lock, self.db:
             yield self.db
 
     # ------------------------------------------------------------------ generic
     def rows(self, sql: str, args: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
-        return [dict(r) for r in self.db.execute(sql, args).fetchall()]
+        with self.lock:
+            return [dict(r) for r in self.db.execute(sql, args).fetchall()]
 
     def one(self, sql: str, args: tuple[Any, ...] = ()) -> dict[str, Any] | None:
-        r = self.db.execute(sql, args).fetchone()
+        with self.lock:
+            r = self.db.execute(sql, args).fetchone()
         return dict(r) if r is not None else None
 
     def data_version(self) -> int:
-        return int(self.db.execute("PRAGMA data_version").fetchone()[0])
+        with self.lock:
+            return int(self.db.execute("PRAGMA data_version").fetchone()[0])
 
     # ------------------------------------------------------------------ kv
     def set_kv(self, key: str, value: Any) -> None:
@@ -292,7 +299,8 @@ class Store:
             )
 
     def get_kv(self, key: str) -> tuple[str, int] | None:
-        r = self.db.execute("SELECT value, updated_ts FROM kv WHERE key=?", (key,)).fetchone()
+        with self.lock:
+            r = self.db.execute("SELECT value, updated_ts FROM kv WHERE key=?", (key,)).fetchone()
         return (r[0], int(r[1])) if r else None
 
     # ------------------------------------------------------------------ versions

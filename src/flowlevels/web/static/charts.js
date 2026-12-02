@@ -201,6 +201,7 @@ export class Bands {
               if (x2 <= x1) continue;
               const top = Math.min(y1, y2), h = Math.max(Math.abs(y2 - y1), 1.5);
               if (b.tip) self.hits.push({ x1, x2, top: top - 2, bottom: top + h + 2, band: b });
+              ctx.globalAlpha = b.alpha ?? 1; // against the daily bias: dimmed (D-072)
               ctx.fillStyle = b.fill;
               ctx.fillRect(Math.round(x1 * hr), Math.round(top * vr), Math.round((x2 - x1) * hr), Math.round(h * vr));
               ctx.fillStyle = b.edge;
@@ -224,18 +225,25 @@ export class Bands {
               } else {
                 ctx.fillRect(Math.round(x1 * hr), Math.round(ny * vr) - Math.round(hr / 2), Math.round((x2 - x1) * hr), Math.max(1, Math.round(vr)));
               }
-              const ly = top + h / 2;
-              ctx.font = `${Math.round(10 * vr)}px ${token("--font")}`;
+              // tag inside the band at its right end (left of the price-label column): the
+              // visible part's middle, never over another tag (D-072)
+              const H = scope.mediaSize.height;
+              const ly = (Math.max(top, 0) + Math.min(top + h, H)) / 2;
+              ctx.font = `600 ${Math.round(10 * vr)}px ${token("--font")}`;
               const tw = b.label ? ctx.measureText(b.label).width / hr : 0;
               const reserve = typeof self.reserve === "function" ? self.reserve() : self.reserve || 0;
-            const fits = x1 + 6 + tw <= width - reserve - 4 && ly > 8;
-              if (b.label && h >= 12 && fits && !labels.some((l) => Math.abs(l.y - ly) < 13 && Math.abs(l.x - x1) < 90)) {
-                labels.push({ x: x1, y: ly });
+              const xr = Math.min(x2, width - reserve - 6) - 6;
+              const fits = xr - tw >= Math.max(x1, 0) + 4 && ly > 6 && ly < H - 6;
+              const box = { x: xr - tw, y: ly - 6, w: tw, h: 12, text: b.label };
+              if (b.label && h >= 11 && fits && labelSpace(self.series).claim(ctx, width, H, box)) {
+                labels.push(box);
                 ctx.fillStyle = b.text;
                 ctx.textBaseline = "middle";
-                ctx.fillText(b.label, Math.round((x1 + 6) * hr), Math.round((top + h / 2) * vr));
+                ctx.fillText(b.label, Math.round((xr - tw) * hr), Math.round(ly * vr));
               }
+              ctx.globalAlpha = 1;
             }
+            self.tags = labels; // drawn tags (media px), read by the layout test
           });
         },
       }),
@@ -243,44 +251,55 @@ export class Bands {
   }
 }
 
-export function poiBand(p) {
+// Zone tags (D-072): "▼ SHORT · 1H · świeża" / "▲ LONG · 4H · testowana"; supply red, demand
+// green everywhere; a zone against the daily bias is dimmed and tagged "przeciw biasowi".
+export const BIAS_DIM = 0.4;
+export function zoneTag(dir, tf, state, against = false) {
+  return `${dir > 0 ? "▲ LONG" : "▼ SHORT"} · ${tf} · ${state}${against ? " · przeciw biasowi" : ""}`;
+}
+export const LEVEL_NAMES = { day_vah: "pd VAH", day_val: "pd VAL", day_poc: "pd POC", week_vah: "pw VAH", week_val: "pw VAL", week_poc: "pw POC" };
+export function poiTf(kind) {
+  return kind.startsWith("zone_") ? kind.slice(5).toUpperCase() : LEVEL_NAMES[kind] || kind.replace("_", " ");
+}
+
+export function poiBand(p, bias = 0) {
   const testing = p.state === "testing";
-  const long = p.dir > 0;
+  const long = p.dir > 0, against = bias !== 0 && p.dir !== bias;
   const top = Math.max(p.near, p.far), bottom = Math.min(p.near, p.far);
   return {
     top, bottom, from: p.from, to: p.to, dir: p.dir, poi: p,
-    fill: testing ? token("--zone-testing") : long ? token("--zone-long") : token("--zone-short"),
-    edge: testing ? token("--zone-testing-edge") : long ? token("--zone-long-edge") : token("--zone-short-edge"),
-    text: token("--text-2"),
-    label: `${p.kind.replace("zone_", "zone ").replace("_", " ")}${testing ? " · testing" : ""}`,
+    fill: long ? token("--zone-long") : token("--zone-short"),
+    edge: long ? token("--zone-long-edge") : token("--zone-short-edge"),
+    text: long ? token("--zone-long-text") : token("--zone-short-text"),
+    label: zoneTag(p.dir, poiTf(p.kind), testing ? "testowana" : "świeża", against),
+    alpha: against ? BIAS_DIM : 1,
   };
 }
 
 // A zone that is no longer an active POI (tested / invalidated): faded fill, dashed near
-// edge, no label; drawn from its creation to its last status change.
-export function usedBand(z) {
-  const long = z.dir > 0;
+// edge; drawn from its creation to its last status change, tagged with its state.
+export function usedBand(z, bias = 0) {
+  const long = z.dir > 0, against = bias !== 0 && z.dir !== bias;
   return {
     top: Math.max(z.near, z.far), bottom: Math.min(z.near, z.far),
     from: Math.floor(z.created / 1000), to: Math.floor(z.changed / 1000), dir: z.dir,
     fill: token(long ? "--zone-long-used" : "--zone-short-used"),
     edge: token(long ? "--zone-long-used-edge" : "--zone-short-used-edge"),
-    text: token("--muted"), label: "", dash: true, minPx: 4, zone: z,
+    text: token("--muted"), label: z.tf ? zoneTag(z.dir, String(z.tf).toUpperCase(), z.status === "invalidated" ? "unieważniona" : "testowana", against) : "",
+    dash: true, minPx: 4, zone: z, alpha: against ? BIAS_DIM : 1,
   };
 }
 
-// HTF (4H / daily) zone, display only (D-058): 2px border, label "strefa 4H" / "strefa D".
-// Fresh = until the first touch, drawn to the right edge; mitigated (toggle) = faded with a
-// dashed border and no label, from its creation to the touch.
-export function htfBand(z) {
-  const long = z.dir > 0, used = z.status !== "fresh";
-  const name = z.tf === "1d" ? "strefa D" : "strefa 4H";
+// HTF (4H / daily) zone, display only (D-058): 2px border. Mitigated (toggle) = faded with a
+// dashed border, from its creation to the touch.
+export function htfBand(z, bias = 0) {
+  const long = z.dir > 0, used = z.status !== "fresh", against = bias !== 0 && z.dir !== bias;
   return {
     top: z.high, bottom: z.low, from: Math.floor(z.created / 1000), to: used ? Math.floor(z.touch / 1000) : null, dir: z.dir,
     fill: token(used ? (long ? "--zone-long-used" : "--zone-short-used") : (long ? "--zone-htf-long" : "--zone-htf-short")),
     edge: token(used ? (long ? "--zone-htf-long-used-edge" : "--zone-htf-short-used-edge") : (long ? "--zone-htf-long-edge" : "--zone-htf-short-edge")),
-    text: token("--text-2"), label: used ? "" : name, // mitigated: unlabeled (tooltip names it)
-    outline: true, dash: used, minPx: 4, htf: z, tip: true,
+    text: token("--muted"), label: zoneTag(z.dir, z.tf === "1d" ? "D" : "4H", used ? "testowana" : "świeża", against),
+    outline: true, dash: used, minPx: 4, htf: z, tip: true, alpha: against ? BIAS_DIM : 1,
   };
 }
 
@@ -324,12 +343,15 @@ export function htfTfs(zones) {
 // A displayed HTF band: D styling (stronger fill, 2px border) when it holds a daily zone,
 // else 4H (lighter fill, 1px border); drawn from its oldest zone to the right edge, no label
 // inside the chart (the right-edge label names it).
-export function htfGroupBand(g) {
-  const long = g.dir > 0, k = g.d ? "d" : "4h";
+export function htfGroupBand(g, bias = 0) {
+  const long = g.dir > 0, k = g.d ? "d" : "4h", against = bias !== 0 && g.dir !== bias;
+  const n = g.zones.length;
   return {
     top: g.high, bottom: g.low, from: Math.floor(g.created / 1000), to: null, dir: g.dir,
     fill: token(`--zone-htf-${k}-${long ? "long" : "short"}`), edge: token(`--zone-htf-${k}-${long ? "long" : "short"}-edge`),
-    text: token("--text-2"), label: "", outline: true, lw: g.d ? 2 : 1, minPx: 4, hgroup: g, tip: true,
+    text: long ? token("--zone-long-text") : token("--zone-short-text"),
+    label: zoneTag(g.dir, htfTfs(g.zones), n > 1 ? `połączone ×${n}` : "świeża", against),
+    outline: true, lw: g.d ? 2 : 1, minPx: 4, hgroup: g, tip: true, alpha: against ? BIAS_DIM : 1,
   };
 }
 
@@ -447,11 +469,52 @@ function textWidth(s) {
 // `group`; with `exact` only at the identical price) or pushed apart with a leader to their price. Items with `clamp` (EMAs) stay
 // visible when their price is off-scale: pinned to the top/bottom edge with an arrow. When
 // there is no room, the labels with the lowest `prio` are dropped.
+// One label space per series pane (D-072): every text a primitive draws on the pane claims a
+// media-px box first and is skipped when it would overlap a box already claimed in this paint
+// or a right-edge pill (the pills are seeded first, so they always win). A paint's boxes are
+// kept in `last` for the layout test.
+const SPACES = new WeakMap();
+class LabelSpace {
+  constructor() { this.boxes = []; this.last = []; this.fixed = []; this.open = false; this.seed = null; }
+  claim(ctx, W, H, b, pad = 2) {
+    if (!this.open) {
+      this.open = true;
+      this.boxes = [];
+      ctx.save();
+      try { this.fixed = this.seed ? this.seed(ctx, W, H) : []; } finally { ctx.restore(); }
+      queueMicrotask(() => { this.open = false; this.last = this.boxes; });
+    }
+    if (b.x < 0 || b.y < 0 || b.x + b.w > W || b.y + b.h > H) return false;
+    const hit = (o) => b.x < o.x + o.w + pad && o.x < b.x + b.w + pad && b.y < o.y + o.h + pad && o.y < b.y + b.h + pad;
+    if (this.fixed.some(hit) || this.boxes.some(hit)) return false;
+    this.boxes.push(b);
+    return true;
+  }
+}
+export function labelSpace(series) {
+  let sp = SPACES.get(series);
+  if (!sp) { sp = new LabelSpace(); SPACES.set(series, sp); }
+  return sp;
+}
+
 export class PaneLabels {
   constructor() { this.items = []; this.compact = false; }
-  attached({ series, requestUpdate }) { this.series = series; this.req = requestUpdate; }
+  attached({ series, requestUpdate }) {
+    this.series = series; this.req = requestUpdate;
+    labelSpace(series).seed = (ctx, W, H) => this.rects(ctx, W, H).map((g) => ({ x: g.x, y: g.yi - PH / 2, w: g.w, h: PH, text: g.s, pill: true }));
+  }
   detached() {}
   set(items, compact) { this.items = items; this.compact = compact; if (this.req) this.req(); }
+  // The pills as they will be drawn (media px).
+  rects(ctx, W, H) {
+    if (!this.items.length) return [];
+    ctx.font = `600 ${FONT_PX}px ${token("--font")}`;
+    return this.layout(H).map((g) => {
+      const s = this.text(g);
+      const w = Math.ceil(ctx.measureText(s).width) + 10;
+      return { ...g, s, w, x: W - w - 2, yi: Math.round(g.y) };
+    });
+  }
   updateAllViews() {}
   text(g) {
     if (g.items[0].fmt) { // own formatter (HTF bands): edge pills show the nearest item only
@@ -538,13 +601,8 @@ export class PaneLabels {
           target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
             if (!self.series) return;
             const W = mediaSize.width, H = mediaSize.height;
-            ctx.font = `600 ${FONT_PX}px ${token("--font")}`;
+            const gs = self.rects(ctx, W, H);
             ctx.textBaseline = "middle";
-            const gs = self.layout(H).map((g) => {
-              const s = self.text(g);
-              const w = Math.ceil(ctx.measureText(s).width) + 10;
-              return { ...g, s, w, x: W - w - 2, yi: Math.round(g.y) };
-            });
             const widest = gs.reduce((m, g) => Math.max(m, g.w + 2), 0);
             const xl = W - widest; // left edge of the label column
             // leaders first (pills are drawn over them): price level -> column -> pill
@@ -563,9 +621,230 @@ export class PaneLabels {
               ctx.fillText(g.s, g.x + 5, g.yi + 0.5);
             }
             self.drawnWidth = widest; // the POI band labels keep clear of this
+            self.drawn = gs.map((g) => ({ x: g.x, y: g.yi - PH / 2, w: g.w, h: PH, text: g.s }));
           });
         },
       }),
     }];
+  }
+}
+
+// ---------------------------------------------------------------- D-072: his indicators
+
+// x of a time (s) on a pane: the bar holding it, interpolated inside the bar (killzones,
+// session lines and big trades fall inside bars).
+function xAt(chart, times, t) {
+  const n = times.length, sc = chart.timeScale();
+  if (!n) return null;
+  if (t < times[0]) return null;
+  let lo = 0, hi = n - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (times[m] <= t) lo = m; else hi = m - 1; }
+  const x0 = sc.timeToCoordinate(times[lo]);
+  if (x0 == null) return null;
+  const span = lo + 1 < n ? times[lo + 1] - times[lo] : (n > 1 ? times[n - 1] - times[n - 2] : 60);
+  const x1 = lo + 1 < n ? sc.timeToCoordinate(times[lo + 1]) : x0 + sc.options().barSpacing;
+  return x0 + Math.min(1, (t - times[lo]) / span) * ((x1 ?? x0) - x0);
+}
+
+// A pane-wide primitive with media-space drawing; subclasses implement draw(ctx, W, H).
+class MediaPrimitive {
+  constructor(z = "bottom") { this.z = z; this.on = true; }
+  attached({ chart, series, requestUpdate }) { this.chart = chart; this.series = series; this.req = requestUpdate; }
+  detached() {}
+  update() { if (this.req) this.req(); }
+  updateAllViews() {}
+  // draw `text` at (x, y) (top-left of its box, media px) when its box is free
+  label(ctx, W, H, text, x, y, color) {
+    const w = ctx.measureText(text).width, h = 12;
+    if (!labelSpace(this.series).claim(ctx, W, H, { x, y, w, h, text })) return false;
+    ctx.fillStyle = color; ctx.textBaseline = "top"; ctx.fillText(text, x, y);
+    return true;
+  }
+  paneViews() {
+    const self = this;
+    return [{
+      zOrder: () => self.z,
+      renderer: () => ({
+        draw(target) {
+          target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+            if (!self.chart || !self.series || !self.on) return;
+            ctx.save();
+            try { self.draw(ctx, mediaSize.width, mediaSize.height); } finally { ctx.restore(); }
+          });
+        },
+      }),
+    }];
+  }
+}
+
+// ICT killzones: shaded columns with the session name at the top, and each finished session's
+// high / low as a dashed line from its end until the first minute beyond it ("taken").
+export class Killzones extends MediaPrimitive {
+  constructor() { super("bottom"); this.s = []; this.times = []; this.lastT = 0; }
+  set(sessions, times, lastT) { this.s = sessions || []; this.times = times; this.lastT = lastT; this.update(); }
+  draw(ctx, W, H) {
+    const col = token("--killzone"), fill = token("--killzone-bg");
+    const names = { asia: "Azja", london: "Londyn", ny: "NY" };
+    ctx.font = `600 10px ${token("--font")}`;
+    ctx.textBaseline = "top";
+    for (const s of this.s) {
+      const a = xAt(this.chart, this.times, s.from), b = xAt(this.chart, this.times, Math.min(s.to, this.lastT));
+      const x1 = a ?? (s.to > this.times[0] ? 0 : null);
+      if (x1 != null && b != null && b > x1) {
+        ctx.fillStyle = fill;
+        ctx.fillRect(x1, 0, b - x1, H);
+        if (b - x1 > 30) { ctx.globalAlpha = 0.8; this.label(ctx, W, H, names[s.name] || s.name, x1 + 4, 4, col); ctx.globalAlpha = 1; }
+      }
+      if (!s.done) continue;
+      const xe = xAt(this.chart, this.times, s.to) ?? (s.to <= this.times[0] ? 0 : null);
+      if (xe == null) continue;
+      for (const [px, taken, tag] of [[s.high, s.high_taken, "H"], [s.low, s.low_taken, "L"]]) {
+        const y = this.series.priceToCoordinate(px);
+        if (y == null || y < 0 || y > H) continue;
+        const xt = taken ? xAt(this.chart, this.times, taken) : W;
+        if (xt == null || xt <= xe) continue;
+        ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(xe, Math.round(y) + 0.5); ctx.lineTo(xt, Math.round(y) + 0.5); ctx.stroke();
+        ctx.setLineDash([]);
+        if (xt - xe > 60) this.label(ctx, W, H, `${names[s.name] || s.name} ${tag}`, xe + 3, tag === "H" ? y - 13 : y + 1, col);
+      }
+    }
+  }
+}
+
+// Big trades: bubbles at (time, price), area proportional to the notional, green buys / red sells.
+export class Bubbles extends MediaPrimitive {
+  constructor() { super("top"); this.rows = []; this.times = []; this.min = 1; }
+  set(rows, times, minUsd) { this.rows = rows || []; this.times = times; this.min = minUsd || 1; this.update(); }
+  draw(ctx, W, H) {
+    const g = token("--green"), r = token("--red");
+    const vis = [];
+    for (const row of this.rows) {
+      const x = xAt(this.chart, this.times, row[0]), y = this.series.priceToCoordinate(row[1]);
+      if (x == null || y == null || x < 0 || x > W || y < 0 || y > H) continue;
+      vis.push([x, y, row[2], row[3]]);
+    }
+    // at most one bubble per ~10 px of width: the largest prints in view (a dense 15m week
+    // would cover the candles otherwise)
+    const keep = vis.sort((a, b) => b[2] - a[2]).slice(0, Math.max(20, Math.round(W / 10)));
+    this.shown = keep.length;
+    for (const [x, y, usd, side] of keep.reverse()) {
+      const rad = Math.max(2.5, Math.min(12, 3 * Math.sqrt(usd / this.min)));
+      ctx.beginPath(); ctx.arc(x, y, rad, 0, 2 * Math.PI);
+      ctx.fillStyle = side === "B" ? g : r;
+      ctx.globalAlpha = 0.28; ctx.fill(); ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = side === "B" ? g : r; ctx.lineWidth = 1; ctx.stroke(); ctx.globalAlpha = 1;
+    }
+  }
+}
+
+// Visible-range volume profile at the pane's left edge: each visible bar's volume spread
+// evenly over its high-low range in ROWS price rows; POC (solid) and the 70 % value area
+// VAH / VAL (dashed) across the pane.
+export const VRVP_ROWS = 48;
+export function vrvp(bars, vol, from, to, rows = VRVP_ROWS) {
+  const i0 = Math.max(0, Math.floor(from)), i1 = Math.min(bars.length - 1, Math.ceil(to));
+  let lo = Infinity, hi = -Infinity;
+  for (let i = i0; i <= i1; i++) { if (vol[i] == null) continue; lo = Math.min(lo, bars[i][3]); hi = Math.max(hi, bars[i][2]); }
+  if (!(hi > lo)) return null;
+  const h = (hi - lo) / rows, v = new Array(rows).fill(0);
+  for (let i = i0; i <= i1; i++) {
+    const q = vol[i];
+    if (q == null || !(q > 0)) continue;
+    const a = Math.min(rows - 1, Math.floor((bars[i][3] - lo) / h)), b = Math.min(rows - 1, Math.floor((bars[i][2] - lo) / h));
+    for (let k = a; k <= b; k++) v[k] += q / (b - a + 1);
+  }
+  let poc = 0;
+  v.forEach((x, k) => { if (x > v[poc]) poc = k; });
+  const total = v.reduce((s, x) => s + x, 0);
+  let a = poc, b = poc, acc = v[poc];
+  while (acc < 0.7 * total && (a > 0 || b < rows - 1)) {
+    const up = b < rows - 1 ? v[b + 1] : -1, dn = a > 0 ? v[a - 1] : -1;
+    if (up >= dn) { b++; acc += v[b]; } else { a--; acc += v[a]; }
+  }
+  return { lo, h, v, poc: lo + (poc + 0.5) * h, vah: lo + (b + 1) * h, val: lo + a * h, max: v[poc] };
+}
+export class Vrvp extends MediaPrimitive {
+  constructor() { super("bottom"); this.bars = []; this.vol = []; this.prof = null; }
+  set(bars, vol) { this.bars = bars; this.vol = vol || []; this.update(); }
+  draw(ctx, W, H) {
+    const r = this.chart.timeScale().getVisibleLogicalRange();
+    if (!r || !this.bars.length) return;
+    const p = (this.prof = vrvp(this.bars, this.vol, r.from, r.to));
+    if (!p) return;
+    const wmax = Math.min(0.22 * W, 180), col = token("--vrvp"), va = token("--vrvp-va");
+    for (let k = 0; k < p.v.length; k++) {
+      const ya = this.series.priceToCoordinate(p.lo + (k + 1) * p.h), yb = this.series.priceToCoordinate(p.lo + k * p.h);
+      if (ya == null || yb == null) continue;
+      const pr = p.lo + (k + 0.5) * p.h;
+      ctx.fillStyle = pr >= p.val && pr <= p.vah ? va : col;
+      ctx.fillRect(0, Math.min(ya, yb) + 0.5, (p.v[k] / p.max) * wmax, Math.max(1, Math.abs(yb - ya) - 1));
+    }
+    ctx.font = `600 10px ${token("--font")}`; ctx.textBaseline = "bottom";
+    for (const [px, name, dash] of [[p.poc, "VRVP POC", []], [p.vah, "VRVP VAH", [2, 3]], [p.val, "VRVP VAL", [2, 3]]]) {
+      const y = this.series.priceToCoordinate(px);
+      if (y == null || y < 0 || y > H) continue;
+      ctx.strokeStyle = token("--vrvp-line"); ctx.lineWidth = 1; ctx.setLineDash(dash);
+      ctx.beginPath(); ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(wmax + 40, Math.round(y) + 0.5); ctx.stroke(); ctx.setLineDash([]);
+      this.label(ctx, W, H, name, 4, y - 13, token("--vrvp-line"));
+    }
+  }
+}
+
+// The last 4H and 1D candles, small, in an inset at the pane's top right (left of the label
+// column), each group on its own price scale.
+export class HtfInset extends MediaPrimitive {
+  constructor() { super("top"); this.c = null; this.reserve = () => 0; }
+  set(c, reserve) { this.c = c; if (reserve) this.reserve = reserve; this.update(); }
+  draw(ctx, W, H) {
+    if (!this.c) return;
+    const groups = [["4H", this.c["4h"] || []], ["D", this.c["1d"] || []]].filter((g) => g[1].length);
+    if (!groups.length) return;
+    const cw = 7, gap = 3, pad = 6, bh = Math.min(110, 0.32 * H);
+    const gw = (g) => g[1].length * (cw + gap) - gap;
+    const w = groups.reduce((s, g) => s + gw(g), 0) + pad * (groups.length + 1) + 10 * (groups.length - 1);
+    const x0 = W - this.reserve() - w - 8, y0 = 8;
+    if (x0 < W * 0.35) return; // too narrow: no room beside the candles
+    if (!labelSpace(this.series).claim(ctx, W, H, { x: x0, y: y0, w, h: bh + 18, text: "HTF" })) return;
+    ctx.fillStyle = token("--inset-bg"); ctx.strokeStyle = token("--border-strong"); ctx.lineWidth = 1;
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x0, y0, w, bh + 18, 6); else ctx.rect(x0, y0, w, bh + 18); ctx.fill(); ctx.stroke();
+    let x = x0 + pad;
+    ctx.font = `600 10px ${token("--font")}`; ctx.textBaseline = "top";
+    for (const [name, cs] of groups) {
+      const lo = Math.min(...cs.map((b) => b[3])), hi = Math.max(...cs.map((b) => b[2]));
+      const y = (v) => y0 + 16 + (1 - (v - lo) / (hi - lo || 1)) * (bh - 4);
+      ctx.fillStyle = token("--muted"); ctx.fillText(name, x, y0 + 3);
+      for (const b of cs) {
+        const up = b[4] >= b[1];
+        ctx.strokeStyle = token("--candle-wick");
+        ctx.beginPath(); ctx.moveTo(x + cw / 2, y(b[2])); ctx.lineTo(x + cw / 2, y(b[3])); ctx.stroke();
+        const top = y(Math.max(b[1], b[4])), bot = y(Math.min(b[1], b[4]));
+        ctx.fillStyle = token(up ? "--candle-up" : "--candle-down");
+        ctx.fillRect(x, top, cw, Math.max(1, bot - top));
+        if (!up) { ctx.strokeStyle = token("--candle-down-border"); ctx.strokeRect(x + 0.5, top + 0.5, cw - 1, Math.max(1, bot - top) - 1); }
+        x += cw + gap;
+      }
+      x += pad + 10 - gap;
+    }
+  }
+}
+
+// Divergence segments between two pivots on any pane: {t1, v1, t2, v2, color, dash, label}.
+export class Segments extends MediaPrimitive {
+  constructor() { super("top"); this.segs = []; this.times = []; }
+  set(segs, times) { this.segs = segs || []; this.times = times; this.update(); }
+  draw(ctx, W, H) {
+    ctx.font = `600 10px ${token("--font")}`;
+    for (const s of this.segs) {
+      const x1 = xAt(this.chart, this.times, s.t1), x2 = xAt(this.chart, this.times, s.t2);
+      const y1 = this.series.priceToCoordinate(s.v1), y2 = this.series.priceToCoordinate(s.v2);
+      if (x1 == null || x2 == null || y1 == null || y2 == null) continue;
+      ctx.strokeStyle = s.color; ctx.lineWidth = 1.5; ctx.setLineDash(s.dash ? [4, 3] : []);
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]);
+      if (s.label) { // beside the second pivot, away from the price; else on the other side
+        const tw = ctx.measureText(s.label).width, x = Math.min(x2 + 4, W - tw - 2);
+        if (!this.label(ctx, W, H, s.label, x, s.up ? y2 - 15 : y2 + 3, s.color)) this.label(ctx, W, H, s.label, x2 - tw - 4, s.up ? y2 - 15 : y2 + 3, s.color);
+      }
+    }
   }
 }

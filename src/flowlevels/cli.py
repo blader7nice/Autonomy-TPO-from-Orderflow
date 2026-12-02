@@ -1465,6 +1465,71 @@ def _cmd_shadow(args: argparse.Namespace) -> int:
         return 2
 
 
+def _cmd_oi_fetch(args: argparse.Namespace) -> int:
+    """Binance perp 5m open interest of the shadow symbols into data/oi (D-072; the shadow
+    service polls it every cycle, this fills it once)."""
+    from flowlevels.shadow import service, spot
+
+    settings, cfg = _setup()
+    sc = cfg.shadow
+    rest = spot.SpotRest(sc.fapi_rest_url, sc.fapi_weight_budget_1m)
+    print(service.poll_oi(cfg, settings.data_dir, rest))
+    return 0
+
+
+def _cmd_bigtrades_backfill(args: argparse.Namespace) -> int:
+    """Big-trade prints of the last N whole UTC days from the daily aggTrades archive (D-072).
+    One zip at a time, deleted after use."""
+    from flowlevels.shadow import bigtrades
+
+    settings, cfg = _setup()
+    sc = cfg.shadow
+    today = dt.datetime.now(dt.UTC).date()
+    days = [today - dt.timedelta(days=k) for k in range(args.days, 0, -1)]
+    for s in args.symbols or sc.symbols:
+        thr = float(sc.big_trades_usd.get(s, 0) or 0)
+        if thr <= 0:
+            continue
+        for d in days:
+            if d < sc.log_start or bigtrades.have_day(settings.data_dir, s, d):
+                continue
+            n = bigtrades.backfill_day(settings.data_dir, s, d, thr)
+            print(f"{s} {d}: {'not published' if n is None else f'{n} prints'}", flush=True)
+    return 0
+
+
+def _cmd_divergences(args: argparse.Namespace) -> int:
+    """Divergence shadow log (D-072): recompute every event since shadow.log_start into
+    divergence_events (the shadow service does this every cycle) and/or write the report."""
+    from flowlevels.paper.verify import Candles
+    from flowlevels.shadow import divergence as dv
+    from flowlevels.shadow import service
+    from flowlevels.shadow.log import ShadowDb, day_ms, now_ms
+
+    settings, cfg = _setup()
+    sc = cfg.shadow
+    db = ShadowDb(service.shadow_db_path(settings.data_dir))
+    if not args.report_only:
+        candles = Candles(settings.data_dir, None)
+        end = now_ms() // 60_000 * 60_000
+        anchor = (
+            (day_ms(sc.log_start) - (sc.lookback_days + 3) * 86_400_000) // 86_400_000 * 86_400_000
+        )
+        for s in args.symbols or sc.symbols:
+            rows = dv.compute(cfg, settings.data_dir, s, candles.disk(s, anchor), end, now_ms())
+            db.upsert("divergence_events", dv.KEY, rows)
+            print(f"{s}: {len(rows)} events", flush=True)
+    if args.report:
+        rows = db.rows("SELECT * FROM divergence_events ORDER BY confirmed_ts")
+        gen = dt.datetime.now(dt.UTC).strftime("%Y-%m-%d %H:%M UTC")
+        from pathlib import Path
+
+        out = Path(args.report)
+        out.write_text(dv.report(rows, gen))
+        print(f"report: {out} ({len(rows)} events)")
+    return 0
+
+
 def _cmd_spot_fill(args: argparse.Namespace) -> int:
     """Spot 1m klines (with taker-buy volume) from data.binance.vision into data/spot_klines."""
     from flowlevels.shadow import service, spot
@@ -1721,6 +1786,20 @@ def build_parser() -> argparse.ArgumentParser:
     ci.add_argument("file")
     p = add("shadow", _cmd_shadow, "Spot feed + HTF / spot-vs-perp shadow log (D-058)")
     p.add_argument("--once", action="store_true", help="one fill + log cycle, then exit")
+    p = add("oi-fetch", _cmd_oi_fetch, "Binance perp 5m open interest into data/oi (D-072)")
+    p = add(
+        "bigtrades-backfill",
+        _cmd_bigtrades_backfill,
+        "Big-trade prints from aggTrades archives (D-072)",
+    )
+    p.add_argument("--days", type=int, default=3)
+    p.add_argument("--symbols", nargs="+", default=None)
+    p = add("divergences", _cmd_divergences, "Divergence shadow log + report (D-072)")
+    p.add_argument("--symbols", nargs="+", default=None)
+    p.add_argument(
+        "--report", default=None, help="write the report here (docs/research/DIVERGENCES.md)"
+    )
+    p.add_argument("--report-only", action="store_true", help="no recompute, report from the table")
     p = add("spot-fill", _cmd_spot_fill, "Spot 1m klines + taker-buy volume (data.binance.vision)")
     p.add_argument("--start", required=True)
     p.add_argument("--end", required=True)

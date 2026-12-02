@@ -3,7 +3,9 @@
 Every minute (a few seconds after it closes) the new spot minutes of the six symbols are
 fetched over REST (one request each, weight 2, paced; the IP is shared) and every
 `spot_flush_minutes` written to the spot store. Every `loop_minutes` the shadow log is
-recomputed from the stored candles (perp: research + paper live store, read-only) and upserted.
+recomputed from the stored candles (perp: research + paper live store, read-only) and upserted,
+after polling the 5m open interest of the six symbols (D-072); the divergence log (D-072) is
+recomputed in the same cycle.
 At start, missing whole days since `log_start` come from data.binance.vision first (no REST
 weight). It never touches the paper database, its kline store or the aggressor store.
 """
@@ -21,11 +23,13 @@ import polars as pl
 
 from flowlevels.config import AppConfig
 from flowlevels.paper.verify import Candles
-from flowlevels.shadow import cvd, spot
+from flowlevels.shadow import cvd, oi, spot
+from flowlevels.shadow import divergence as dv
 from flowlevels.shadow.log import SWING_KEY, ZONE_KEY, ShadowDb, compute, day_ms, now_ms
 
 log = logging.getLogger(__name__)
 MIN = 60_000
+HOUR = 3_600_000
 DAY = 86_400_000
 
 
@@ -90,14 +94,35 @@ def xflow_inputs(cfg: AppConfig, data_dir: Path, symbol: str, start: int, end: i
     }
 
 
-def cycle(cfg: AppConfig, data_dir: Path, db: ShadowDb, candles: Candles) -> dict[str, Any]:
-    """Recompute and upsert the shadow log of every symbol."""
+def poll_oi(cfg: AppConfig, data_dir: Path, rest: Any) -> dict[str, int]:
+    """New 5m open-interest samples of every symbol (D-072); failures retry next cycle."""
+    out: dict[str, int] = {}
+    for s in cfg.shadow.symbols:
+        try:
+            out[s] = oi.update(rest, data_dir, s, now_ms(), pace=lambda: time.sleep(1.0))
+        except Exception as exc:
+            log.warning("oi %s: %s", s, type(exc).__name__)
+        time.sleep(1.0)
+    return out
+
+
+_div_hour: dict[str, int] = {}  # UTC hour of the last divergence-log run (this process)
+
+
+def cycle(cfg: AppConfig, data_dir: Path, db: ShadowDb, candles: Candles,
+          fapi: Any | None = None) -> dict[str, Any]:  # fmt: skip
+    """Recompute and upsert the shadow log of every symbol (and poll open interest first)."""
     sc = cfg.shadow
     t0 = time.perf_counter()
+    if fapi is not None and sc.oi_enabled:
+        poll_oi(cfg, data_dir, fapi)
     end = now_ms() // MIN * MIN
     start = day_ms(sc.log_start)
     anchor = (end - (sc.lookback_days + 3) * DAY) // DAY * DAY
     out: dict[str, Any] = {}
+    # the divergence log recomputes every event since log_start (~10 s / symbol on the VPS):
+    # once per UTC hour, enough for its +1 h .. +24 h forward returns (D-072)
+    div_due = sc.divergence_log and _div_hour.get("h") != end // HOUR
     for s in sc.symbols:
         m = candles.disk(s, anchor)
         sp = cvd.load_spot(spot_root(data_dir), s, start, end)
@@ -106,6 +131,15 @@ def cycle(cfg: AppConfig, data_dir: Path, db: ShadowDb, candles: Candles) -> dic
         db.upsert("htf_zone_touches", ZONE_KEY, z)
         db.upsert("htf_swing_events", SWING_KEY, w)
         out[s] = {"zone_touches": len(z), "swing_events": len(w)}
+        if div_due:
+            try:
+                dr = dv.compute(cfg, data_dir, s, m, end, now_ms())
+                db.upsert("divergence_events", dv.KEY, dr)
+                out[s]["divergences"] = len(dr)
+            except Exception:  # the divergence log never stops the other logs
+                log.exception("divergence log %s", s)
+    if div_due:
+        _div_hour["h"] = end // HOUR
     db.set_meta("last_cycle_ms", str(now_ms()))
     log.info("shadow cycle %.1fs %s", time.perf_counter() - t0, out)
     return out
@@ -142,7 +176,8 @@ def run(cfg: AppConfig, data_dir: Path, adapter: Any, once: bool = False) -> int
         feed.flush()
         db = ShadowDb(shadow_db_path(data_dir))
         candles = Candles(data_dir, None)
-        cycle(cfg, data_dir, db, candles)
+        fapi = spot.SpotRest(sc.fapi_rest_url, sc.fapi_weight_budget_1m)
+        cycle(cfg, data_dir, db, candles, fapi)
         if once:
             return 0
         while True:
@@ -155,6 +190,6 @@ def run(cfg: AppConfig, data_dir: Path, adapter: Any, once: bool = False) -> int
             if minute % sc.loop_minutes == 0:
                 try:
                     feed.flush()
-                    cycle(cfg, data_dir, db, candles)
+                    cycle(cfg, data_dir, db, candles, fapi)
                 except Exception:  # never let the research log stop the spot feed
                     log.exception("shadow cycle failed")

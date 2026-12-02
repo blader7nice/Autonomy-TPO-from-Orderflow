@@ -4,7 +4,8 @@ Four public WebSocket trade streams (Coinbase spot, Bybit perp, OKX perp, Bitfin
 aggregated to closed 1-minute rows in memory (no raw trade is stored) and flushed every
 `flush_s`; Bitfinex margin longs / shorts every `margin_every_min` minutes; Bybit / OKX archive
 backfill at start and every `backfill_every_h` hours (in a worker thread). Display / shadow
-logging only. One writer at a time (`data/xflow/.writer.lock`).
+logging only. One writer at a time (`data/xflow/.writer.lock`). Also (D-072) the Binance perp
+big-trade prints of the six symbols (`shadow.bigtrades`, data/bigtrades).
 """
 
 from __future__ import annotations
@@ -175,6 +176,15 @@ async def run(cfg: AppConfig, data_dir: Path, backfill_on: bool = True) -> None:
         for sig in (signal.SIGTERM, signal.SIGINT):
             loop.add_signal_handler(sig, stop.set)
         tasks = [asyncio.create_task(f.run(stop)) for f in feeds]
+        big = None  # D-072: Binance perp aggressor prints >= notional, six symbols
+        if cfg.shadow.big_trades_enabled:
+            from flowlevels.shadow import bigtrades
+
+            thr = {s: float(cfg.shadow.big_trades_usd[s]) for s in cfg.shadow.symbols
+                   if s in cfg.shadow.big_trades_usd}  # fmt: skip
+            big = bigtrades.Feed(bigtrades.stream_url(cfg.shadow.big_trades_ws_url, list(thr)), thr,
+                                 xc.reconnect_max_s)  # fmt: skip
+            tasks.append(asyncio.create_task(big.run(stop)))
         tasks.append(asyncio.create_task(margin_loop(xc, root, stop)))
 
         async def backfill_loop() -> None:
@@ -202,6 +212,8 @@ async def run(cfg: AppConfig, data_dir: Path, backfill_on: bool = True) -> None:
                     await asyncio.wait_for(stop.wait(), timeout=xc.flush_s)
                 for f in feeds:
                     f.flush(root)
+                if big is not None:
+                    big.flush(data_dir)
                 if time.monotonic() - last_report >= 600:
                     last_report = time.monotonic()
                     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
@@ -210,6 +222,8 @@ async def run(cfg: AppConfig, data_dir: Path, backfill_on: bool = True) -> None:
                         rss,
                         {f.src.name: {**f.stats, "late": f.agg.late} for f in feeds},
                     )
+                    if big is not None:
+                        log.info("bigtrades: %s", big.stats)
         finally:
             stop.set()
             for t in tasks:
@@ -217,4 +231,6 @@ async def run(cfg: AppConfig, data_dir: Path, backfill_on: bool = True) -> None:
             await asyncio.gather(*tasks, return_exceptions=True)
             for f in feeds:
                 f.flush(root)
+            if big is not None:
+                big.flush(data_dir)
             log.info("xflow stopped")
