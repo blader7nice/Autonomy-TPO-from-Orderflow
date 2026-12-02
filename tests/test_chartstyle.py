@@ -66,3 +66,30 @@ def test_no_renderer_colours_candles_by_direction() -> None:
         and 'token("--green")'
         not in js.split("export function candleColors")[1].split("export function emaSeries")[0]
     )
+
+
+def _contrast(a: str, b: str) -> float:
+    def lum(h: str) -> float:
+        c = [int(h[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        r, g, b_ = (x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b_
+
+    hi, lo = sorted((lum(a), lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def test_4h_ema_hue_is_visible_on_both_candles_and_apart_from_the_daily_ema() -> None:
+    """D-067: the 4H EMA50 is a hue (not grey) readable over up and down bodies, the chart
+    surface and as a price pill; the daily EMA stays a different (grey, dashed) colour."""
+    t = cs.tokens()
+    e4 = cs.EMA4
+    assert e4 == t["ema4"] == "#d32dfd" and cs.EMAD == t["emad"] != e4
+    assert _contrast(e4, cs.CANDLE_UP) >= 3.0
+    assert _contrast(e4, cs.CANDLE_DOWN) >= 4.5
+    assert _contrast(e4, cs.SURFACE) >= 4.5
+    assert _contrast(cs.BG, e4) >= 4.5  # --bg text on the 4H EMA price pill
+    from flowlevels.paper import tgcharts
+    from flowlevels.research import iter4, iter5
+
+    assert tgcharts.EMA4 == iter5.C_EMA == iter4.C_EMA == e4
+    assert tgcharts.EMAD == iter5.C_DEMA == cs.EMAD

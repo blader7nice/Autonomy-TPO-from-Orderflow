@@ -21,7 +21,7 @@ import numpy as np
 import polars as pl
 
 from flowlevels.config import AppConfig
-from flowlevels.research.iter5 import C_SWING, _utc, chart_trade, load_window5
+from flowlevels.research.iter5 import C_RNG, C_SWING, _utc, chart_trade, load_window5
 from flowlevels.research.plan import by_window, survives, windows
 from flowlevels.research.report import _f, stats_of
 from flowlevels.research.stats import GroupStats
@@ -420,7 +420,7 @@ def example_charts(tr: pl.DataFrame, cfg: AppConfig, kroot: Path, out_dir: Path)
                  f"{t['config']}, net {t['net_r_default']:+.2f} R; daily {t['d_state']} "
                  f"(price {t['state_px']:,.6g}), weekly {t['w_state']}")  # fmt: skip
         fn = f"trade-{n:02d}-{f}-{kind}.png"
-        extra = [(t["d_vah"], C_SWING, "pd VAH"), (t["d_poc"], "#8c8c8c", "pd POC"),
+        extra = [(t["d_vah"], C_SWING, "pd VAH"), (t["d_poc"], C_RNG, "pd POC"),
                  (t["d_val"], C_SWING, "pd VAL")]  # fmt: skip
         chart_trade(
             t, cache[key], cfg, out_dir / fn, title, [e for e in extra if np.isfinite(e[0])]

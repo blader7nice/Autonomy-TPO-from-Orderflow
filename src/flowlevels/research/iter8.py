@@ -356,11 +356,10 @@ def chart_trade8(t: dict[str, Any], m: pl.DataFrame, path: Path, title: str) -> 
     from flowlevels import chartstyle as cs
     from flowlevels.research.iter5 import (
         BOX,
-        C_DEMA,
-        C_EMA,
         C_ENTRY,
         C_HI,
         C_POI,
+        C_RNG,
         C_STOP,
         C_SWING,
         C_TGT,
@@ -402,9 +401,9 @@ def chart_trade8(t: dict[str, Any], m: pl.DataFrame, path: Path, title: str) -> 
              (t["be_px"], INK2, "BE + costs", ":", xe),
              (t["swing"], C_SWING, "15m swing (swept)", ":", xp(int(t["swing_ts"]))),
              (t["mss_level"], C_SWING, f"{mtf} MSS level", "--", xp(sfp0)),
-             (t["rng_hi"], C_EMA, "1H range high", "-.", 0.0),
-             (t["rng_lo"], C_EMA, "1H range low", "-.", 0.0),
-             ((t["rng_hi"] + t["rng_lo"]) / 2, C_DEMA, "range 50 %", ":", 0.0)]  # fmt: skip
+             (t["rng_hi"], C_RNG, "1H range high", "-.", 0.0),
+             (t["rng_lo"], C_RNG, "1H range low", "-.", 0.0),
+             ((t["rng_hi"] + t["rng_lo"]) / 2, C_RNG, "range 50 %", ":", 0.0)]  # fmt: skip
     if np.isfinite(t["tp2"]):
         lines.append((t["tp2"], C_TGT, "TP2 (runner)", "--", xe))
     ylo, yhi = float(bb.l.min()), float(bb.h.max())
@@ -447,7 +446,7 @@ def chart_trade8(t: dict[str, Any], m: pl.DataFrame, path: Path, title: str) -> 
     bias_txt = (
         "bias daily only" if t.get("trigger") == "SFP2" else f"bias 4H EMA50 {t['ema4']:,.6g}"
     )
-    ax.set_title(f"{title}\n5m candles; yellow = SFP candle, violet = MSS candle; {bias_txt}, "
+    ax.set_title(f"{title}\n5m candles; yellow = SFP candle, blue = MSS candle; {bias_txt}, "
                  f"daily close {t['close_d']:,.6g} vs daily EMA50 {t['emad']:,.6g}",
                  fontsize=9, color=INK, loc="left")  # fmt: skip
     fig.tight_layout()

@@ -305,7 +305,7 @@ def report(
 # dark chart surface and monochrome candles, as iter5 (D-066)
 INK, INK2, GRID = cs.TEXT, cs.MUTED, cs.GRID
 C_ENTRY, C_STOP, C_TGT, C_POI, C_SWING, C_EMA, C_HI = (
-    cs.tokens()["accent"], cs.RED, cs.GREEN, "#f47230", "#a78bfa", "#00b894", "#f2a600",
+    cs.TEXT, cs.RED, cs.GREEN, "#f47230", "#38bdf8", cs.EMA4, "#f2a600",
 )  # fmt: skip
 
 

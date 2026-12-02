@@ -254,11 +254,14 @@ def report(
 # --------------------------------------------------------------------------- charts
 
 # Research and paper-trade PNGs use the dashboard's dark chart surface and its monochrome
-# candles (theme.css via chartstyle, D-066); the line hues are the dark-surface steps.
+# candles (theme.css via chartstyle, D-066); the line hues are the dark-surface steps. Entry =
+# the dashboard's --text, 4H / daily EMA50 = its --ema4 / --emad (daily dashed), swing sky blue
+# (kept apart from the 4H EMA also under colour-blind simulation, D-067).
 INK, INK2, GRID = cs.TEXT, cs.MUTED, cs.GRID
 C_ENTRY, C_STOP, C_TGT, C_POI, C_SWING, C_EMA, C_HI, C_DEMA = (
-    cs.tokens()["accent"], cs.RED, cs.GREEN, "#f47230", "#a78bfa", "#00b894", "#f2a600", "#e15bbd",
+    cs.TEXT, cs.RED, cs.GREEN, "#f47230", "#38bdf8", cs.EMA4, "#f2a600", cs.EMAD,
 )  # fmt: skip
+C_RNG = "#00b894"  # P8 1H dealing range (high / low / 50 %)
 BOX = {"facecolor": cs.SURFACE2, "alpha": 0.85, "lw": 0}  # text box over the plot
 
 
@@ -343,8 +346,8 @@ def chart_trade(
     ax.text(0.01, 0.02, "POI (orange): " + "; ".join(poi_txt) + (f"; stop anchor (confirmation wick) {t['stop_anchor']:,.6g}" if np.isfinite(t.get("stop_anchor") or np.nan) else f"; stop anchor (far edge) {t['far']:,.6g}"),
             transform=ax.transAxes, fontsize=8, color=INK, va="bottom",
             bbox=BOX)  # fmt: skip
-    for bars, per, col, lab in ((b4, m4.H4, C_EMA, "4H EMA50 (at 4H close)"),
-                                (bd, m4.DAY, C_DEMA, "daily EMA50 (at daily close)")):  # fmt: skip
+    for bars, per, col, lab, els in ((b4, m4.H4, C_EMA, "4H EMA50 (at 4H close)", "-"),
+                                     (bd, m4.DAY, C_DEMA, "daily EMA50 (at daily close)", "--")):  # fmt: skip
         e = m5.ema(bars.c, i5.ema_period)
         ct = bars.ts + per
         sel = (ct >= bb.ts[0]) & (ct <= bb.ts[-1] + step)
@@ -353,7 +356,7 @@ def chart_trade(
             k0 = int(np.searchsorted(ct, bb.ts[0], side="right")) - 1
             xs = ([xp(int(bb.ts[0]))] if k0 >= 0 else []) + [xp(int(v)) for v in ct[sel]]
             ys = ([e[k0]] if k0 >= 0 else []) + list(e[sel])
-            ax.step(xs, ys, where="post", color=col, lw=1.4, label=lab, zorder=4)
+            ax.step(xs, ys, where="post", color=col, lw=1.4, ls=els, label=lab, zorder=4)
     for xts, xpx, lab in ((t["x1_ts"], t["x1_px"], "exit 1"), (t["x2_ts"], t["x2_px"], "exit 2")):
         xx = xp(int(xts) // step * step)
         ax.plot(xx, xpx, marker="X", ms=9, color=INK, zorder=6)

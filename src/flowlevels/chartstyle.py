@@ -65,6 +65,8 @@ TEXT2 = _hex("text-2")
 MUTED = _hex("muted")
 GRID = color("grid")
 GREEN = _hex("green")
+EMA4 = _hex("ema4")  # 4H EMA50 (D-067)
+EMAD = _hex("emad")  # daily EMA50, drawn dashed
 RED = _hex("red")
 
 

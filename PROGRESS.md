@@ -1,6 +1,6 @@
 # PROGRESS
 
-Current phase: **LIVE PAPER FORWARD TEST running** (installed by the owner on 2026-11-28; ledgers start at the first systemd start). Dashboard fixes + verification layer (D-048) and Telegram redesign (D-049) done 2026-11-28; deploy = restart `flowlevels-paper` and `flowlevels-web`. FINAL-KILL stands; ITERATION-6 (imbalance filter) and ITERATION-7 (Initial Balance filter), research only, both rejected 2026-11-29. ITERATION-8 "El Profesor replica" INCONCLUSIVE (29 trades in A < 30) 2026-11-30; paper variant e (fidelity check) live with the Profesor call journal; paper variant f "Profesor v2" (D-062/D-063, backtest negative, informational) added 2026-12-01; research configuration `P8|v3` "Profesor v3" (D-064/D-065) KILLED by its pre-registered rule 2026-12-01 (no variant g). HTF bands and per-venue CVD pane redesigned (D-065, display only); monochrome candles on every chart (D-066, display only). Cumulative in-sample configurations 91. Hold-out runs: 0.
+Current phase: **LIVE PAPER FORWARD TEST running** (installed by the owner on 2026-11-28; ledgers start at the first systemd start). Dashboard fixes + verification layer (D-048) and Telegram redesign (D-049) done 2026-11-28; deploy = restart `flowlevels-paper` and `flowlevels-web`. FINAL-KILL stands; ITERATION-6 (imbalance filter) and ITERATION-7 (Initial Balance filter), research only, both rejected 2026-11-29. ITERATION-8 "El Profesor replica" INCONCLUSIVE (29 trades in A < 30) 2026-11-30; paper variant e (fidelity check) live with the Profesor call journal; paper variant f "Profesor v2" (D-062/D-063, backtest negative, informational) added 2026-12-01; research configuration `P8|v3` "Profesor v3" (D-064/D-065) KILLED by its pre-registered rule 2026-12-01 (no variant g). HTF bands and per-venue CVD pane redesigned (D-065, display only); monochrome candles on every chart (D-066) and a violet 4H EMA50 (D-067), display only. Cumulative in-sample configurations 91. Hold-out runs: 0.
 
 ## Phase 0 — Repo skeleton ✅ (2026-11-25)
 - Done: uv project (Python 3.12, `uv.lock`), package layout `src/flowlevels/*`, typed settings
@@ -603,3 +603,7 @@ No rule change: hashes a–e unchanged, no ledger reset.
 - Tests: `tests/test_chartstyle.py` (tokens, renderer, no direction colours), browser check of
   the candle series options (normal and thin). Smoke PASS at 390 / 1440 / 2560 px.
   Deploy: restart `flowlevels-web` and `flowlevels-paper` (Telegram images and trade PNGs).
+- 4H EMA50 → violet #d32dfd everywhere (D-067): chosen by ΔE / colour-blind simulation search
+  against zones, variants, CVD venues, status and candle colours; contrast 3.4:1 on up and
+  5.6:1 on down bodies. Amber / gold rejected (too close to the testing zone, variant e, OKX;
+  1.3–2.2:1 on white candles). Daily EMA stays grey dashed. Test in `tests/test_chartstyle.py`.

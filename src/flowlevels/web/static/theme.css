@@ -43,7 +43,10 @@
      bar that is mostly wick still reads as down */
   --candle-down-thin: #6e6e6e;
   /* chart-only data colors (identity, never semantic) */
-  --ema4: #c9d1d9;
+  /* 4H EMA50: a vivid violet, apart from the monochrome candles (3.4:1 on an up body, 5.6:1
+     on a down body, 4.6:1 on --surface) and >= 16.8 dE (OKLab x100) from every zone, variant,
+     CVD venue and status colour, >= 15.9 under deutan / protan simulation (D-067) */
+  --ema4: #d32dfd;
   --emad: #8b949e;
   --level: #6e7f93;
   --zone-long: rgba(46, 189, 133, 0.11);

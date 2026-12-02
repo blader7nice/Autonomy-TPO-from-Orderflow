@@ -572,10 +572,10 @@ def _cmd_iter4_run(args: argparse.Namespace) -> int:
             f"10 trades of the {sel_note}: the 3 best, the 3 worst and 4 around the median net R "
             "(default costs). Verdict: "
             f"**{summary['verdict']}** ({summary['reason']}).\n\n"
-            "Legend: grey candles = 15m (hollow = up); yellow bands = the sweep bar and the "
+            "Legend: 15m candles (light = up, black = down); yellow bands = the sweep bar and the "
             "close-back (confirmation) bar; orange dashed line / band = the POI(s) (level / zone); "
-            "violet dotted = the 15m swing that had to be swept; blue / red / green = entry / stop / "
-            "target from the entry bar on; X = exit. Bias: b1 shows the 4H EMA50 as known at each "
+            "sky-blue dotted = the 15m swing that had to be swept; white / red / green = entry / "
+            "stop / target from the entry bar on; X = exit. Bias: b1 shows the 4H EMA50 (violet) as known at each "
             "4H close; b2 marks the 4H fractal swings (▼ high, ▲ low) at their confirmation time "
             "(2 bars after the swing bar).\n\n" + ex
         )
@@ -1313,12 +1313,12 @@ def _cmd_iter5_run(args: argparse.Namespace) -> int:
             f"# ITERATION-5 example trades — run `{run_id}`\n\n"
             f"10 trades of the {sel_note}: the 3 best, the 3 worst and 4 around the median net R "
             f"(default costs). Verdict: **{summary['verdict']}** ({summary['reason']}).\n\n"
-            "Legend: grey candles = 15m (T1) or 30m (T2), hollow = up; yellow bands = the sweep "
+            "Legend: candles = 15m (T1) or 30m (T2), light = up, black = down; yellow bands = the sweep "
             "and close-back bars (T1) or the touch … confirmation bars (T2); orange dashed line / "
             "band = the POI(s) (level / zone), the caption names them and the far edge that "
-            "anchors the stop; violet dotted = the 15m swing that had to be swept (T1); blue / "
+            "anchors the stop; sky-blue dotted = the 15m swing that had to be swept (T1); white / "
             "red / green = entry / stop / TP1 (dashed green = TP2 for `lvl`) from the entry on; "
-            "X = the two half exits. Bias: teal = 4H EMA50 and magenta = daily EMA50, each as "
+            "X = the two half exits. Bias: violet = 4H EMA50 and grey dashed = daily EMA50, each as "
             "known at its bar close; the subtitle gives the values at the entry.\n\n" + ex
         )
     print(md)

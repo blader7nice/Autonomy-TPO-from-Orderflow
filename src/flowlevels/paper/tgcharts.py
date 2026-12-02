@@ -35,8 +35,8 @@ TEXT2 = cs.TEXT2
 MUTED = cs.MUTED
 GREEN = cs.GREEN
 RED = cs.RED
-EMA4 = "#c9d1d9"
-EMAD = "#8b949e"
+EMA4 = cs.EMA4
+EMAD = cs.EMAD
 VARIANT = {
     "a": "#9887ef",
     "b": "#22d3ee",
