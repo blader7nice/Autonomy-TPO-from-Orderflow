@@ -562,7 +562,7 @@ const ChartPage = {
         items.push({ price: (g.low + g.high) / 2, span: [g.low, g.high], band: g, fmt, name: "", text: "", bg: token("--surface-3"), fg: token("--text-2"), lc: token(`--zone-htf-${k}-${side}-edge`), clamp: g === this.htfPick.up || g === this.htfPick.dn, prio: 1, group: "htf" + g.dir, mergePx: 14 });
       }
     }
-    if (lb) items.push({ price: lb[4], name: "", text: fPx(sym, lb[4]), bg: lb[4] >= lb[1] ? token("--green") : token("--red"), fg: token("--bg"), prio: 9, price_always: true });
+    if (lb) items.push({ price: lb[4], name: "", text: fPx(sym, lb[4]), bg: token("--text"), fg: token("--bg"), prio: 9, price_always: true }); // neutral: candle direction is not a meaning (D-066)
     this.labels.set(items, this.el.querySelector("#chart").clientWidth < 560);
     this.drawBands();
     const t0 = times[0] || 0;

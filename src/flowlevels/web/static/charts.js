@@ -70,9 +70,45 @@ export function nearRange(lo, hi, values, share = NEAR_SHARE) {
 // `near()` returns the indicator values in the visible range (e.g. the 4H EMA); see nearRange.
 // `fixed()` may return a { minValue, maxValue } range that replaces the autoscale range (the
 // "zakres 4H" view, D-061); null = follow the visible candles.
+//
+// Candles are monochrome (D-066): up = light body and border, down = black body with a light
+// 1px border, one light-grey wick colour. Green / red stay for meaning (side, P&L, zones).
+export const THIN_BAR_PX = 5;
+export function candleColors(thin = false) {
+  return {
+    upColor: token("--candle-up"),
+    downColor: token("--candle-down"),
+    borderVisible: true,
+    borderUpColor: token("--candle-up-border"),
+    // Zoomed far out (bar spacing < THIN_BAR_PX) a bar is mostly wick, and one too narrow for a
+    // border inside its body is drawn whole in the border colour by the library: a light down
+    // border and wick would read as an up bar, so thin down bars (border and wick) are mid grey.
+    borderDownColor: token(thin ? "--candle-down-thin" : "--candle-down-border"),
+    wickVisible: true,
+    wickUpColor: token("--candle-wick"),
+    wickDownColor: token(thin ? "--candle-down-thin" : "--candle-wick"),
+  };
+}
+
+// Bar spacing in CSS px from the visible logical range (zoom, scroll and resize all move it).
+function watchThinBars(chart, series) {
+  let thin = null;
+  const check = () => {
+    const r = chart.timeScale().getVisibleLogicalRange();
+    const w = chart.timeScale().width();
+    if (!r || !w) return;
+    const t = w / Math.max(r.to - r.from, 1) < THIN_BAR_PX;
+    if (t === thin) return;
+    thin = t;
+    const c = candleColors(t);
+    series.applyOptions({ borderDownColor: c.borderDownColor, wickDownColor: c.wickDownColor });
+  };
+  chart.timeScale().subscribeVisibleLogicalRangeChange(check);
+}
+
 export function candles(chart, symbol, lastPrice, near = () => [], fixed = () => null) {
   const p = precision(symbol, lastPrice);
-  return chart.addCandlestickSeries({
+  const s = chart.addCandlestickSeries({
     autoscaleInfoProvider: (base) => {
       const f = fixed();
       const r = base();
@@ -80,16 +116,14 @@ export function candles(chart, symbol, lastPrice, near = () => [], fixed = () =>
       if (!r || !r.priceRange) return r;
       return { ...r, priceRange: nearRange(r.priceRange.minValue, r.priceRange.maxValue, near()) };
     },
-    upColor: token("--green"),
-    downColor: token("--red"),
-    borderVisible: false,
-    wickUpColor: token("--green"),
-    wickDownColor: token("--red"),
+    ...candleColors(),
     priceFormat: { type: "custom", minMove: Math.pow(10, -p), formatter: (x) => fmtPrice(symbol, x) },
     priceLineColor: token("--text-2"),
     priceLineStyle: 2,
     lastValueVisible: false, // the last price is a pane label (PaneLabels): the axis keeps only ticks
   });
+  watchThinBars(chart, s);
+  return s;
 }
 
 export function emaSeries(chart, kind) {

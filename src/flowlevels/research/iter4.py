@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 
+from flowlevels import chartstyle as cs
 from flowlevels.config import AppConfig
 from flowlevels.data.quality import bar_mask, load_holes
 from flowlevels.data.storage import ParquetStore
@@ -301,9 +302,10 @@ def report(
 
 # --------------------------------------------------------------------------- charts
 
-INK, INK2, GRID = "#191919", "#666666", "#e6e6e6"
+# dark chart surface and monochrome candles, as iter5 (D-066)
+INK, INK2, GRID = cs.TEXT, cs.MUTED, cs.GRID
 C_ENTRY, C_STOP, C_TGT, C_POI, C_SWING, C_EMA, C_HI = (
-    "#257de0", "#ec4647", "#008a17", "#f47230", "#6a4ce2", "#00b894", "#f2a600",
+    cs.tokens()["accent"], cs.RED, cs.GREEN, "#f47230", "#a78bfa", "#00b894", "#f2a600",
 )  # fmt: skip
 
 
@@ -320,11 +322,10 @@ def chart_trade(t: dict[str, Any], m: pl.DataFrame, cfg: AppConfig, path: Path, 
     b4 = m4.make_bars(m.filter(pl.col("minute_ts") < b), m4.H4)
     fig, ax = plt.subplots(figsize=(11, 5.2), dpi=110)
     x = (b15.ts - b15.ts[0]) / m4.M15
-    for xi, o, h, lo, c in zip(x, b15.o, b15.h, b15.l, b15.c, strict=True):
-        up = c >= o
-        ax.vlines(xi, lo, h, color=INK2, lw=0.7, zorder=2)
-        ax.bar(xi, abs(c - o) or (h - lo) * 0.02, bottom=min(o, c), width=0.7,
-               color="white" if up else INK2, edgecolor=INK2, lw=0.7, zorder=3)  # fmt: skip
+    cs.dark_axes(fig, ax)
+    rng = float(b15.h.max() - b15.l.min())
+    cs.draw_candles(ax, x, b15.o, b15.h, b15.l, b15.c, width=0.7, wick_lw=0.8, border_lw=0.7,
+                    min_body=rng * 0.002)  # fmt: skip
 
     def xp(ts: int) -> float:
         return float((ts - b15.ts[0]) / m4.M15)
@@ -358,7 +359,7 @@ def chart_trade(t: dict[str, Any], m: pl.DataFrame, cfg: AppConfig, path: Path, 
             ax.axhspan(min(near, far), max(near, far), color=C_POI, alpha=0.15, zorder=0)
         poi_txt.append(f"{kind} {near:,.2f}" + ("" if near == far else f"–{far:,.2f}"))
     ax.text(0.01, 0.02, "POI (orange): " + "; ".join(poi_txt), transform=ax.transAxes, fontsize=8,
-            color=INK, va="bottom", bbox={"facecolor": "white", "alpha": 0.8, "lw": 0})  # fmt: skip
+            color=INK, va="bottom", bbox={"facecolor": cs.SURFACE2, "alpha": 0.85, "lw": 0})  # fmt: skip
     if t["bias"] == "b1":
         ema = pl.Series(b4.c).ewm_mean(span=i4.ema_period, adjust=False).to_numpy()
         ct = b4.ts + m4.H4  # EMA value is known at the 4H close
@@ -393,7 +394,7 @@ def chart_trade(t: dict[str, Any], m: pl.DataFrame, cfg: AppConfig, path: Path, 
     ax.set_title(f"{title}\n4H bias {t['bias']}: {side} at the decision", fontsize=10, color=INK,
                  loc="left")  # fmt: skip
     if t["bias"] == "b1":
-        ax.legend(loc="upper left", fontsize=8, frameon=False)
+        ax.legend(loc="upper left", fontsize=8, frameon=False, labelcolor=INK2)
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)

@@ -353,7 +353,9 @@ def chart_trade8(t: dict[str, Any], m: pl.DataFrame, path: Path, title: str) -> 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
+    from flowlevels import chartstyle as cs
     from flowlevels.research.iter5 import (
+        BOX,
         C_DEMA,
         C_EMA,
         C_ENTRY,
@@ -366,6 +368,7 @@ def chart_trade8(t: dict[str, Any], m: pl.DataFrame, path: Path, title: str) -> 
         INK,
         INK2,
         _utc,
+        candles,
     )  # fmt: skip
     from flowlevels.strategies import method4 as m4
 
@@ -379,10 +382,8 @@ def chart_trade8(t: dict[str, Any], m: pl.DataFrame, path: Path, title: str) -> 
     def xp(ts: int) -> float:
         return float((ts - bb.ts[0]) / step)
 
-    for xi, o, h, lo, c in zip(x, bb.o, bb.h, bb.l, bb.c, strict=True):
-        ax.vlines(xi, lo, h, color=INK2, lw=0.6, zorder=2)
-        ax.bar(xi, abs(c - o) or (h - lo) * 0.02, bottom=min(o, c), width=0.7,
-               color="white" if c >= o else INK2, edgecolor=INK2, lw=0.6, zorder=3)  # fmt: skip
+    cs.dark_axes(fig, ax)
+    candles(ax, x, bb)
     d = int(t["direction"])
     sfp0 = int(t["a_ts"])
     ax.axvspan(xp(sfp0) - 0.5, xp(sfp0 + 15 * MIN) - 0.5, color=C_HI, alpha=0.30, zorder=1)
@@ -424,7 +425,7 @@ def chart_trade8(t: dict[str, Any], m: pl.DataFrame, path: Path, title: str) -> 
         poi_txt.append(f"{kind} {near:,.6g}" + ("" if near == far else f"–{far:,.6g}"))
     ax.text(0.01, 0.02, "POI (orange): " + "; ".join(poi_txt) + f"; orderflow: {t['pattern']}",
             transform=ax.transAxes, fontsize=8, color=INK, va="bottom",
-            bbox={"facecolor": "white", "alpha": 0.8, "lw": 0})  # fmt: skip
+            bbox=BOX)  # fmt: skip
     for xts, xpx, lab in ((t["x1_ts"], t["x1_px"], "exit 1"), (t["x2_ts"], t["x2_px"], "exit 2")):
         xx = xp(int(xts) // step * step)
         ax.plot(xx, xpx, marker="X", ms=8, color=INK, zorder=6)

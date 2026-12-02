@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
+from flowlevels import chartstyle as cs
 from flowlevels.config import AppConfig, LevelsConfig
 from flowlevels.data.storage import ParquetStore, utc_date
 from flowlevels.footprint.bars import (
@@ -120,32 +121,31 @@ def sanity_plot(
     session = oh.filter((pl.col("minute_ts") >= start) & (pl.col("minute_ts") < end))
     bars = aggregate_ohlcv(session, "15m")
     fig, ax = plt.subplots(figsize=(14, 7), dpi=110)
+    cs.dark_axes(fig, ax)  # dashboard surface, monochrome candles (D-066)
     x = [(t - start) / 3_600_000 for t in bars["bar_ts"].to_list()]
-    for xi, o, h, lo, c in zip(
-        x, bars["open"], bars["high"], bars["low"], bars["close"], strict=True
-    ):
-        col = "#2a9d8f" if c >= o else "#e76f51"
-        ax.vlines(xi, lo, h, color=col, lw=0.8)
-        ax.vlines(xi, min(o, c), max(o, c), color=col, lw=3)
+    o_, h_, l_, c_ = (bars[k].to_numpy() for k in ("open", "high", "low", "close"))
+    cs.draw_candles(ax, x, o_, h_, l_, c_, width=0.18, wick_lw=0.8, border_lw=0.6,
+                    min_body=float(h_.max() - l_.min()) * 0.002 if len(x) else 0.0)  # fmt: skip
     # Developing daily VWAP and bands, computed with closed data only at each bar close.
     vw: dict[str, list[float]] = {k: [] for k in ("", "+1s", "-1s", "+2s", "-2s")}
     for t in bars["bar_ts"].to_list():
         b = anchored_vwap(closed_rows(oh, t + 900_000), "d", t).bands()
         for k in vw:
             vw[k].append(b.get(k, float("nan")))
-    ax.plot(x, vw[""], color="#264653", lw=1.2, label="VWAP d")
+    vwc = cs.tokens()["accent"]
+    ax.plot(x, vw[""], color=vwc, lw=1.2, label="VWAP d")
     for k, ls_ in (("+1s", "--"), ("-1s", "--"), ("+2s", ":"), ("-2s", ":")):
-        ax.plot(x, vw[k], color="#264653", lw=0.8, ls=ls_)
+        ax.plot(x, vw[k], color=vwc, lw=0.8, ls=ls_)
     lo_y, hi_y = float(bars["low"].min()), float(bars["high"].max())  # type: ignore[arg-type]
     pad = (hi_y - lo_y) * 0.15
     for lv in ls.levels:
         if lv.name.startswith("VWAP") or not (lo_y - pad <= lv.price <= hi_y + pad):
             continue
         ax.axhline(lv.price, color="#8d99ae", lw=0.6)
-        ax.text(24.1, lv.price, lv.name, fontsize=7, va="center")
+        ax.text(24.1, lv.price, lv.name, fontsize=7, va="center", color=cs.TEXT2)
     for z in ls.zones:
         if lo_y - pad <= z.price <= hi_y + pad and len(z.members) > 1:
-            ax.axhspan(z.low, z.high, color="#e9c46a", alpha=0.25)
+            ax.axhspan(z.low, z.high, color="#e9c46a", alpha=0.18, zorder=0)
     # Data holes recorded by the day pipeline (D-026): no trades in the archive there.
     info = store.completion("ohlcv_1m", symbol, day) or {}
     for i, h in enumerate(info.get("holes", [])):
@@ -153,19 +153,20 @@ def sanity_plot(
             max(h["after_ms"] - start, 0) / 3_600_000,
             min(h["before_ms"] - start, 86_400_000) / 3_600_000,
             color="#adb5bd",
-            alpha=0.5,
+            alpha=0.2,
             label="data hole (no aggTrades in archive)" if i == 0 else None,
         )
     ax.set_xlim(0, 26.5)
     ax.set_ylim(lo_y - pad, hi_y + pad)
     ax.set_xlabel("hour (UTC)")
     ax.set_title(
-        f"{symbol} {day} — 15m, prior-session levels, confluence zones, daily VWAP ±1σ/±2σ"
+        f"{symbol} {day} — 15m, prior-session levels, confluence zones, daily VWAP ±1σ/±2σ",
+        color=cs.TEXT,
     )
-    ax.legend(loc="upper left")
+    ax.legend(loc="upper left", **cs.legend_style())
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{symbol}-{day}.png"
-    fig.savefig(path, bbox_inches="tight")
+    fig.savefig(path, bbox_inches="tight", facecolor=fig.get_facecolor())
     plt.close(fig)
     return path
 

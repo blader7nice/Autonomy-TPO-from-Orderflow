@@ -16,6 +16,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 
+from flowlevels import chartstyle as cs
 from flowlevels.config import AppConfig
 from flowlevels.data import klines
 from flowlevels.research.iter4 import _monthly, _sens, session_se
@@ -252,10 +253,20 @@ def report(
 
 # --------------------------------------------------------------------------- charts
 
-INK, INK2, GRID = "#191919", "#666666", "#e6e6e6"
+# Research and paper-trade PNGs use the dashboard's dark chart surface and its monochrome
+# candles (theme.css via chartstyle, D-066); the line hues are the dark-surface steps.
+INK, INK2, GRID = cs.TEXT, cs.MUTED, cs.GRID
 C_ENTRY, C_STOP, C_TGT, C_POI, C_SWING, C_EMA, C_HI, C_DEMA = (
-    "#257de0", "#ec4647", "#008a17", "#f47230", "#6a4ce2", "#00b894", "#f2a600", "#c0369d",
+    cs.tokens()["accent"], cs.RED, cs.GREEN, "#f47230", "#a78bfa", "#00b894", "#f2a600", "#e15bbd",
 )  # fmt: skip
+BOX = {"facecolor": cs.SURFACE2, "alpha": 0.85, "lw": 0}  # text box over the plot
+
+
+def candles(ax: Any, x: Any, bb: Any) -> None:
+    """Monochrome candles of the bars `bb` at x (one bar = 1 x unit)."""
+    rng = float(bb.h.max() - bb.l.min()) if len(bb.h) else 0.0
+    cs.draw_candles(ax, x, bb.o, bb.h, bb.l, bb.c, width=0.7, wick_lw=0.8, border_lw=0.7,
+                    min_body=rng * 0.002)  # fmt: skip
 
 
 def _utc(ms: int, f: str = "%m-%d %H:%M") -> str:
@@ -285,10 +296,8 @@ def chart_trade(
     b4, bd = m4.make_bars(past, m4.H4), m4.make_bars(past, m4.DAY)
     fig, ax = plt.subplots(figsize=(11.5, 5.6), dpi=110)
     x = (bb.ts - bb.ts[0]) / step
-    for xi, o, h, lo, c in zip(x, bb.o, bb.h, bb.l, bb.c, strict=True):
-        ax.vlines(xi, lo, h, color=INK2, lw=0.7, zorder=2)
-        ax.bar(xi, abs(c - o) or (h - lo) * 0.02, bottom=min(o, c), width=0.7,
-               color="white" if c >= o else INK2, edgecolor=INK2, lw=0.7, zorder=3)  # fmt: skip
+    cs.dark_axes(fig, ax)
+    candles(ax, x, bb)
 
     def xp(ts: int) -> float:
         return float((ts - bb.ts[0]) / step)
@@ -333,7 +342,7 @@ def chart_trade(
         poi_txt.append(f"{kind} {near:,.6g}" + ("" if near == far else f"–{far:,.6g}"))
     ax.text(0.01, 0.02, "POI (orange): " + "; ".join(poi_txt) + (f"; stop anchor (confirmation wick) {t['stop_anchor']:,.6g}" if np.isfinite(t.get("stop_anchor") or np.nan) else f"; stop anchor (far edge) {t['far']:,.6g}"),
             transform=ax.transAxes, fontsize=8, color=INK, va="bottom",
-            bbox={"facecolor": "white", "alpha": 0.8, "lw": 0})  # fmt: skip
+            bbox=BOX)  # fmt: skip
     for bars, per, col, lab in ((b4, m4.H4, C_EMA, "4H EMA50 (at 4H close)"),
                                 (bd, m4.DAY, C_DEMA, "daily EMA50 (at daily close)")):  # fmt: skip
         e = m5.ema(bars.c, i5.ema_period)
@@ -371,7 +380,7 @@ def chart_trade(
         color=INK,
         loc="left",
     )
-    ax.legend(loc="upper left", fontsize=8, frameon=False)
+    ax.legend(loc="upper left", fontsize=8, frameon=False, labelcolor=INK2)
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)

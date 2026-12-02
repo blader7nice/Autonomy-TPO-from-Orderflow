@@ -195,7 +195,24 @@ def test_price_scale_follows_candles_and_cvd_resets_at_midnight(server: tuple[st
                              ".map((p) => [p.time, p.value]))")  # fmt: skip
         styles = page.evaluate("() => window.__charts[1].lines.slice(1).map((s) => "
                                "[s.options().lineStyle, s.options().color])")  # fmt: skip
+        # D-066: monochrome candles from the theme tokens (never green / red); zoomed far out
+        # (< 5 px per bar) a down bar's border and wick turn mid grey so it still reads as down
+        co = ("() => { const o = window.__charts[0].candles.options(); return [o.upColor, "
+              "o.borderUpColor, o.downColor, o.borderDownColor, o.wickUpColor, o.wickDownColor, "
+              "o.borderVisible, o.wickVisible]; }")  # fmt: skip
+        zoom = ("n => { const ts = window.__charts[0].chart.timeScale(); "
+                "const r = ts.getVisibleLogicalRange(); ts.setVisibleLogicalRange("
+                "{ from: r.to - n, to: r.to }); }")  # fmt: skip
+        page.evaluate(zoom, 30)
+        page.wait_for_timeout(150)
+        wide = page.evaluate(co)
+        page.evaluate(zoom, 3000)
+        page.wait_for_timeout(150)
+        thin = page.evaluate(co)
         br.close()
+    up, wick = ["#f2f2f2", "#f2f2f2"], "#bdbdbd"
+    assert wide == [*up, "#000000", "#d0d0d0", wick, wick, True, True]
+    assert thin == [*up, "#000000", "#6e6e6e", wick, "#6e6e6e", True, True]
     # partial windows are drawn (D-065: solid at a lower opacity, never dashed), not hidden;
     # exact values where coverage is complete; the 10 missing minutes are a gap of the payload
     i_gap = [k for k, t in enumerate(payload["times"]) if gap[1] <= t * 1000 < m1 + DAY]

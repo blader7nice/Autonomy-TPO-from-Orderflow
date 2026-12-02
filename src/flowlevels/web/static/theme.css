@@ -31,6 +31,17 @@
   --accent: #4c8dff;
   --accent-bg: rgba(76, 141, 255, 0.15);
   --accent-strong: #6aa1ff;
+  /* candles: direction is monochrome on every chart (dashboard, trade detail, Telegram,
+     research PNGs; the Python renderers read these lines via flowlevels.chartstyle, D-066).
+     Green / red stay for meaning only: long / short, P&L, supply / demand zones, bias. */
+  --candle-up: #f2f2f2;
+  --candle-up-border: #f2f2f2;
+  --candle-down: #000000;
+  --candle-down-border: #d0d0d0;
+  --candle-wick: #bdbdbd;
+  /* zoomed far out (bar spacing < 5 px) a down bar's border and wick take this colour, so a
+     bar that is mostly wick still reads as down */
+  --candle-down-thin: #6e6e6e;
   /* chart-only data colors (identity, never semantic) */
   --ema4: #c9d1d9;
   --emad: #8b949e;

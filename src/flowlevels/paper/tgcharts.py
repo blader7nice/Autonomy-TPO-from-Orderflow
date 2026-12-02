@@ -19,21 +19,22 @@ from typing import Any
 
 import numpy as np
 
+from flowlevels import chartstyle as cs
 from flowlevels.paper import notify
 from flowlevels.paper.notify import ExitEvent, exit2, pair, poi_text, px, side
 from flowlevels.strategies import method4 as m4
 from flowlevels.strategies import method5 as m5
 
-# dashboard tokens (web/static/theme.css)
-BG = "#0b0e11"
-SURF = "#151a21"
-SURF2 = "#1b222b"
-BORDER = "#2f3a47"
-TEXT = "#e6edf3"
-TEXT2 = "#b4bec9"
-MUTED = "#8b949e"
-GREEN = "#2ebd85"
-RED = "#f6465d"
+# dashboard tokens (web/static/theme.css, read by flowlevels.chartstyle)
+BG = cs.BG
+SURF = cs.SURFACE
+SURF2 = cs.SURFACE2
+BORDER = cs.BORDER
+TEXT = cs.TEXT
+TEXT2 = cs.TEXT2
+MUTED = cs.MUTED
+GREEN = cs.GREEN
+RED = cs.RED
 EMA4 = "#c9d1d9"
 EMAD = "#8b949e"
 VARIANT = {
@@ -208,16 +209,9 @@ def render_setup(
         bbox={"boxstyle": "round,pad=0.25", "fc": BG, "ec": "none", "alpha": 0.75},
     )
 
-    # ---- candles
-    up = c >= o
-    w = 0.66
-    for k in range(n):
-        col = GREEN if up[k] else RED
-        ax.vlines(k, lo[k], h[k], color=col, lw=2.0, zorder=3)
-        body = max(abs(c[k] - o[k]), (y1 - y0) * 0.0015)
-        ax.add_patch(
-            Rectangle((k - w / 2, min(o[k], c[k])), w, body, fc=col, ec=col, lw=0, zorder=3)
-        )
+    # ---- candles: monochrome (D-066); green / red only for meaning (zone, side, SL / TP)
+    cs.draw_candles(ax, np.arange(n), o, h, lo, c, width=0.66, wick_lw=_pt(2.4),
+                    border_lw=_pt(1.6), min_body=(y1 - y0) * 0.0015)  # fmt: skip
 
     # ---- EMAs: lines only inside the range; off-range -> edge label
     pills: list[dict[str, Any]] = []
@@ -282,7 +276,7 @@ def render_setup(
         )
 
     # ---- last price
-    lc = GREEN if up[-1] else RED
+    lc = TEXT2  # neutral: the last candle's direction is not a meaning (D-066)
     ax.axhline(float(c[-1]), color=lc, alpha=0.6, lw=1.2, ls=(0, (1, 3)), zorder=2)
     pills.append({"y": float(c[-1]), "text": f"cena {px(float(c[-1]))}", "fc": SURF2, "fg": lc,
                   "ec": lc, "lc": lc})  # fmt: skip

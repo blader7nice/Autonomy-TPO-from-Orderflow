@@ -1,6 +1,6 @@
 # PROGRESS
 
-Current phase: **LIVE PAPER FORWARD TEST running** (installed by the owner on 2026-11-28; ledgers start at the first systemd start). Dashboard fixes + verification layer (D-048) and Telegram redesign (D-049) done 2026-11-28; deploy = restart `flowlevels-paper` and `flowlevels-web`. FINAL-KILL stands; ITERATION-6 (imbalance filter) and ITERATION-7 (Initial Balance filter), research only, both rejected 2026-11-29. ITERATION-8 "El Profesor replica" INCONCLUSIVE (29 trades in A < 30) 2026-11-30; paper variant e (fidelity check) live with the Profesor call journal; paper variant f "Profesor v2" (D-062/D-063, backtest negative, informational) added 2026-12-01; research configuration `P8|v3` "Profesor v3" (D-064/D-065) KILLED by its pre-registered rule 2026-12-01 (no variant g). HTF bands and per-venue CVD pane redesigned (D-065, display only). Cumulative in-sample configurations 91. Hold-out runs: 0.
+Current phase: **LIVE PAPER FORWARD TEST running** (installed by the owner on 2026-11-28; ledgers start at the first systemd start). Dashboard fixes + verification layer (D-048) and Telegram redesign (D-049) done 2026-11-28; deploy = restart `flowlevels-paper` and `flowlevels-web`. FINAL-KILL stands; ITERATION-6 (imbalance filter) and ITERATION-7 (Initial Balance filter), research only, both rejected 2026-11-29. ITERATION-8 "El Profesor replica" INCONCLUSIVE (29 trades in A < 30) 2026-11-30; paper variant e (fidelity check) live with the Profesor call journal; paper variant f "Profesor v2" (D-062/D-063, backtest negative, informational) added 2026-12-01; research configuration `P8|v3` "Profesor v3" (D-064/D-065) KILLED by its pre-registered rule 2026-12-01 (no variant g). HTF bands and per-venue CVD pane redesigned (D-065, display only); monochrome candles on every chart (D-066, display only). Cumulative in-sample configurations 91. Hold-out runs: 0.
 
 ## Phase 0 — Repo skeleton ✅ (2026-11-25)
 - Done: uv project (Python 3.12, `uv.lock`), package layout `src/flowlevels/*`, typed settings
@@ -593,3 +593,13 @@ No rule change: hashes a–e unchanged, no ledger reset.
 - Tests: `tests/test_iter8_v3.py` (rules, no lookahead, a–f unchanged), browser tests for
   ≤ 6 HTF bands / no overlapping labels and the new CVD styling; QA on real data at 390 /
   1440 / 2560 px (6 symbols × 4 timeframes). Deploy: restart `flowlevels-web` only.
+
+## Monochrome candles (owner, 2026-12-02) — D-066, display only
+- Candle colours defined once (`--candle-*` in `theme.css`, read by `flowlevels.chartstyle`):
+  up #f2f2f2, down black with a 1px #d0d0d0 border, wicks #bdbdbd; green / red only for
+  meaning. Dashboard chart page + trade detail, Telegram images, paper-trade PNGs, research
+  charts and the sanity plot (the PNGs now use the dashboard's dark surface). Zoomed far out
+  (< 5 px per bar) down bars turn mid grey (#6e6e6e) so direction stays readable.
+- Tests: `tests/test_chartstyle.py` (tokens, renderer, no direction colours), browser check of
+  the candle series options (normal and thin). Smoke PASS at 390 / 1440 / 2560 px.
+  Deploy: restart `flowlevels-web` and `flowlevels-paper` (Telegram images and trade PNGs).

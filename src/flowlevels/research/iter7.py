@@ -22,7 +22,7 @@ import numpy as np
 import polars as pl
 
 from flowlevels.config import AppConfig
-from flowlevels.research.iter5 import _utc, chart_trade, load_window5
+from flowlevels.research.iter5 import C_SWING, _utc, chart_trade, load_window5
 from flowlevels.research.iter6 import HEAD, _row, uplift_ci, verdict
 from flowlevels.research.plan import by_window, windows
 from flowlevels.research.report import _f, stats_of
@@ -395,7 +395,7 @@ def example_charts(tr: pl.DataFrame, cfg: AppConfig, kroot: Path, out_dir: Path)
                  f"{t['config']}, net {t['net_r_default']:+.2f} R; UTC IB {t['utc_state']} "
                  f"({t['utc_rel']}), {t['utc_narrow']}")  # fmt: skip
         fn = f"trade-{n:02d}-{f}-{kind}.png"
-        extra = [(t["utc_hi"], "#6a4ce2", "IB high"), (t["utc_lo"], "#6a4ce2", "IB low")]
+        extra = [(t["utc_hi"], C_SWING, "IB high"), (t["utc_lo"], C_SWING, "IB low")]
         chart_trade(
             t, cache[key], cfg, out_dir / fn, title, [e for e in extra if np.isfinite(e[0])]
         )
