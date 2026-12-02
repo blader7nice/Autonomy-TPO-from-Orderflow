@@ -41,4 +41,5 @@ def test_card_features_use_only_candles_before_the_call(tmp_path: Path) -> None:
     paths = an.write([a], tmp_path / "calls")
     assert {p.name for p in paths} == {"call-7.json", "call-7.md"}
     md = an.summary_md([a])
-    assert md.count("\n| 7 |") == 3 and np.isfinite(a["atr1h"])  # main, overlap, CVD tables
+    # main, overlap, zone-reuse and CVD tables
+    assert md.count("\n| 7 |") == 4 and np.isfinite(a["atr1h"])

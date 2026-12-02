@@ -139,6 +139,7 @@ margin from 2026-09-28 on a 5-minute grid. A minute is stored only when the feed
 |---|---|
 | Base URL `https://fapi.binance.com` | VERIFIED live 2026-11-26 |
 | `GET /fapi/v1/aggTrades?symbol=&fromId=&limit=`; `fromId` inclusive; limit max **1000** | VERIFIED live 2026-11-26: limit=1000 returns 1000 rows starting at `fromId`; limit=1001 returns HTTP 400 `-1130` |
+| `GET /fapi/v1/aggTrades?symbol=&startTime=&endTime=&limit=` returns the aggTrades from `startTime` on (oldest first), so `limit=1` gives the first id of an hour; the call annotator's perp 1s bars (D-071) page on from there with `fromId`, one request per 2 s at most (<= 600 weight / min) with a used-weight guard at 1000 | VERIFIED live 2026-12-02 (startTime 2026-12-02 00:00:00 → first row T = …00:00.004; IP weight 29 / min at the time) |
 | Response list of `{a, p, q, nq, f, l, T, m}`, with p, q and nq as strings and T in ms | VERIFIED live 2026-11-26 (SDK model and live payload) |
 | Only the last **48 h** are queryable. An older `fromId` returns HTTP 400 `-4166` "Search window is restricted to recent 2 days only." | VERIFIED 2026-11-26 (SDK docstring, change log 2026-08-11, live probe) |
 | Request weight **20**; IP limit `REQUEST_WEIGHT` **2400 / 1 MINUTE**; header `X-MBX-USED-WEIGHT-1M` | VERIFIED 2026-11-26 (change log, SDK, exchangeInfo `rateLimits`, live header delta 20 per call) |

@@ -103,7 +103,59 @@ Risk: stop 12.5 bps = 0.17 × ATR(1h); target 6.67 R; round-trip cost taker/take
 | high Londynu (wczoraj) | sesje high/low | 61,479.0 | 2026-12-01 12:00 | 0% | 2.91 | True | – |
 | pwVAL | pd/pw VAH/VAL/POC | 58,730.0 | 2026-11-30 00:00 | 0% | 2.97 | False | 2026-11-30 14:53 |
 
-## CVD at the sweep by source and method
+## Zone reuse: touch history (1m candles before the call)
+
+A touch = 1m candles meeting the zone with gaps under 15 min; depth from the near edge as a share of the zone's width (> 100 % = a wick beyond the far edge); closes beyond = 1m closes beyond the far edge (the zone's own-timeframe close beyond it would have invalidated it).
+
+- His zone, last 7 days: 11-25 18:17–18:17 (1 min, depth 16%); 11-25 19:16–19:55 (23 min, depth 366%, 10 closes beyond); 11-25 20:17–20:17 (1 min, depth 29%); 11-25 20:48–21:00 (8 min, depth 363%, 10 closes beyond); 11-25 22:00–23:31 (54 min, depth 276%, 40 closes beyond); 11-26 15:04–15:17 (8 min, depth 370%, 10 closes beyond); 11-27 14:39–14:46 (6 min, depth 380%, 2 closes beyond); 11-27 15:36–16:09 (17 min, depth 176%); 11-27 16:25–16:55 (12 min, depth 544%, 18 closes beyond); 11-28 01:10–02:33 (56 min, depth 198%, 37 closes beyond); 11-29 13:30–13:30 (1 min, depth 16%); 11-29 14:41–14:43 (3 min, depth 108%); 11-29 16:37–16:37 (1 min, depth 14%); 11-29 16:53–17:15 (16 min, depth 148%, 1 closes beyond); 11-29 18:11–18:14 (4 min, depth 131%, 1 closes beyond); 11-29 20:20–20:20 (1 min, depth 236%, 1 closes beyond); 11-29 21:00–21:00 (1 min, depth 163%); 11-30 00:08–01:27 (38 min, depth 428%, 15 closes beyond); 11-30 01:49–01:51 (3 min, depth 78%); 11-30 02:29–02:31 (3 min, depth 175%, 1 closes beyond); 11-30 05:30–06:00 (31 min, depth 196%); 11-30 06:22–07:00 (19 min, depth 121%); 12-01 02:19–02:25 (6 min, depth 447%, 5 closes beyond); 12-01 02:55–02:59 (5 min, depth 154%, 1 closes beyond); 12-01 14:37–14:38 (2 min, depth 326%, 2 closes beyond); 12-01 22:36–22:37 (2 min, depth 168%); 12-02 02:43–02:43 (1 min, depth 19%); 12-02 04:20–05:33 (62 min, depth 223%, 10 closes beyond); 12-02 07:53–08:00 (8 min, depth 486%, 1 closes beyond); 12-02 08:51–08:58 (5 min, depth 106%); 12-02 11:57–11:57 (1 min, depth 10%); 12-02 12:17–12:21 (5 min, depth 74%, at the call).
+- strefa 30m 60,064.6 – 60,359.2 (known from 2026-12-02 10:00, overlap 100%): 0 touch(es) before the call — 12-02 11:57–12:21 (7 min, depth 25%, at the call).
+- strefa 1H 60,064.6 – 60,732.7 (known from 2026-12-02 11:00, overlap 100%): 0 touch(es) before the call — 12-02 11:57–12:21 (7 min, depth 11%, at the call).
+- strefa 30m 60,156.8 – 60,732.7 (known from 2026-12-02 09:30, overlap 4%): 0 touch(es) before the call — none.
+
+## Binance perp CVD as he sees it (method × unit × anchor)
+
+His reading: cvd bearish div 1m. Aggressor and TV 1m: Binance perp 1m klines with taker-buy volume from 2026-12-01 13:30; TV 1s: 1s bars from aggTrades 2026-12-02 11:36 → 2026-12-02 13:06 (5,299 s), TV 1m outside that window; USDT on 1m klines = base × typical price. Swing minute 2026-12-02 12:07, sweep minute 2026-12-02 12:21. Chart: [charts/call-2-cvd.png](charts/call-2-cvd.png).
+
+| method | unit | anchor | CVD swing → sweep | divergence | move after (min) | czerwone / zielone | agrees |
+|---|---|---|---|---|---|---|---|
+| agresor | BTC | 00:00 UTC | -331.1 → -229.2 | ✗ | – (0) | – | ✗ |
+| agresor | BTC | 20:00 UTC | -1,221.4 → -1,119.5 | ✗ | – (0) | – | ✗ |
+| agresor | BTC | 13:30 UTC | -3,212.7 → -3,110.9 | ✗ | – (0) | – | ✗ |
+| agresor | BTC | okno 6h | -811.7 → -709.8 | ✗ | – (0) | – | ✗ |
+| TV 1m | BTC | 00:00 UTC | +5,366.3 → +5,448.8 | ✗ | – (0) | – | ✗ |
+| TV 1m | BTC | 20:00 UTC | -2,297.0 → -2,214.5 | ✗ | – (0) | – | ✗ |
+| TV 1m | BTC | 13:30 UTC | -2,157.0 → -2,074.5 | ✗ | – (0) | – | ✗ |
+| TV 1m | BTC | okno 6h | +4,518.4 → +4,600.9 | ✗ | – (0) | – | ✗ |
+| agresor | USDT | 00:00 UTC | -18,869,405.1 → -12,743,326.9 | ✗ | – (0) | – | ✗ |
+| agresor | USDT | 20:00 UTC | -71,674,838.6 → -65,548,760.4 | ✗ | – (0) | – | ✗ |
+| agresor | USDT | 13:30 UTC | -192,044,173.8 → -185,918,095.6 | ✗ | – (0) | – | ✗ |
+| agresor | USDT | okno 6h | -48,147,021.9 → -42,020,943.7 | ✗ | – (0) | – | ✗ |
+| TV 1m | USDT | 00:00 UTC | +323,736,112.9 → +328,692,287.0 | ✗ | – (0) | – | ✗ |
+| TV 1m | USDT | 20:00 UTC | -136,536,304.5 → -131,580,130.5 | ✗ | – (0) | – | ✗ |
+| TV 1m | USDT | 13:30 UTC | -125,501,615.9 → -120,545,441.8 | ✗ | – (0) | – | ✗ |
+| TV 1m | USDT | okno 6h | +272,622,482.6 → +277,578,656.7 | ✗ | – (0) | – | ✗ |
+| TV 1s | BTC | 00:00 UTC | +4,555.1 → +4,705.6 | ✗ | – (0) | – | ✗ |
+| TV 1s | BTC | 20:00 UTC | -3,108.2 → -2,957.7 | ✗ | – (0) | – | ✗ |
+| TV 1s | BTC | 13:30 UTC | -2,968.2 → -2,817.7 | ✗ | – (0) | – | ✗ |
+| TV 1s | BTC | okno 6h | +3,707.2 → +3,857.7 | ✗ | – (0) | – | ✗ |
+| TV 1s | USDT | 00:00 UTC | +275,108,876.0 → +284,156,462.5 | ✗ | – (0) | – | ✗ |
+| TV 1s | USDT | 20:00 UTC | -185,163,541.5 → -176,115,955.0 | ✗ | – (0) | – | ✗ |
+| TV 1s | USDT | 13:30 UTC | -174,128,852.8 → -165,081,266.3 | ✗ | – (0) | – | ✗ |
+| TV 1s | USDT | okno 6h | +223,995,245.7 → +233,042,832.2 | ✗ | – (0) | – | ✗ |
+
+## Session profile under different anchors (Binance perp 1m, to the call)
+
+His drawn VAH: 60110 (± 20). Distances to his zone in ATR(1h), 0 = inside.
+
+| anchor | from | VAH | POC | VAL | VAH − his VAH | in ATR | within ± | VAH / POC / VAL to his zone ATR |
+|---|---|---|---|---|---|---|---|---|
+| 20:00 UTC | 2026-12-01 20:00 | 60,120.0 | 59,735.0 | 59,570.0 | +10.0 | 0.02 | ✓ | 0.0 / 0.75 / 1.11 |
+| 00:00 UTC | 2026-12-02 00:00 | 60,060.0 | 59,735.0 | 59,590.0 | -50.0 | -0.11 | ✗ | 0.03 / 0.75 / 1.07 |
+| 13:30 UTC | 2026-12-01 13:30 | 60,640.0 | 59,735.0 | 59,570.0 | +530.0 | 1.17 | ✗ | 1.06 / 0.75 / 1.11 |
+| 22:00 UTC | 2026-12-01 22:00 | 60,040.0 | 59,735.0 | 59,570.0 | -70.0 | -0.15 | ✗ | 0.08 / 0.75 / 1.11 |
+| 24h kroczące | 2026-12-01 12:22 | 60,680.0 | 59,735.0 | 59,570.0 | +570.0 | 1.26 | ✗ | 1.15 / 0.75 / 1.11 |
+
+## CVD at the sweep by source and method (secondary reference)
 
 His reading (note): cvd bearish div 1m → divergence True, red / green after the sweep None.
 Entry sweep: **third** within 60 min, 19 min after the previous (pushes beyond the swept level in 60 min: 3, starting 11:50, 11:53, 12:12; the swept swing was made by a sweep of 60,006.2 at 2026-12-02 11:49).

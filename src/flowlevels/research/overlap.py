@@ -41,6 +41,8 @@ DAY = 86_400_000
 COVER_MIN = 0.30
 NEAR_ATR = 3.0  # items listed in the card: overlapping or within 3 x ATR(1h) of his zone
 PLAN_H = 48
+TOUCH_GAP_MIN = 15  # 1m candles meeting a zone with shorter gaps are one touch
+HIS_TOUCH_DAYS = 7  # his zone's own visits are listed for the 7 days before his time
 
 TYPES = {  # summary group -> kinds
     "H1/M30": ("zone_1h", "zone_30m"),
@@ -87,6 +89,37 @@ def _touch(p: Any, lo: float, hi: float, a: int, b: int) -> int | None:
     return int(p.ts[i0 + int(np.argmax(hit))]) if hit.any() else None
 
 
+def touches(p: Any, lo: float, hi: float, d: int, a: int, t: int) -> list[dict[str, Any]]:
+    """Every visit of 1m candles in [a, t) to the zone [lo, hi] (D-071): candles meeting the zone
+    with gaps of less than TOUCH_GAP_MIN minutes form one touch. Per touch: first / last minute,
+    minutes in the zone, penetration from the near edge (share of the zone's width; > 1 = a wick
+    beyond the far edge), 1m closes beyond the far edge, and whether it lasts to t (at the call).
+    d = the zone's trade side: -1 supply (near edge = low), +1 demand (near edge = high)."""
+    i0, i1 = (int(v) for v in np.searchsorted(p.ts, [a, t]))
+    if i1 <= i0:
+        return []
+    hi_, lo_, cl = p.high[i0:i1], p.low[i0:i1], p.close[i0:i1]
+    idx = np.flatnonzero((hi_ >= lo) & (lo_ <= hi))
+    if not len(idx):
+        return []
+    ts = p.ts[i0:i1]
+    cut = np.flatnonzero(np.diff(ts[idx]) > TOUCH_GAP_MIN * MIN) + 1
+    w = max(hi - lo, 1e-9)
+    out = []
+    for run in np.split(idx, cut):
+        s, e = int(run[0]), int(run[-1])
+        if d < 0:
+            depth = (float(hi_[s : e + 1].max()) - lo) / w
+            beyond = int((cl[s : e + 1] > hi).sum())
+        else:
+            depth = (hi - float(lo_[s : e + 1].min())) / w
+            beyond = int((cl[s : e + 1] < lo).sum())
+        out.append({"start": _utc(int(ts[s])), "end": _utc(int(ts[e])), "minutes": len(run),
+                    "depth": round(depth, 2), "closes_beyond": beyond,
+                    "at_call": bool(int(ts[e]) >= t - TOUCH_GAP_MIN * MIN)})  # fmt: skip
+    return out
+
+
 def _gap(lo: float, hi: float, a: float, b: float) -> float:
     """Distance between [lo, hi] and [a, b] (0 when they meet)."""
     return max(0.0, a - hi, lo - b)
@@ -122,7 +155,9 @@ def analyse(c: dict[str, Any], ctx8: m8.Context, ctx9: m9.Context, mm: pl.DataFr
         if inter <= 0 and gap > NEAR_ATR * atr:
             continue
         tch = _touch(p, z.low, z.high, z.start, t)
-        items.append({"kind": f"zone_{z.tf}", "low": z.low, "high": z.high, "known_from": _utc(z.start),
+        hist = touches(p, z.low, z.high, d, z.start, t)
+        items.append({"touches": hist, "prior_touches": sum(1 for x in hist if not x["at_call"]),
+                      "kind": f"zone_{z.tf}", "low": z.low, "high": z.high, "known_from": _utc(z.start),
                       "overlap": round(inter / w, 3), "inter": (max(zl, z.low), min(zh, z.high)) if inter > 0 else None,
                       "dist_atr": None if inter > 0 else round(gap / atr, 2) if atr > 0 else None,
                       "fresh": tch is None, "first_touch": _utc(tch)})  # fmt: skip
@@ -191,7 +226,8 @@ def analyse(c: dict[str, Any], ctx8: m8.Context, ctx9: m9.Context, mm: pl.DataFr
         key=lambda it: (-it["overlap"], it["dist_atr"] if it["dist_atr"] is not None else 0.0)
     )
     return {"zone": [zl, zh], "atr1h": atr, "zone_cover": round(cover, 3), "counterpart": bool(good),
-            "badge": badge, "names": names, "by_type": by_type, "items": items}  # fmt: skip
+            "badge": badge, "names": names, "by_type": by_type, "items": items,
+            "his_touches": touches(p, zl, zh, d, t - HIS_TOUCH_DAYS * DAY, t)}  # fmt: skip
 
 
 # --------------------------------------------------------------------------- plans (after t)

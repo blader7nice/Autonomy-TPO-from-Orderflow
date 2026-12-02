@@ -22,6 +22,7 @@ import polars as pl
 
 from flowlevels.config import AppConfig
 from flowlevels.research import cvdsrc
+from flowlevels.research import hisview as hv
 from flowlevels.research import overlap as ov
 from flowlevels.strategies import method4 as m4
 from flowlevels.strategies import method8 as m8
@@ -250,6 +251,74 @@ def _cvd_sources(c: dict[str, Any], mm: pl.DataFrame, sw: dict[str, Any] | None,
     return out
 
 
+def _perp_cvd(c: dict[str, Any], m: pl.DataFrame, sw: dict[str, Any] | None, data_dir: Path,
+              t: int, d: int, kind: str, rest: Any | None, now_ms: int | None,
+              out_dir: Path | None) -> dict[str, Any]:  # fmt: skip
+    """Binance perp CVD in every method x unit x anchor (D-071): 1m klines with taker-buy volume
+    for every anchor, 1s bars from aggTrades only within hv.S1_HALF of the sweep (of t for a
+    plan) for "tv1s", fetched within hv.S1_BUDGET_S (over it: no "tv1s", the card says so).
+    Checks only for an entry with a 1m sweep (minutes before t)."""
+    import time as _time
+
+    from flowlevels.research import perp1s
+
+    st = cvdsrc.stated(c.get("note"))
+    out: dict[str, Any] = {"stated": st, "checks": None, "agree": None, "meta": None, "chart": None}
+    a = hv.coverage_start(t)
+    k1 = m.filter((pl.col("minute_ts") >= a) & (pl.col("minute_ts") < t + hv.CHART_AFTER))
+    if not k1.height:
+        out["meta"] = {"error": "no 1m klines"}
+        return out
+    miss = k1.filter(pl.col("taker_buy_volume").is_null())["minute_ts"]
+    if miss.len():  # e.g. before the live feed carried taker-buy: cached 1s bars, never fetched
+        lo, hi = int(miss.min()), int(miss.max()) + MIN  # type: ignore[arg-type]
+        k1 = hv.fill_taker(k1, perp1s.load(data_dir, str(c["symbol"]), lo, hi, None))
+    has_sw = sw is not None and kind != "plan"
+    center = int(sw["extreme_ts"]) if sw is not None else t
+    wa, wz = center - hv.S1_HALF, center + hv.S1_HALF
+    s1, s1_note = None, None
+    try:
+        s1 = perp1s.load(data_dir, str(c["symbol"]), wa, wz, rest, now_ms,
+                         deadline=_time.monotonic() + hv.S1_BUDGET_S)  # fmt: skip
+        if s1 is None or not s1.height:
+            s1, s1_note = None, "no 1s bars (archive not published, no REST / cache)"
+    except perp1s.BudgetExceededError:
+        s1_note = f"1s fetch over {hv.S1_BUDGET_S / 60:.0f} min: TV 1s skipped"
+    except Exception as exc:  # network / archive problem: the card says so, nothing guessed
+        s1_note = "1s bars unavailable: " + str(exc)[:120]
+    ser = hv.minute_deltas(k1, s1, (wa, wz))
+    meta: dict[str, Any] = {"bars_from": _utc(a), "bars_to": _utc(t), "s1_from": _utc(wa),
+                            "taker_filled_from_1s": int(miss.len()),
+                            "s1_to": _utc(wz), "seconds": 0 if s1 is None else s1.height,
+                            "s1_note": s1_note}  # fmt: skip
+    swing_ts = ext_ts = None
+    if has_sw and sw is not None:
+        swing_ts, ext_ts = int(sw["swing_ts"]), int(sw["extreme_ts"])
+        ck = hv.checks(ser, swing_ts, ext_ts, t, d)
+        meta.update(swing=_utc(swing_ts), sweep=_utc(ext_ts))
+        out.update(checks=ck, agree={k: cvdsrc.agrees(v, st) for k, v in ck.items()})
+    out["meta"] = meta
+    if out_dir is not None:
+        rel = f"charts/call-{c['id']}-cvd.png"
+        hv.chart(
+            c, k1, ser, t, swing_ts, ext_ts, out_dir / rel, (wa, wz) if s1 is not None else None
+        )
+        out["chart"] = rel
+    return out
+
+
+def _profiles(c: dict[str, Any], mm: pl.DataFrame, cfg: AppConfig, t: int, atr: float,
+              drawn: dict[str, Any] | None) -> dict[str, Any]:  # fmt: skip
+    dr = ((drawn or {}).get("calls") or {}).get(str(c["id"])) or {}
+    vah = dr.get("vah")
+    tol = float((drawn or {}).get("tolerance") or 0.0)
+    pr = hv.profiles(mm, cfg, str(c["symbol"]), t, (float(c["zone_low"]), float(c["zone_high"])),
+                     atr, None if vah is None else float(vah), tol)  # fmt: skip
+    return {"drawn_vah": vah, "tolerance": tol,
+            "by_anchor": {k: (None if v is None else {**v, "anchor_ts": _utc(v["anchor_ts"])})
+                          for k, v in pr.items()}}  # fmt: skip
+
+
 def _session(t: int, cfg: AppConfig) -> str:
     mod = (t % DAY) // MIN
     for name, (a, b) in m8.ctx_sessions(cfg):
@@ -338,10 +407,13 @@ def _variants(ctx8: m8.Context, ctx9: m9.Context, cfg: AppConfig, d: int, t: int
 
 def card(c: dict[str, Any], m: pl.DataFrame, cfg: AppConfig, data_dir: Path,
          trades: list[dict[str, Any]] | None = None, rest: Any | None = None,
-         now_ms: int | None = None) -> dict[str, Any]:  # fmt: skip
+         now_ms: int | None = None, perp_rest: Any | None = None,
+         drawn: dict[str, Any] | None = None, out_dir: Path | None = None) -> dict[str, Any]:  # fmt: skip
     """The feature card of call / plan c on 1m klines m (see `load`). trades: our trades of
     every variant (for a plan's "traded there"); rest: a spot REST client for the 1s klines of
-    the TV-style CVD (None: cached hours only, else 1m candles)."""
+    the TV-style CVD (None: cached hours only, else 1m candles); perp_rest: a fapi REST client
+    for the Binance perp 1s bars (None: archive / cache only); drawn: his drawn levels
+    (`hisview.load_drawn`); out_dir: where the perp CVD chart is written (None: no chart)."""
     sym = str(c["symbol"])
     d = 1 if c["side"] == "long" else -1
     t = int(c["ts_utc"]) // MIN * MIN
@@ -449,6 +521,8 @@ def card(c: dict[str, Any], m: pl.DataFrame, cfg: AppConfig, data_dir: Path,
         "overlap": ov.analyse(c, ctx8, ctx9, mm, cfg, t, atr),
         "cvd_sources": _cvd_sources(c, mm, sw1, cfg, data_dir, t, d, rest, now_ms),
         "sweep_order": None if sw1 is None else _sweep_order(p, sw1, d, t),
+        "perp_cvd": _perp_cvd(c, m, sw1, data_dir, t, d, kind, perp_rest, now_ms, out_dir),
+        "profiles": _profiles(c, mm, cfg, t, atr, drawn),
         "plan_after": ov.plan_outcome(c, path_all, t, atr, trades or [], cfg) if kind == "plan" else None,
         "variants": _variants(m8.prepare(m, d0 - DAY, end, cfg, sym),
                               m9.prepare(m, d0 - DAY, end, cfg, sym), cfg, d, t),
@@ -536,7 +610,7 @@ def _md(cd: dict[str, Any]) -> str:
               f"target {n(rk.get('target_r'), '.2f')} R; round-trip cost taker/taker "
               f"{n(cr.get('taker_taker'), '.3f')} R, maker/taker {n(cr.get('maker_taker'), '.3f')} R, "
               f"maker/maker {n(cr.get('maker_maker'), '.3f')} R."]  # fmt: skip
-    L += _md_overlap(cd) + _md_cvd(cd)
+    L += _md_overlap(cd) + _md_touches(cd) + _md_perp(cd) + _md_profiles(cd) + _md_cvd(cd)
     L += ["", "## Variant rules around the call (diagnostics, later candles)", ""]
     for v, rows in cd["variants"].items():
         if isinstance(rows, str):
@@ -606,7 +680,7 @@ def _md_overlap(cd: dict[str, Any]) -> list[str]:
 def _md_cvd(cd: dict[str, Any]) -> list[str]:
     cs_ = cd.get("cvd_sources") or {}
     so = cd.get("sweep_order")
-    L = ["", "## CVD at the sweep by source and method", ""]
+    L = ["", "## CVD at the sweep by source and method (secondary reference)", ""]
     st = cs_.get("stated") or {}
     L.append(f"His reading (note): {st.get('text') or 'none written'} → divergence "
              f"{st.get('divergence')}, red / green after the sweep {st.get('red')}.")  # fmt: skip
@@ -635,6 +709,177 @@ def _md_cvd(cd: dict[str, Any]) -> list[str]:
         L.append(f"| {cvdsrc.LABELS[v['source']]} | {v['method']} | {n(v['cvd_swing'])} → {n(v['cvd_sweep'])} | "
                  f"{n(v['leg_delta'])} | {v['divergence']} | {n(v['after_delta'])} ({v['after_minutes']}) | "
                  f"{v['red']} | {cs_['agree'].get(k)} |")  # fmt: skip
+    return L
+
+
+def _touch_txt(h: list[dict[str, Any]]) -> str:
+    if not h:
+        return "none"
+    return "; ".join(f"{x['start'][5:]}–{x['end'][11:]} ({x['minutes']} min, depth {x['depth']:.0%}"
+                     + (f", {x['closes_beyond']} closes beyond" if x["closes_beyond"] else "")
+                     + (", at the call" if x["at_call"] else "") + ")" for x in h)  # fmt: skip
+
+
+def _md_touches(cd: dict[str, Any]) -> list[str]:
+    o = cd.get("overlap")
+    if not o:
+        return []
+    zs = [it for it in o["items"] if "low" in it and it["overlap"] > 0]
+    L = ["", "## Zone reuse: touch history (1m candles before the call)", "",
+         "A touch = 1m candles meeting the zone with gaps under 15 min; depth from the near edge "
+         "as a share of the zone's width (> 100 % = a wick beyond the far edge); closes beyond = "
+         "1m closes beyond the far edge (the zone's own-timeframe close beyond it would have "
+         "invalidated it).", "",
+         f"- His zone, last {ov.HIS_TOUCH_DAYS} days: {_touch_txt(o.get('his_touches') or [])}."]  # fmt: skip
+    for it in zs:
+        L.append(f"- {it['name']} {it['low']:,.1f} – {it['high']:,.1f} (known from {it['known_from']}, "
+                 f"overlap {it['overlap']:.0%}): {it.get('prior_touches', 0)} touch(es) before the call — "
+                 f"{_touch_txt(it.get('touches') or [])}.")  # fmt: skip
+    if not zs:
+        L.append("- No zone of ours overlaps his zone.")
+    return L
+
+
+def _yn(v: Any) -> str:
+    return "–" if v is None else "✓" if v else "✗"
+
+
+def _md_perp(cd: dict[str, Any]) -> list[str]:
+    pc_ = cd.get("perp_cvd")
+    if not pc_:
+        return []
+    mt = pc_.get("meta") or {}
+    st = pc_.get("stated") or {}
+    L = ["", "## Binance perp CVD as he sees it (method × unit × anchor)", "",
+         f"His reading: {st.get('text') or 'none written'}. Aggressor and TV 1m: Binance perp 1m "
+         f"klines with taker-buy volume from {mt.get('bars_from', '–')}; TV 1s: 1s bars from "
+         f"aggTrades {mt.get('s1_from', '–')} → {mt.get('s1_to', '–')} ({mt.get('seconds', 0):,} s), "
+         "TV 1m outside that window; USDT on 1m klines = base × typical price"
+         + (f"; {mt['taker_filled_from_1s']} min of taker-buy filled from cached 1s bars"
+            if mt.get("taker_filled_from_1s") else "")
+         + (f"; error: {mt['error']}" if mt.get("error") else "")
+         + (f"; {mt['s1_note']}" if mt.get("s1_note") else "") + "."
+         + (f" Swing minute {mt['swing']}, sweep minute {mt['sweep']}." if mt.get("swing") else "")
+         + (f" Chart: [{pc_['chart']}]({pc_['chart']})." if pc_.get("chart") else "")]  # fmt: skip
+    if not pc_.get("checks"):
+        return L + ["", "No check: " + ("a plan has no entry sweep." if cd.get("kind") == "plan"
+                                        else "no 1m sweep or no data.")]  # fmt: skip
+    L += ["", "| method | unit | anchor | CVD swing → sweep | divergence | move after (min) | czerwone / zielone | agrees |",
+          "|---|---|---|---|---|---|---|---|"]  # fmt: skip
+
+    def n(x: Any) -> str:
+        return "–" if x is None else f"{x:+,.1f}"
+
+    for k, v in pc_["checks"].items():
+        L.append(f"| {hv.LABELS[v['method']]} | {hv.LABELS[v['unit']]} | {hv.LABELS[v['anchor']]} | "
+                 f"{n(v['cvd_swing'])} → {n(v['cvd_sweep'])} | {_yn(v['divergence'])} | "
+                 f"{n(v['after_move'])} ({v['after_minutes']}) | {_yn(v['red'])} | {_yn(pc_['agree'].get(k))} |")  # fmt: skip
+    return L
+
+
+def _md_profiles(cd: dict[str, Any]) -> list[str]:
+    pr = cd.get("profiles")
+    if not pr:
+        return []
+    L = ["", "## Session profile under different anchors (Binance perp 1m, to the call)", "",
+         f"His drawn VAH: {pr['drawn_vah'] or 'not recorded'}"
+         + (f" (± {pr['tolerance']:g})" if pr["drawn_vah"] else "") + ". Distances to his zone in "
+         "ATR(1h), 0 = inside.", "",
+         "| anchor | from | VAH | POC | VAL | VAH − his VAH | in ATR | within ± | VAH / POC / VAL to his zone ATR |",
+         "|---|---|---|---|---|---|---|---|---|"]  # fmt: skip
+    for a, v in pr["by_anchor"].items():
+        if v is None:
+            L.append(f"| {hv.LABELS[a]} | – | – | – | – | – | – | – | – |")
+            continue
+        L.append(f"| {hv.LABELS[a]} | {v['anchor_ts']} | {v['vah']:,.1f} | {v['poc']:,.1f} | {v['val']:,.1f} | "
+                 f"{'–' if v['vah_vs_drawn'] is None else f'{v['vah_vs_drawn']:+,.1f}'} | "
+                 f"{'–' if v['vah_vs_drawn_atr'] is None else v['vah_vs_drawn_atr']} | {_yn(v['vah_matches_drawn'])} | "
+                 f"{v['vah_zone_atr']} / {v['poc_zone_atr']} / {v['val_zone_atr']} |")  # fmt: skip
+    return L
+
+
+def _summary_touches(cards: list[dict[str, Any]]) -> list[str]:
+    L = ["", "## Zone reuse: prior touches of his zones", "",
+         "Our H1 / M30 and HTF zones overlapping his zone at his time, with every 1m visit since "
+         "they formed (gaps under 15 min = one visit), and his zone's own visits in the 7 days "
+         "before.", "",
+         "| # | kind | his zone | his zone's visits (7 d, before the call) | our overlapping zone | formed | touches before | visits (depth, closes beyond far edge) |",
+         "|---|---|---|---|---|---|---|---|"]  # fmt: skip
+    for cd in cards:
+        o = cd.get("overlap")
+        if not o:
+            continue
+        hz = [x for x in o.get("his_touches") or [] if not x["at_call"]]
+        zs = [it for it in o["items"] if "low" in it and it["overlap"] > 0] or [None]
+        for it in zs:
+            L.append(f"| {cd['id']} | {cd.get('kind', 'entry')} | {o['zone'][0]:,.0f} – {o['zone'][1]:,.0f} | "
+                     f"{len(hz)} | " + ("none | – | – | – |" if it is None else
+                     f"{it['name']} {it['low']:,.0f} – {it['high']:,.0f} ({it['overlap']:.0%}) | "
+                     f"{it['known_from']} | {it.get('prior_touches', 0)} | {_touch_txt(it.get('touches') or [])} |"))  # fmt: skip
+    return L
+
+
+def _summary_perp(cards: list[dict[str, Any]]) -> list[str]:
+    ks = hv.keys()
+    rated = [cd for cd in cards if (cd.get("perp_cvd") or {}).get("agree")]
+    L = ["", "## Binance perp CVD: which method × unit × anchor agrees with his reading", "",
+         "His source is Binance perps. ✓ = every CVD condition he wrote holds in that combination "
+         "(divergence at the sweep; \"czerwone\" = CVD lower 5 min after the sweep); ✗ = not; – = "
+         "unknown (data, or no minute between the sweep and the call). Plans carry no reading.", ""]  # fmt: skip
+    if not rated:
+        return L + ["No call with a stated reading and 1s data yet."]
+    L += ["| method | unit | anchor | " + " | ".join(f"#{cd['id']} {(cd['perp_cvd']['stated'] or {}).get('text') or ''}"
+                                                   for cd in rated) + " | agrees |",
+          "|---|---|---|" + "---|" * (len(rated) + 1)]  # fmt: skip
+    sc = {}
+    for k in ks:
+        vals = [cd["perp_cvd"]["agree"].get(k) for cd in rated]
+        sc[k] = (sum(1 for v in vals if v), sum(1 for v in vals if v is not None))
+    top = max((x[0] for x in sc.values()), default=0)
+    for k in ks:
+        m_, u, a = k.split("|")
+        cell = f"{sc[k][0]}/{sc[k][1]}"
+        L.append(f"| {hv.LABELS[m_]} | {hv.LABELS[u]} | {hv.LABELS[a]} | "
+                 + " | ".join(_yn(cd["perp_cvd"]["agree"].get(k)) for cd in rated)
+                 + f" | {f'**{cell}**' if top and sc[k][0] == top else cell} |")  # fmt: skip
+    best = [k for k in ks if top and sc[k][0] == top]
+    full = [k for k in ks if sc[k][0] == sc[k][1] == len(rated)]
+    L += ["", f"Best: {len(best)} combination(s) agree on {top} of {len(rated)} call(s)"
+          + (f"; on every call: {', '.join(k.replace('|', ' · ') for k in full)}" if full else "; none on every call")
+          + ". Divergence and \"czerwone\" depend on the anchor only when a reset falls between the "
+          "swing and the sweep (or in the 5 min after), so most rows of one method × unit agree. "
+          "A handful of calls describes, it does not decide."]  # fmt: skip
+    return L
+
+
+def _summary_profiles(cards: list[dict[str, Any]]) -> list[str]:
+    cs_ = [cd for cd in cards if (cd.get("profiles") or {}).get("by_anchor")]
+    if not cs_:
+        return []
+    L = ["", "## His session-profile anchor: which one reproduces the VAH he drew", "",
+         "VAH per anchor (Binance perp 1m volume, `method9.profile_of`) minus the VAH he drew; "
+         "report only, variant g and the dashboard profile are unchanged.", "",
+         "| anchor | " + " | ".join(f"#{cd['id']} (his {cd['profiles']['drawn_vah'] or '–'})" for cd in cs_)
+         + " | mean abs diff | within ± tol |", "|---|" + "---|" * (len(cs_) + 2)]  # fmt: skip
+    rows = []
+    for a in hv.PROFILE_ANCHORS:
+        ds, cells, hits = [], [], 0
+        for cd in cs_:
+            v = cd["profiles"]["by_anchor"].get(a)
+            if v is None:
+                cells.append("–")
+                continue
+            dv = v["vah_vs_drawn"]
+            cells.append(f"{v['vah']:,.0f}" + ("" if dv is None else f" ({dv:+,.0f})"))
+            if dv is not None:
+                ds.append(abs(dv))
+                hits += int(bool(v["vah_matches_drawn"]))
+        rows.append((a, cells, float(np.mean(ds)) if ds else None, hits, len(ds)))
+    best = min((r[2] for r in rows if r[2] is not None), default=None)
+    for a, cells, mean, hits, nd in rows:
+        mtxt = "–" if mean is None else f"{mean:,.0f}"
+        L.append(f"| {hv.LABELS[a]} | " + " | ".join(cells)
+                 + f" | {f'**{mtxt}**' if mean is not None and mean == best else mtxt} | {hits}/{nd} |")  # fmt: skip
     return L
 
 
@@ -673,7 +918,13 @@ def summary_md(cards: list[dict[str, Any]]) -> str:
             + (f"{rk['cost_r']['taker_taker']:.3f}" if rk.get("cost_r") else "–") + " | "
             f"{vres('e')} | {vres('f')} | {vres('g')} | {oc.get('status', '–')} |"
         )  # fmt: skip
-    L += _summary_overlap(cards) + _summary_cvd(cards)
+    L += (
+        _summary_overlap(cards)
+        + _summary_touches(cards)
+        + _summary_perp(cards)
+        + _summary_profiles(cards)
+        + _summary_cvd(cards)
+    )
     return "\n".join(L) + "\n"
 
 
@@ -714,7 +965,7 @@ def _summary_overlap(cards: list[dict[str, Any]]) -> list[str]:
 
 def _summary_cvd(cards: list[dict[str, Any]]) -> list[str]:
     keys = [f"{s}|{m}" for s in cvdsrc.SOURCES for m in cvdsrc.METHODS]
-    L = ["", "## CVD: which source × method agrees with his reading", "",
+    L = ["", "## Other venues: which source × method agrees with his reading (secondary reference)", "",
          "✓ = every CVD condition he wrote in the note (divergence at the sweep; \"czerwone\" = "
          "CVD falling in the 5 min after it) holds at that source in that method; ✗ = not; – = "
          "he wrote none, or data missing at that source. Methods: agg = true aggressor delta, "

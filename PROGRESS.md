@@ -667,3 +667,23 @@ No rule change: hashes a–e unchanged, no ledger reset.
   and plan overlap unchanged when candles after t change), web compare kind / overlap.
 - Deploy: restart `flowlevels-web` (Porównanie badges, card lines). `flowlevels-paper` gets the
   `kind` column on its next start (migration). No rule, hash or ledger change.
+
+## His view of a call: perp CVD combinations, profile anchor, zone touches (owner, 2026-12-02) — D-071, research tooling
+- Cards (`flowlevels calls annotate --all`, `docs/research/calls/`) add:
+  - Binance perp CVD for 3 methods (aggressor, TV-1s, TV-1m) × 2 units (BTC, USDT) × 4 anchors
+    (00:00, 20:00, 13:30 UTC, 6 h window), with divergence / "czerwone" checks and a chart
+    `charts/call-N-cvd.png`. Aggressor / TV-1m from 1m klines with taker-buy; 1s bars
+    (`research/perp1s.py`, cached in `data/research/perp_1s`) only ±45 min around the sweep,
+    10-min fetch budget per call;
+  - session profile per anchor (20:00, 00:00, 13:30, 22:00 UTC, rolling 24 h) vs his drawn VAH
+    (`docs/research/calls/drawn.json`);
+  - touch history of our overlapping zones and of his zone (7 d).
+- SUMMARY.md: "Zone reuse", "Binance perp CVD … agrees", "His session-profile anchor"; the old
+  per-venue table is kept as secondary reference.
+- Results: #1 "czerwone" = aggressor and TV-1s in every unit / anchor (TV-1m no); #2 divergence
+  not at our 12:07 swing (TV-1m shows it against the 11:57 high, exploratory). VAH: 20:00 UTC
+  fits #2 (+10) / #3 (+30), not #1 (+280); 00:00 UTC lowest mean miss (67). Our overlapping
+  zones: 0 prior touches each; his zones: 7 / 31 / 25 visits in the prior 7 days.
+- Tests: `tests/test_hisview.py` (REST paging + window-only fetch + deadline, 1m/1s deltas,
+  anchor periods, no lookahead, profiles, touches, taker fill).
+- Deploy: nothing to restart (research tooling only).

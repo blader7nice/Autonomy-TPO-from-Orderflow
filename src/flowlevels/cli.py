@@ -1068,9 +1068,16 @@ def _cmd_calls(args: argparse.Namespace) -> int:
                             "atr1h, status, net_r FROM trades ORDER BY entry_ts")  # fmt: skip
         # 1s spot klines for the TV-style CVD: cached per hour, fetched at <= 240 weight / min
         rest = None if args.no_fetch else spot.SpotRest(cfg.shadow.spot_rest_url, cvdsrc.S1_BUDGET)
+        # Binance perp 1s bars from aggTrades: daily archive first, REST (weight 20, one request
+        # per 2 s at most, budget guard) only for a day not yet archived (D-071)
+        from flowlevels.research import hisview, perp1s
+
+        prest = None if args.no_fetch else spot.SpotRest(perp1s.FAPI, perp1s.REST_BUDGET)
+        drawn = hisview.load_drawn(out / "drawn.json")
         for c in todo:
             m = an.load(settings.data_dir, str(c["symbol"]), int(c["ts_utc"]), cfg)
-            cd = an.card(c, m, cfg, settings.data_dir, trades, rest)
+            cd = an.card(c, m, cfg, settings.data_dir, trades, rest, perp_rest=prest, drawn=drawn,
+                         out_dir=out)  # fmt: skip
             if not cd["overlap"]["counterpart"]:  # "brak odpowiednika": 5m chart, his vs ours
                 rel = f"charts/call-{cd['id']}-5m.png"
                 ov.chart_5m(c, m, cd["overlap"], int(c["ts_utc"]) // 60_000 * 60_000, out / rel)
@@ -1707,7 +1714,7 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--all", action="store_true", help="every logged call")
     cn.add_argument("--out", default="docs/research/calls")
     cn.add_argument("--no-fetch", action="store_true",
-                    help="no REST: TV-style spot CVD from cached 1s klines or 1m candles")  # fmt: skip
+                    help="no REST: spot / perp 1s bars from the cache or the daily archive only")  # fmt: skip
     ci = cs.add_parser(
         "import", help="import a CSV (ts_utc,symbol,side,zone,entry,sl,tp,note,source)"
     )
