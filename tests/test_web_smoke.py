@@ -339,7 +339,7 @@ def test_htf_bands_default_nearest_merged_labels_apart(server: tuple[str, Path])
         )
         page = ctx.new_page()
         page.goto(f"{url}/#/chart")
-        page.wait_for_selector("#allhtf")
+        page.wait_for_selector("#allhtf", state="attached")  # inside the "Wskaźniki" panel
         page.wait_for_timeout(1500)
         r = page.evaluate(HTF_CHECK)
         live = page.evaluate(PAGE_HTF)
@@ -352,24 +352,34 @@ def test_htf_bands_default_nearest_merged_labels_apart(server: tuple[str, Path])
 
 
 LABELS = """() => {
-  const l = window.__chartLabels || {pills: [], boxes: []};
-  const bx = [...l.pills, ...l.boxes], ov = [];
-  for (let i = 0; i < bx.length; i++) for (let j = i + 1; j < bx.length; j++) {
-    const a = bx[i], b = bx[j];
-    const hit = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-    if (hit) ov.push([a.text, b.text]);
+  const l = window.__chartLabels || {axis: [], boxes: []};
+  const ov = [];
+  for (const bx of [l.axis, l.boxes]) {  // axis labels and in-pane labels: separate spaces
+    for (let i = 0; i < bx.length; i++) for (let j = i + 1; j < bx.length; j++) {
+      const a = bx[i], b = bx[j];
+      const hit = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+      if (hit) ov.push([a.text, b.text]);
+    }
   }
-  return {view: l.view, pills: l.pills.length, boxes: l.boxes.length, overlaps: ov,
-          render: (window.__chartRender || {}).ms};
+  const h = l.htf;
+  return {view: l.view, axis: l.axis.length, boxes: l.boxes.length, overlaps: ov,
+          htf: h ? h.candles.map((c) => c.w) : null, render: (window.__chartRender || {}).ms};
 }"""
+ALL_ON = (
+    "localStorage.setItem('ind2', JSON.stringify({zones: true, levels: true, sesje: true,"
+    " sesjeAll: true, vrvp: true, svp: true, vwap: true, cvd: true, big: true, oi: true,"
+    " div: true, htfc: true, htfz: true}));"
+)
 
 
 @needs_browser
 @pytest.mark.parametrize("tf", ["15m", "1h", "4h"])
 def test_simple_view_default_on_mobile_labels_apart(server: tuple[str, Path], tf: str) -> None:
-    """D-072: phones open in "widok prosty": at most 8 level labels, no text drawn on the price
-    pane overlaps another (pills, zone tags, session / divergence labels), render < 1 s; the
-    full view keeps every label apart too and the overlay layer raises no error."""
+    """D-072 / D-073: phones open in "widok prosty"; with every indicator on, at most 6 labels
+    on the price axis in "prosty" and 10 in "pełny", no two axis labels and no two in-pane
+    labels (zone tags, session / divergence / VRVP labels) overlap, the HTF candle strip is
+    drawn with candles >= 10 px wide, mobile render < 1 s, and the overlay layer raises no
+    error (also after leaving the page and coming back)."""
     from playwright.sync_api import sync_playwright
 
     from flowlevels.web.smoke import VIEWPORTS
@@ -382,8 +392,7 @@ def test_simple_view_default_on_mobile_labels_apart(server: tuple[str, Path], tf
             ctx = br.new_context(**VIEWPORTS[vp])
             ctx.add_init_script(
                 f"localStorage.setItem('symbol','BTCUSDT');localStorage.setItem('tf','{tf}');"
-                "localStorage.setItem('ind', JSON.stringify({sesje: true, big: true, vrvp: true,"
-                " htfc: true, vwap: true, oi: true}));"
+                + ALL_ON
             )
             page = ctx.new_page()
             errs: list[str] = []
@@ -405,7 +414,51 @@ def test_simple_view_default_on_mobile_labels_apart(server: tuple[str, Path], tf
         br.close()
     m, d = got["mobile"], got["desktop"]
     assert m["view"] == "prosty" and d["view"] == "pelny"
-    assert 0 < m["pills"] <= 8, m
+    assert 0 < m["axis"] <= 6 and 0 < d["axis"] <= 10, (m, d)
     assert m["overlaps"] == [] and d["overlaps"] == [], (m, d)
+    for g in (m, d):
+        assert g["htf"] and min(g["htf"]) >= 10, g
     assert m["render"] is not None and m["render"] < 1000
     assert m["errs"] == [] and d["errs"] == []
+
+
+PANEL = """async () => {
+  const q = (s) => document.querySelector(s), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const out = {};
+  q('#indbtn').click(); await wait(50);
+  out.open = !q('#indpanel').hidden;
+  document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'})); await wait(50);
+  out.closedByEsc = q('#indpanel').hidden;
+  q('[data-p="czysty"]').click(); await wait(400);
+  const ind = JSON.parse(localStorage.getItem('ind2'));
+  out.czysty = {view: localStorage.getItem('view'), cvd: ind.cvd, cvdHidden: q('#cvdhead').hidden,
+                active: q('[data-p="czysty"]').classList.contains('active')};
+  q('#indbtn').click(); await wait(50);
+  q('#indpanel [data-i="cvd"]').click(); await wait(400);
+  out.manual = {preset: localStorage.getItem('preset'), cvdShown: !q('#cvdhead').hidden};
+  return out;
+}"""
+
+
+@needs_browser
+def test_indicator_panel_and_presets(server: tuple[str, Path]) -> None:
+    """D-073: one "Wskaźniki" panel (opens on click, closes on Esc); a preset sets the view
+    and the switches and is remembered; a manual change clears the active preset."""
+    from playwright.sync_api import sync_playwright
+
+    url, _ = server
+    with sync_playwright() as pw:
+        br = pw.chromium.launch(args=["--disable-gpu"])
+        ctx = br.new_context(viewport={"width": 1440, "height": 900})
+        ctx.add_init_script(
+            "localStorage.setItem('symbol','BTCUSDT');localStorage.setItem('tf','1h')"
+        )
+        page = ctx.new_page()
+        page.goto(f"{url}/#/chart")
+        page.wait_for_selector("#indbtn")
+        page.wait_for_timeout(1000)
+        r = page.evaluate(PANEL)
+        br.close()
+    assert r["open"] and r["closedByEsc"]
+    assert r["czysty"] == {"view": "prosty", "cvd": False, "cvdHidden": True, "active": True}
+    assert r["manual"] == {"preset": "", "cvdShown": True}

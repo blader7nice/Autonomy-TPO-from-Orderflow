@@ -455,7 +455,16 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
         """Session volume profile of g (from 13:30 UTC of the previous UTC day, D-068)."""
         from flowlevels.strategies import method9 as m9
 
-        vp = m9.session_vp_df(df, cfg, symbol, end)
+        c = cfg
+        if symbol not in cfg.iteration9.symbols and df.height:
+            # display only (D-073): g's profile row is a BTC bucket in USD (10 at ~100k); a
+            # symbol g does not trade gets the same share of its price, on its tick grid
+            tick = cfg.symbol(symbol).exchange_tick
+            row = max(tick, round(float(df["close"][-1]) * 1e-4 / tick) * tick)
+            c = cfg.model_copy(
+                update={"iteration9": cfg.iteration9.model_copy(update={"profile_row": row})}
+            )
+        vp = m9.session_vp_df(df, c, symbol, end)
         if vp is None:
             return None
         return {"vah": vp.vah, "poc": vp.poc, "val": vp.val, "hi": vp.hi, "lo": vp.lo,

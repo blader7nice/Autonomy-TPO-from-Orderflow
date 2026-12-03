@@ -716,3 +716,26 @@ No rule change: hashes a–e unchanged, no ledger reset.
   (≤ 8 level labels, no overlaps, render < 1 s, re-entering the page).
 - a–g hashes unchanged (5f187deaebad … 741076df4992). Deploy: restart flowlevels-web,
   flowlevels-shadow, flowlevels-xflow.
+
+## Chart readability v2 (owner, 2026-12-03) — D-073, display only
+- Audit first: 156 screenshots (26 symbol × timeframe cases × desktop 1440 / wide 2560 / mobile
+  390 × prosty / pełny) before and after, `docs/research/UI-AUDIT.md`; curated pairs in
+  `docs/screens/ui-v2/`, full sets in `data/research/ui-audit/` (not in git).
+- Price labels moved onto the price axis with a budget (≤ 10 pełny / ≤ 6 prosty, by priority;
+  the rest on hover; phones: price only). Lines 1 px, dashed only for previous periods; layer
+  order zones / VRVP / VWAP fill / levels below the candles, labels on top.
+- Sessions today + yesterday in three muted hues, name once, high / low until taken. VWAP current
+  session, σ bands as fills. VRVP right-aligned at the axis (≤ 15 %). HTF strip of 4H / D
+  candles right of the newest candle on the same price scale (replaces the inset).
+- Zones merged per side (POI + HTF), nearest 3 above / 3 below, tested lighter, against bias
+  40 %. Big trades: top 30 (phones 12), tooltip. Divergences 1 px, ≤ 3 per type.
+- One "Wskaźniki" panel + presets Profesor / Czysty / Orderflow; default ranges per timeframe;
+  compact CVD legend row with warning icons and a "linie" menu; 11 / 13 px type scale.
+- Bug fixed: XRP / DOGE session profile showed POC 5.0 / VAL 0.0 (variant g's BTC row size used
+  for every symbol on the dashboard); now a price-share row for symbols g does not trade.
+- After (156 shots): axis labels ≤ 10 / ≤ 6 everywhere (mean 9.8–9.9 pełny vs 11.5–12.6
+  pills before), 0 overlaps, no errors, HTF strip in every shot with 12 px candles, render max
+  397 ms (mobile ≤ 187 ms).
+- Tests: `test_simple_view_default_on_mobile_labels_apart` (axis labels ≤ 6 / ≤ 10, no
+  overlaps, HTF strip candles ≥ 10 px, mobile render < 1 s), `test_indicator_panel_and_presets`.
+- a–g hashes unchanged (5f187deaebad … 741076df4992). Deploy: restart flowlevels-web.
