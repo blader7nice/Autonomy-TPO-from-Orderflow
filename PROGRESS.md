@@ -739,3 +739,16 @@ No rule change: hashes a–e unchanged, no ledger reset.
 - Tests: `test_simple_view_default_on_mobile_labels_apart` (axis labels ≤ 6 / ≤ 10, no
   overlaps, HTF strip candles ≥ 10 px, mobile render < 1 s), `test_indicator_panel_and_presets`.
 - a–g hashes unchanged (5f187deaebad … 741076df4992). Deploy: restart flowlevels-web.
+
+## D-073 reverted, three targeted changes (owner, 2026-12-03) — D-074, display only
+- The D-072 look (941e0e6) is back: `static/` and the web smoke tests restored; the D-073
+  session-profile fix (per-symbol row; XRP / DOGE no longer POC 5.0 / VAL 0.0) is kept.
+- Świece HTF: strip right of the newest candle on the same price scale, 4 × 4H + 3 × D (3 + 2 on
+  narrower panes), 12 px candles, open time under each, forming candle outlined; not drawn when
+  the candles would keep < 40 % of the pane (390 px phones).
+- Session highs / lows: today and yesterday only; taken ones end at the taking candle, no label.
+- Default ranges 1m 6 h · 5m 1 d · 15m 2 d · 30m 3 d · 1h 6 d · 4h 30 d.
+- Used (tested / invalidated) zones: no labels in the chart body.
+- Before / after BTC + ETH 30m (2560 / 1440 pełny, 390 prosty): `docs/screens/d074/`; no page
+  errors, no overlapping texts, nothing drawn inside the strip.
+- a–g hashes unchanged (5f187deaebad … 741076df4992). Deploy: restart flowlevels-web.
