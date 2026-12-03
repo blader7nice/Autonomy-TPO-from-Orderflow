@@ -8,7 +8,11 @@ Nothing here feeds a rule (variant g was pre-registered before this module exist
 D-070 adds, per call or plan: the overlap of his zone with our zone / level types
 (`research.overlap`), the CVD condition at the sweep for every source in two methods
 (`research.cvdsrc`), whether the entry sweep was the first or the second push within 60 min,
-and for plans the reach of his zone in the 48 h after it (outcome, labelled)."""
+and for plans the reach of his zone in the 48 h after it (outcome, labelled).
+
+D-075 adds the volume bubbles (`shadow.bubbles`: Binance + Bybit perp taker volume per 1m bar x
+price bucket above the day's threshold) from 60 min before to 30 min after the call; the ones
+after t are outcome, labelled as such."""
 
 from __future__ import annotations
 
@@ -405,6 +409,38 @@ def _variants(ctx8: m8.Context, ctx9: m9.Context, cfg: AppConfig, d: int, t: int
     return out
 
 
+BUB_BEFORE_MIN, BUB_AFTER_MIN, BUB_AT_SWEEP_MIN = 60, 30, 5
+
+
+def _bubbles(cfg: AppConfig, data_dir: Path, sym: str, t: int, sw: dict[str, Any] | None,
+             perp_rest: Any | None, now_ms: int | None) -> dict[str, Any]:  # fmt: skip
+    """Volume bubbles around the call; Binance from perp 1s bars (D-071 cache / archive / REST)
+    when the bubble store has no Binance cells there yet (a day before the live feed)."""
+    from flowlevels.research import perp1s
+    from flowlevels.shadow import bubbles as bb
+
+    a, z = t - BUB_BEFORE_MIN * MIN, t + BUB_AFTER_MIN * MIN
+    have = bb.load(data_dir, sym, a, z)
+    s1 = None
+    log_note: str | None = None
+    if not have.filter(pl.col("venue") == "binance").height:
+        try:
+            s1 = perp1s.load(data_dir, sym, a, z, perp_rest, now_ms)
+        except Exception as exc:  # budget / network: the card says so
+            log_note = f"Binance 1s: {type(exc).__name__}"
+    out = bb.around(data_dir, cfg, sym, t, BUB_BEFORE_MIN, BUB_AFTER_MIN, s1)
+    if log_note:
+        out["notes"].append(log_note)
+    ext = None if sw is None else sw.get("extreme_ts")
+    for r in out["rows"]:
+        tm = int(
+            dt.datetime.strptime(r["time_utc"], "%Y-%m-%d %H:%M").replace(tzinfo=dt.UTC).timestamp()
+            * 1000
+        )
+        r["at_sweep"] = ext is not None and abs(tm - int(ext)) <= BUB_AT_SWEEP_MIN * MIN
+    return out
+
+
 def card(c: dict[str, Any], m: pl.DataFrame, cfg: AppConfig, data_dir: Path,
          trades: list[dict[str, Any]] | None = None, rest: Any | None = None,
          now_ms: int | None = None, perp_rest: Any | None = None,
@@ -523,6 +559,7 @@ def card(c: dict[str, Any], m: pl.DataFrame, cfg: AppConfig, data_dir: Path,
         "sweep_order": None if sw1 is None else _sweep_order(p, sw1, d, t),
         "perp_cvd": _perp_cvd(c, m, sw1, data_dir, t, d, kind, perp_rest, now_ms, out_dir),
         "profiles": _profiles(c, mm, cfg, t, atr, drawn),
+        "bubbles": _bubbles(cfg, data_dir, sym, t, sw1, perp_rest, now_ms),
         "plan_after": ov.plan_outcome(c, path_all, t, atr, trades or [], cfg) if kind == "plan" else None,
         "variants": _variants(m8.prepare(m, d0 - DAY, end, cfg, sym),
                               m9.prepare(m, d0 - DAY, end, cfg, sym), cfg, d, t),
@@ -610,7 +647,14 @@ def _md(cd: dict[str, Any]) -> str:
               f"target {n(rk.get('target_r'), '.2f')} R; round-trip cost taker/taker "
               f"{n(cr.get('taker_taker'), '.3f')} R, maker/taker {n(cr.get('maker_taker'), '.3f')} R, "
               f"maker/maker {n(cr.get('maker_maker'), '.3f')} R."]  # fmt: skip
-    L += _md_overlap(cd) + _md_touches(cd) + _md_perp(cd) + _md_profiles(cd) + _md_cvd(cd)
+    L += (
+        _md_overlap(cd)
+        + _md_touches(cd)
+        + _md_perp(cd)
+        + _md_profiles(cd)
+        + _md_bubbles(cd)
+        + _md_cvd(cd)
+    )
     L += ["", "## Variant rules around the call (diagnostics, later candles)", ""]
     for v, rows in cd["variants"].items():
         if isinstance(rows, str):
@@ -883,6 +927,51 @@ def _summary_profiles(cards: list[dict[str, Any]]) -> list[str]:
     return L
 
 
+def _md_bubbles(cd: dict[str, Any]) -> list[str]:
+    bu = cd.get("bubbles")
+    if not bu:
+        return []
+    th = ", ".join(
+        f"{d}: {'–' if v is None else f'{v:,.1f}'}" for d, v in bu.get("threshold", {}).items()
+    )
+    L = ["", f"## Volume bubbles around the call (Binance + Bybit perp, 1m, {bu['window'][0]} – "
+         f"{bu['window'][1]} UTC)", "",
+         f"Bubble = 1m bar x {bu.get('step')} price bucket with taker volume ≥ the day's threshold "
+         f"(top {100 * (1 - bu.get('quantile', 0.995)):.1f} % of the previous 7 days; {th}). Rows "
+         "at or after the call time are outcome (later candles).", ""]  # fmt: skip
+    for x in bu.get("notes") or []:
+        L.append(f"- {x}")
+    if not bu["rows"]:
+        return [*L, "", "No bubble in the window."]
+    L += ["", "| time UTC | min vs call | price | size | buy % | Binance | Bybit | × threshold | at sweep | |",
+          "|---|---|---|---|---|---|---|---|---|---|"]  # fmt: skip
+    for r in bu["rows"]:
+        L.append(f"| {r['time_utc']} | {r['min_from_t']:+d} | {r['price']:,.2f} | {r['size']:,.1f} | "
+                 f"{100 * r['buy_share']:.0f} | {r['binance']:,.1f} | {r['bybit']:,.1f} | "
+                 f"{r['x_threshold']:.2f} | {'yes' if r.get('at_sweep') else ''} | "
+                 f"{'after (outcome)' if r['after_t'] else ''} |")  # fmt: skip
+    return L
+
+
+def _summary_bubbles(cards: list[dict[str, Any]]) -> list[str]:
+    L = ["", "## Volume bubbles before each call (60 min, Binance + Bybit perp, 1m)", "",
+         "| # | bubbles before | of them sell-dominated | at the 1m sweep (±5 min) | largest before: size, buy %, price | notes |",
+         "|---|---|---|---|---|---|"]  # fmt: skip
+    for cd in cards:
+        bu = cd.get("bubbles")
+        if not bu:
+            L.append(f"| {cd['id']} | – | – | – | – | not annotated |")
+            continue
+        pre = [r for r in bu["rows"] if not r["after_t"]]
+        big = max(pre, key=lambda r: r["size"]) if pre else None
+        sw = [r for r in pre if r.get("at_sweep")]
+        L.append(f"| {cd['id']} | {len(pre)} | {sum(1 for r in pre if r['buy_share'] < 0.5)} | "
+                 + (", ".join(f"{r['size']:,.0f} ({100 * r['buy_share']:.0f} % buy) @ {r['price']:,.0f}" for r in sw) or "none")
+                 + " | " + (f"{big['size']:,.0f}, {100 * big['buy_share']:.0f} %, {big['price']:,.0f}" if big else "–")
+                 + " | " + ("; ".join(bu.get("notes") or []) or "") + " |")  # fmt: skip
+    return L
+
+
 def summary_md(cards: list[dict[str, Any]]) -> str:
     L = ["# Profesor calls — annotator summary", "",
          "One row per logged call; features at the call time from earlier candles only. Cards: "
@@ -923,6 +1012,7 @@ def summary_md(cards: list[dict[str, Any]]) -> str:
         + _summary_touches(cards)
         + _summary_perp(cards)
         + _summary_profiles(cards)
+        + _summary_bubbles(cards)
         + _summary_cvd(cards)
     )
     return "\n".join(L) + "\n"

@@ -420,9 +420,10 @@ STRIP = """() => {
 
 
 def test_htf_strip_session_highs_lows_and_default_range(server: tuple[str, Path]) -> None:
-    """D-074: wide panes show 4 x 4H + 3 x D HTF candles right of the newest candle, narrower
-    desktops 3 + 2, each >= 10 px with no text of the pane inside the strip; a phone has no
-    room for it. Session highs / lows only from today and yesterday, a taken one unlabelled.
+    """D-074 / D-075: on 30m the strip shows 4H + D candles right of the newest candle (wide
+    panes up to 4 per set, narrower desktops up to 3), each >= 12 px, the newest of each set
+    forming, no text of the pane inside the strip; a phone has no room for it. Session highs /
+    lows only from today and yesterday, a taken one unlabelled.
     The 30m chart opens on 3 days (144 bars)."""
     from playwright.sync_api import sync_playwright
 
@@ -450,13 +451,16 @@ def test_htf_strip_session_highs_lows_and_default_range(server: tuple[str, Path]
             got[vp]["errs"] = errs
             ctx.close()
         br.close()
-    for vp, n4, nd in (("wide", 4, 3), ("desktop", 3, 2)):
+    for vp, n in (("wide", 4), ("desktop", 3)):
         g = got[vp]
         assert g["errs"] == [] and g["htf"], (vp, g)
-        tfs = [c["tf"] for c in g["htf"]["candles"]]
-        assert tfs.count("4H") == n4 and tfs.count("D") == nd, (vp, tfs)
-        assert all(c["w"] >= 10 for c in g["htf"]["candles"])
-        assert g["htf"]["candles"][-1]["forming"] and g["inStrip"] == [], (vp, g)
+        cs = g["htf"]["candles"]
+        tfs = [c["tf"] for c in cs]
+        assert set(tfs) == {"4H", "D"} and all(0 < tfs.count(x) <= n for x in ("4H", "D")), tfs
+        assert all(c["w"] >= 12 for c in cs)
+        for x in ("4H", "D"):  # the newest of each set is the forming one
+            assert [c["forming"] for c in cs if c["tf"] == x][-1], (x, cs)
+        assert g["inStrip"] == [], (vp, g)
         assert g["viewBars"] == 144, g["viewBars"]
         # the fixture's minute history is short (often no finished session in view); the real
         # data check is the D-074 screenshot run (10 lines per BTC / ETH 30m shot)
@@ -465,3 +469,92 @@ def test_htf_strip_session_highs_lows_and_default_range(server: tuple[str, Path]
         assert all(x["from"] >= today - 86400 for x in hl), hl
         assert not any(x["taken"] and x["labelled"] for x in hl), hl
     assert got["mobile"]["htf"] is None and got["mobile"]["errs"] == []
+
+
+ROW = """() => {
+  const vis = (e) => e && !e.hidden && e.offsetParent !== null;
+  const box = (e) => {
+    const r = e.getBoundingClientRect();
+    return { x: r.x, y: r.y, w: r.width, h: r.height };
+  };
+  const groups = [...document.querySelectorAll('#indbar .tgroup')].filter(vis).map((g) => ({
+    g: g.dataset.g, title: g.querySelector('.tg-title').innerText, ...box(g),
+    chips: [...g.querySelectorAll('.chip')].filter(vis).map((c) => ({
+      text: c.innerText.replace('✓', '').trim(),
+      key: c.dataset.i || c.dataset.d, title: c.title, ...box(c) })) }));
+  const chips = groups.flatMap((g) => g.chips), ov = [];
+  for (let i = 0; i < chips.length; i++) for (let j = i + 1; j < chips.length; j++) {
+    const a = chips[i], b = chips[j];
+    const hx = a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5;
+    if (hx && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5) ov.push([a.text, b.text]);
+  }
+  const bar = document.querySelector('#indbar');
+  const sym = (document.querySelector('#syms .chip.active') || {}).dataset?.s;
+  return { sym, groups, ov, heights: [...new Set(chips.map((c) => Math.round(c.h)))],
+           barBottom: bar.getBoundingClientRect().bottom,
+           chartTop: document.querySelector('#chart').getBoundingClientRect().top,
+           scroll: bar.scrollWidth > bar.clientWidth + 1, wraps: getComputedStyle(bar).flexWrap };
+}"""
+
+
+@pytest.mark.parametrize(
+    ("sym", "tf"), [("BTCUSDT", "15m"), ("ETHUSDT", "15m"), ("BTCUSDT", "30m")]
+)
+def test_toggle_row_groups(server: tuple[str, Path], sym: str, tf: str) -> None:
+    """D-075: the toggle row is four framed groups WIDOK / NAKŁADKI / PANELE / DYWERGENCJE with
+    unambiguous names ("Open Interest" pane vs "OI" divergence), a tooltip on every chip, equal
+    chip heights, no overlapping chips, nothing over the chart; chips that do not apply are
+    hidden (CVD spot / spot vs perp only on BTC, no divergences on 30m, "linie HTF" only with
+    "świece HTF"); phones scroll the row sideways instead of wrapping it."""
+    from playwright.sync_api import sync_playwright
+
+    from flowlevels.web.smoke import VIEWPORTS
+
+    url, _ = server
+    got = {}
+    with sync_playwright() as pw:
+        br = pw.chromium.launch(args=["--disable-gpu"])
+        for vp in ("wide", "desktop", "mobile"):
+            ctx = br.new_context(**VIEWPORTS[vp])
+            ctx.add_init_script(
+                f"localStorage.setItem('symbol','{sym}');localStorage.setItem('tf','{tf}');"
+                "localStorage.removeItem('ind');"
+            )
+            page = ctx.new_page()
+            errs: list[str] = []
+            page.on("pageerror", lambda e, a=errs: a.append(str(e)))
+            page.goto(f"{url}/#/chart")
+            page.wait_for_selector("#indbar")
+            page.wait_for_timeout(1500)
+            got[vp] = page.evaluate(ROW)
+            got[vp]["errs"] = errs
+            if vp == "desktop":  # "linie HTF" appears with "świece HTF" (off by default)
+                page.click('#indchips [data-i="htfc"]')
+                page.wait_for_timeout(300)
+                got["htf_on"] = page.evaluate(ROW)
+            ctx.close()
+        br.close()
+    for vp in ("wide", "desktop", "mobile"):
+        g = got[vp]
+        assert g["errs"] == [] and g["ov"] == [], (vp, g)
+        names = [x["g"] for x in g["groups"]]
+        assert names[:3] == ["view", "ovl", "panes"], names
+        assert ("div" in names) == (tf != "30m"), names
+        titles = [x["title"].upper() for x in g["groups"]]
+        assert titles[:3] == ["WIDOK", "NAKŁADKI", "PANELE"], titles
+        chips = [c for x in g["groups"] for c in x["chips"]]
+        assert all(c["title"] for c in chips), chips
+        assert len(g["heights"]) == 1, g["heights"]
+        assert g["barBottom"] <= g["chartTop"], g
+        pane = next(x for x in g["groups"] if x["g"] == "panes")["chips"]
+        assert [c["text"] for c in pane] == ["Open Interest"], pane
+        ovl = [c["key"] for c in next(x for x in g["groups"] if x["g"] == "ovl")["chips"]]
+        assert "htfl" not in ovl and "htfc" in ovl, ovl
+        if "div" in names:
+            dv = [c["text"] for c in next(x for x in g["groups"] if x["g"] == "div")["chips"]]
+            btc = g["sym"] == "BTCUSDT"  # the fixture may offer BTC only: the app falls back
+            assert ("CVD spot" in dv) == btc and ("spot vs perp" in dv) == btc, (g["sym"], dv)
+            assert "OI" in dv and "CVD perp" in dv, dv
+    assert got["mobile"]["wraps"] == "nowrap" and got["mobile"]["scroll"], got["mobile"]
+    on = [c["key"] for x in got["htf_on"]["groups"] if x["g"] == "ovl" for c in x["chips"]]
+    assert "htfl" in on, on

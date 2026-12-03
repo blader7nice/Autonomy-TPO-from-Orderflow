@@ -102,8 +102,8 @@ Deltas before the call (base asset; minutes present):
 
 ### Plan outcome (after the plan time; not a feature)
 
-- Reached within 48 h: True at 2026-12-02 12:18 (0.63 h); data to 2026-12-02 20:55.
-- From the near edge after the touch: favourable 2.1 ATR, adverse 0.18 ATR; 1m close beyond the far edge: 2026-12-02 16:50.
+- Reached within 48 h: True at 2026-12-02 12:18 (0.63 h); data to 2026-12-03 17:21.
+- From the near edge after the touch: favourable 20.96 ATR, adverse 0.18 ATR; 1m close beyond the far edge: 2026-12-02 16:50.
 - Variants trading there (entry within 48 h, zone ± tolerance): c: #4840 2026-12-02 17:00; d: #4841 2026-12-02 17:00.
 
 ## Zone reuse: touch history (1m candles before the call)
@@ -132,6 +132,13 @@ His drawn VAH: 60110 (± 20). Distances to his zone in ATR(1h), 0 = inside.
 | 13:30 UTC | 2026-12-01 13:30 | 60,640.0 | 59,735.0 | 59,570.0 | +530.0 | 1.2 | ✗ | 1.08 / 0.82 / 1.2 |
 | 22:00 UTC | 2026-12-01 22:00 | 60,040.0 | 59,735.0 | 59,570.0 | -70.0 | -0.16 | ✗ | 0.14 / 0.82 / 1.2 |
 | 24h kroczące | 2026-12-01 11:40 | 60,700.0 | 59,735.0 | 59,570.0 | +590.0 | 1.33 | ✗ | 1.22 / 0.82 / 1.2 |
+
+## Volume bubbles around the call (Binance + Bybit perp, 1m, 2026-12-02 10:40 – 2026-12-02 12:10 UTC)
+
+Bubble = 1m bar x 25.0 price bucket with taker volume ≥ the day's threshold (top 0.5 % of the previous 7 days; 2026-12-02: 460.9). Rows at or after the call time are outcome (later candles).
+
+
+No bubble in the window.
 
 ## CVD at the sweep by source and method (secondary reference)
 

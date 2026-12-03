@@ -1498,6 +1498,32 @@ def _cmd_bigtrades_backfill(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_bubbles(args: argparse.Namespace) -> int:
+    """Volume bubbles (D-075): archive backfill of the cells of the last N whole UTC days (both
+    venues; one file at a time, deleted after use) and / or the big_bubbles shadow log."""
+    from flowlevels.shadow import bubbles
+
+    settings, cfg = _setup()
+    syms = args.symbols or list(cfg.shadow.symbols)
+    if args.action == "backfill":
+        today = dt.datetime.now(dt.UTC).date()
+        days = [today - dt.timedelta(days=k) for k in range(args.days, 0, -1)]
+        print(bubbles.backfill(cfg, settings.data_dir, syms, days), flush=True)
+        return 0
+    from flowlevels.paper.verify import Candles
+    from flowlevels.shadow.log import ShadowDb, now_ms
+
+    db = ShadowDb(settings.data_dir / "shadow" / "shadow.sqlite")
+    candles = Candles(settings.data_dir, None)
+    end = now_ms() // 60_000 * 60_000
+    for s in syms:
+        m = candles.disk(s, end - 40 * 86_400_000)
+        rows = bubbles.log_rows(cfg, settings.data_dir, s, m, end, now_ms())
+        db.upsert("big_bubbles", bubbles.LOG_KEY, rows)
+        print(f"{s}: {len(rows)} bubbles logged", flush=True)
+    return 0
+
+
 def _cmd_divergences(args: argparse.Namespace) -> int:
     """Divergence shadow log (D-072): recompute every event since shadow.log_start into
     divergence_events (the shadow service does this every cycle) and/or write the report."""
@@ -1793,6 +1819,10 @@ def build_parser() -> argparse.ArgumentParser:
         "Big-trade prints from aggTrades archives (D-072)",
     )
     p.add_argument("--days", type=int, default=3)
+    p.add_argument("--symbols", nargs="+", default=None)
+    p = add("bubbles", _cmd_bubbles, "Volume bubbles: archive backfill / shadow log (D-075)")
+    p.add_argument("action", choices=["backfill", "log"])
+    p.add_argument("--days", type=int, default=9)
     p.add_argument("--symbols", nargs="+", default=None)
     p = add("divergences", _cmd_divergences, "Divergence shadow log + report (D-072)")
     p.add_argument("--symbols", nargs="+", default=None)

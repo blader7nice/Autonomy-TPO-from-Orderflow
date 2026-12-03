@@ -7,9 +7,12 @@ One payload per symbol / timeframe for the bars the chart shows (`/api/overlays`
   (bands = vwap +- 1 / 2 sigma), from the 1m candles that closed by then;
 - "sessions": ICT killzones (UTC) Asia 00:00-07:00, London 07:00-12:00, NY 13:30-20:00 with
   their high / low and the first minute after the session that traded beyond each (taken);
-- "htf": the last HTF_N 4H and 1D candles (the newest one forming);
+- "htf": two higher timeframes per chart timeframe (D-075, HTF_PAIRS), the last HTF_N candles
+  of each (the newest forming), and "crt": the chart bars where price swept the previous HTF
+  candle's high / low (the larger HTF) and closed back inside (first per period and side);
 - "oi": Binance perp open interest at each bar's close (`shadow.oi`);
-- "big": big trades in the bars' span (1m-15m; `shadow.bigtrades`);
+- "bub": volume bubbles of the bars (D-075, `shadow.bubbles`: Binance + Bybit perp taker volume
+  per bar x price bucket in the top 0.5 % of the previous 7 days);
 - "rsi": RSI(14) at each bar's close; "div": confirmed divergences (`shadow.divergence`).
 
 Everything at a bar uses only the candles / samples up to that bar's close, so a past bar never
@@ -26,15 +29,20 @@ import numpy as np
 import polars as pl
 
 from flowlevels.config import AppConfig
-from flowlevels.shadow import bigtrades, oi
+from flowlevels.shadow import bubbles, oi
 from flowlevels.shadow import divergence as dv
 from flowlevels.strategies import method4 as m4
 
 MIN = 60_000
 HOUR = 60 * MIN
 DAY = 24 * HOUR
-HTF_N = 6
-BIG_TFS = ("1m", "5m", "15m")
+HTF_N = 4  # candles per HTF set, the forming one included (the browser shows 3 on narrow panes)
+# chart timeframe -> its two HTFs (D-075; the trader's 1m chart shows 15m + 4H)
+HTF_PAIRS = {"1m": ("15m", "4h"), "5m": ("1h", "4h"), "15m": ("4h", "1d"), "30m": ("4h", "1d"),
+             "1h": ("4h", "1d"), "4h": ("1d", "1w")}  # fmt: skip
+HTF_STEP = {"15m": 15 * MIN, "1h": HOUR, "4h": 4 * HOUR, "1d": DAY, "1w": 7 * DAY}
+HTF_LABEL = {"15m": "15m", "1h": "1H", "4h": "4H", "1d": "D", "1w": "W"}
+WEEK_OFFSET = 4 * DAY  # weeks open Monday 00:00 UTC (1970-01-01 was a Thursday)
 DIV_WARMUP_BARS = 120  # RSI warm-up before the first shown bar
 KILLZONES = (("asia", 0, 7 * 60), ("london", 7 * 60, 12 * 60), ("ny", 13 * 60 + 30, 20 * 60))
 _lock = threading.Lock()
@@ -117,19 +125,75 @@ def sessions(df: pl.DataFrame, t0: int, t1: int) -> list[dict[str, Any]]:
     return out
 
 
-def htf_candles(df: pl.DataFrame, end: int) -> dict[str, list[list[float]]]:
-    """The last HTF_N 4H and 1D candles from the 1m candles before `end` (the newest forming)."""
-    out: dict[str, list[list[float]]] = {}
-    for tf, step in (("4h", 4 * HOUR), ("1d", DAY)):
-        x = df.filter(
-            (pl.col("minute_ts") >= end // step * step - HTF_N * step) & (pl.col("minute_ts") < end)
-        )
+def htf_open(t: int, tf: str) -> int:
+    """Open (ms) of the `tf` candle containing t (UTC-aligned; weeks from Monday)."""
+    step, off = HTF_STEP[tf], WEEK_OFFSET if tf == "1w" else 0
+    return (t - off) // step * step + off
+
+
+def htf_bars(df: pl.DataFrame, tf: str, a: int, end: int) -> pl.DataFrame:
+    """`tf` candles (t, open, high, low, close) of the 1m candles in [htf_open(a), end)."""
+    x = df.filter((pl.col("minute_ts") >= htf_open(a, tf)) & (pl.col("minute_ts") < end))
+    step, off = HTF_STEP[tf], WEEK_OFFSET if tf == "1w" else 0
+    return (x.group_by(((pl.col("minute_ts") - off) // step * step + off).alias("t"))
+            .agg(pl.col("open").sort_by("minute_ts").first(), pl.col("high").max(),
+                 pl.col("low").min(), pl.col("close").sort_by("minute_ts").last())
+            .sort("t"))  # fmt: skip
+
+
+def htf_sets(df: pl.DataFrame, tf: str, end: int) -> list[dict[str, Any]]:
+    """The last HTF_N candles of each HTF of the chart timeframe (the newest forming):
+    [{tf, label, step (s), candles: [[open s, o, h, l, c], ...]}]."""
+    out = []
+    for h in HTF_PAIRS.get(tf, ()):
+        step = HTF_STEP[h]
+        b = htf_bars(df, h, htf_open(end - 1, h) - (HTF_N - 1) * step, end)
+        out.append({"tf": h, "label": HTF_LABEL[h], "step": step // 1000,
+                    "candles": [[int(r[0]) // 1000, float(r[1]), float(r[2]), float(r[3]), float(r[4])]
+                                for r in b.iter_rows()][-HTF_N:]})  # fmt: skip
+    return out
+
+
+def crt_marks(df: pl.DataFrame, tf: str, step: int, t0: int, end: int) -> list[dict[str, Any]]:
+    """CRT marks (candle range theory): within an HTF candle, the first closed chart bar that
+    closes back inside the previous HTF candle's range after price traded beyond its high (dir
+    -1, "CRT ▼") or low (dir +1, "CRT ▲"). Only against the larger HTF of the pair (4H on a 1m
+    chart): the smaller one (15m) is swept and reclaimed every few candles. Bars use only
+    candles up to their close."""
+    out: list[dict[str, Any]] = []
+    for h in HTF_PAIRS.get(tf, ())[-1:]:
+        hs = HTF_STEP[h]
+        hb = htf_bars(df, h, htf_open(t0, h) - hs, end)
+        if hb.height < 2:
+            continue
+        prev = {int(hb["t"][i + 1]): (float(hb["high"][i]), float(hb["low"][i]))
+                for i in range(hb.height - 1) if int(hb["t"][i + 1]) - int(hb["t"][i]) == hs}  # fmt: skip
+        x = df.filter((pl.col("minute_ts") >= t0) & (pl.col("minute_ts") < end))
         if not x.height:
-            out[tf] = []
             continue
         b = m4.make_bars(x, step)
-        out[tf] = [[int(t) // 1000, float(o), float(hh), float(ll), float(c)]
-                   for t, o, hh, ll, c in zip(b.ts, b.o, b.h, b.l, b.c, strict=True)][-HTF_N:]  # fmt: skip
+        state: dict[tuple[int, int], int] = {}  # (period, side) -> 0 untouched, 1 swept, 2 marked
+        for t, hi, lo, c in zip(b.ts, b.h, b.l, b.c, strict=True):
+            t = int(t)
+            if t + step > end:
+                break  # the forming chart bar
+            p = htf_open(t, h)
+            if p not in prev:
+                continue
+            ph, plo = prev[p]
+            for side, swept, back in ((-1, hi > ph, plo <= c < ph), (1, lo < plo, plo < c <= ph)):
+                k = (p, side)
+                st = state.get(k, 0)
+                if st == 2:
+                    continue
+                if swept:
+                    st = 1
+                if st == 1 and back:
+                    out.append({"t": t // 1000, "dir": side, "tf": HTF_LABEL[h],
+                                "price": float(hi if side < 0 else lo),
+                                "level": ph if side < 0 else plo})  # fmt: skip
+                    st = 2
+                state[k] = st
     return out
 
 
@@ -171,17 +235,14 @@ def payload(cfg: AppConfig, data_dir: Path, symbol: str, tf: str, step: int,
         "vol": bar_volume(d, pts, step),
         "vwap": vw, "vwap_sd": sd,
         "sessions": sessions(d, t0, t1),
-        "htf": htf_candles(df.filter(pl.col("minute_ts") >= end - (HTF_N + 1) * DAY), end),
+        "htf": htf_sets(df, tf, end),
+        "crt": crt_marks(df, tf, step, t0, end),
         "oi": oi.at(oid, closes), "oi_first": int(oid["ts"][0]) // 1000 if oid.height else None,
         "rsi": [None if not np.isfinite(x) else round(float(x), 2) for x in rs],
-        "big_min_usd": cfg.shadow.big_trades_usd.get(symbol),
-        "big": [], "div": [],
+        "bub": (bubbles.payload(data_dir, cfg.shadow.bubbles, symbol, step, t0, t1)
+                if cfg.shadow.bubbles.enabled else {"rows": [], "meta": None}),
+        "div": [],
     }  # fmt: skip
-    if tf in BIG_TFS:
-        bt = bigtrades.load(data_dir, symbol, t0, t1)
-        out["big"] = [[int(r[0]) // 1000, float(r[2]), float(r[4]), r[1]]
-                      for r in bt.select("ts", "side", "price", "qty", "usd").iter_rows()]  # fmt: skip
-        out["big_first"] = _first_big(data_dir, symbol)
     if tf in dv.TF_MS and (tf != "1m" or symbol == cfg.shadow.xflow.symbol):
         out["div"] = divergences(cfg, data_dir, symbol, df, step, t0, end)
     with _lock:
@@ -200,14 +261,3 @@ def _closes(d: pl.DataFrame, pts: list[int], step: int) -> list[float]:
             prev = float(c[i])
         out.append(prev)
     return out
-
-
-def _first_big(data_dir: Path, symbol: str) -> int | None:
-    """Open (s) of the first stored day of big trades (the chart says "zbieranie od")."""
-    d = bigtrades.root(data_dir) / symbol
-    days = sorted(p.stem for p in d.glob("*.parquet")) if d.is_dir() else []
-    if not days:
-        return None
-    import datetime as dt
-
-    return int(dt.datetime.fromisoformat(days[0]).replace(tzinfo=dt.UTC).timestamp())

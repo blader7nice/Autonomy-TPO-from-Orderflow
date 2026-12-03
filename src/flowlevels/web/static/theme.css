@@ -107,6 +107,7 @@
   --vrvp-va: rgba(180, 190, 201, 0.30);
   --vrvp-line: #b4bec9;
   --inset-bg: rgba(21, 26, 33, 0.92);
+  --htf-line: #9aa6ff;    /* HTF projection lines: forming open, previous high / low (D-075) */
   --oi: #a5b4fc;         /* open interest pane */
   --rsi: #e2e8f0;
   /* spacing: 8px grid (4px only for hairline gaps) */
@@ -418,6 +419,19 @@ tbody tr:last-child td { border-bottom: 0; }
   .ind-inner { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
 }
 .ind-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* D-075: the toggle row in four framed groups (WIDOK / NAKŁADKI / PANELE / DYWERGENCJE); groups
+   wrap as a whole on narrow desktops, the row scrolls sideways on phones */
+.tbar { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px 10px; margin: -4px 0 12px; }
+.tgroup { flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 10px; border: 1px solid var(--border); border-radius: var(--r2); background: var(--surface); }
+.tgroup[hidden] { display: none !important; }
+.tg-title { align-self: center; padding-right: 8px; border-right: 1px solid var(--border); font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); line-height: 28px; white-space: nowrap; }
+.tg-chips { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
+.tbar .chip.sm { min-height: 28px; height: 28px; padding: 0 10px; font-size: var(--fs-xs); line-height: 1; white-space: nowrap; }
+.tbar .seg { padding: 2px; border-radius: var(--r1); }
+.tbar .seg button { min-height: 22px; height: 22px; padding: 0 10px; font-size: var(--fs-xs); white-space: nowrap; }
+@media (max-width: 767px) {
+  .tbar { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; padding-bottom: 6px; margin-bottom: 8px; }
+}
 .ind-chips .lbl { font-size: var(--fs-xs); margin-right: 2px; }
 .chip.sm { padding: 3px 9px; font-size: var(--fs-xs); min-height: 26px; }
 .legend-box { margin-top: 8px; }

@@ -674,6 +674,32 @@ class XflowConfig(_Strict):
     backfill_every_h: float = Field(default=6.0, ge=1.0, le=48.0)
 
 
+class BubblesConfig(_Strict):
+    """Volume bubbles (D-075; display + shadow logging only, outside every rule hash): taker
+    (aggressor) volume of Binance USD-M perp + Bybit linear perp per 1-minute bar and price
+    bucket (`data/bubbles`); a chart bar x bucket is a bubble when its volume is in the top
+    `1 - quantile` of the same bar size's bar x bucket volumes over the `window_days` UTC days
+    before the bar's day (no lookahead). Sizes in base units (BTC for BTCUSDT)."""
+
+    enabled: bool = True
+    bybit_ws_url: str = "wss://stream.bybit.com/v5/public/linear"
+    bybit_archive_url: str = "https://public.bybit.com/trading"
+    bybit_ping_s: float = Field(default=20.0, ge=5.0, le=25.0)
+    # price bucket per symbol (price units, a multiple of the tick; ~5 bp at 2026-12 prices)
+    bucket: dict[str, float] = Field(
+        default_factory=lambda: {"BTCUSDT": 25.0, "ETHUSDT": 1.0, "SOLUSDT": 0.04,
+                                 "BNBUSDT": 0.25, "XRPUSDT": 0.0005, "DOGEUSDT": 0.00003}
+    )  # fmt: skip
+    quantile: float = Field(default=0.995, gt=0.5, lt=1.0)
+    window_days: int = Field(default=7, ge=1, le=30)
+    min_window_days: int = Field(default=2, ge=1, le=30)  # days with cells needed for a threshold
+    max_view: int = Field(default=30, ge=1, le=200)  # bubbles per visible range (desktop)
+    max_view_mobile: int = Field(default=12, ge=1, le=200)
+    grace_s: float = Field(default=2.0, ge=0.0, le=30.0)  # a live minute is final this long after
+    backfill_days: int = Field(default=9, ge=1, le=60)  # archive days kept complete (xflow child)
+    log_timeframe: Literal["1m", "5m", "15m"] = "1m"  # bar size of the big_bubbles shadow log
+
+
 class ShadowConfig(_Strict):
     """HTF (4H/1D) zones + spot-vs-perp CVD: display overlays and a research shadow log
     (DECISIONS D-058). Display and logging only: no rule, ledger or alert reads it, and it is
@@ -718,6 +744,7 @@ class ShadowConfig(_Strict):
     )  # fmt: skip
     big_trades_enabled: bool = True
     divergence_log: bool = True
+    bubbles: BubblesConfig = Field(default_factory=BubblesConfig)  # D-075
 
     @model_validator(mode="after")
     def _routed_ws(self) -> ShadowConfig:

@@ -752,3 +752,31 @@ No rule change: hashes a–e unchanged, no ledger reset.
 - Before / after BTC + ETH 30m (2560 / 1440 pełny, 390 prosty): `docs/screens/d074/`; no page
   errors, no overlapping texts, nothing drawn inside the strip.
 - a–g hashes unchanged (5f187deaebad … 741076df4992). Deploy: restart flowlevels-web.
+
+## HTF candles, volume bubbles, grouped toggles (owner, 2026-12-03) — D-075, display + shadow
+- Świece HTF (off by default): two HTF sets by chart TF (1m 15m + 4H, 5m 1H + 4H, 15m–1h 4H + D,
+  4h D + W), 4 candles each (3 on narrower panes), TF label and "zamknięcie za …" countdown
+  under each set; linie HTF: forming open, previous high / low, CRT ▼ / ▲ marks.
+  `docs/research/HTF-CANDLES.md` lists the indicator's features and what we replicate.
+- Volume bubbles (duże transakcje): Binance + Bybit perp taker volume per bar × ≈ 5 bp bucket,
+  over the day's top-0.5 % threshold (7 previous days); ≤ 30 per range (12 on phones), pie =
+  buy share. Store `data/bubbles/`, 9 days backfilled for all six symbols (≈ 4 MB);
+  live via flowlevels-xflow. Shadow table `big_bubbles` (889 rows 11-26 → 12-03 at first run).
+- Toggle row: WIDOK / NAKŁADKI / PANELE / DYWERGENCJE frames, unique names, tooltips, equal
+  chips, phones scroll sideways; unavailable chips hidden.
+- Call cards re-annotated with bubbles around the entry (`docs/research/calls/`).
+- Call #4 (BTC short 12-03 16:13, zone 54,750–55,050): "brak odpowiednika", no zone of ours on
+  the same side covers his zone (nearest 30m supply 55,371–55,992, 0.23 ATR above); only the
+  developing NY high 55,029.4 lies inside it. Session profile 20:00 / 00:00 anchors: VAH 56,130 /
+  55,910, POC 52,925 for both, so his zone lies between POC and VAH, 0.6–0.8 ATR under VAH.
+  CVD: Binance perp rose over the swing → sweep leg (+617 BTC; all perps +1,599), no
+  divergence; over 60 min all perps +3,748, the last 30 min −1,091, so "CVD falling through the
+  whole bounce" holds only for the last half hour; after the 16:05 sweep CVD fell in every
+  source. Bubbles (Binance from 1s bars only; Bybit for 12-03 is not published yet, so sizes
+  are understated): bounce bubbles buy-heavy (15:18–15:34, 64–73 % buy); at the 16:05 sweep of
+  the NY high 497 BTC at 54,975–55,000 with 52 % buy (two-sided); 16:12 479 BTC at 54,325 with
+  46 % buy. Stop 55,000 sat under the sweep extreme 55,029.4. Our e / f blocked (premium), g
+  blocked (inside_poi). Re-run `flowlevels calls annotate --id 4` after the Bybit archive for 12-03.
+- Screens `docs/screens/d075/` (row at 2560 / 1440 / 390; BTC 1m / 5m / 30m / 4h and ETH 30m at
+  2560 / 1440, świece HTF on / off): no page errors, no overlapping chips or labels.
+- a–g hashes unchanged. Deploy: restart flowlevels-web, flowlevels-xflow, flowlevels-shadow.

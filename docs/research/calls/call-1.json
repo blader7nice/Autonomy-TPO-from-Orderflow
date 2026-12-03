@@ -592,8 +592,8 @@
    "binance_perp|aggressor": {
     "source": "binance_perp",
     "method": "aggressor",
-    "cvd_swing": null,
-    "cvd_sweep": null,
+    "cvd_swing": 1847.94,
+    "cvd_sweep": 2364.058,
     "leg_delta": 516.118,
     "leg_minutes": 75,
     "divergence": false,
@@ -652,8 +652,8 @@
    "binance_perp|tv": {
     "source": "binance_perp",
     "method": "tv",
-    "cvd_swing": null,
-    "cvd_sweep": null,
+    "cvd_swing": 13405.92,
+    "cvd_sweep": 14364.29,
     "leg_delta": 958.37,
     "leg_minutes": 75,
     "divergence": false,
@@ -700,8 +700,8 @@
    "perp_sum|aggressor": {
     "source": "perp_sum",
     "method": "aggressor",
-    "cvd_swing": null,
-    "cvd_sweep": null,
+    "cvd_swing": 4742.078,
+    "cvd_sweep": 6123.564,
     "leg_delta": 1381.487,
     "leg_minutes": 75,
     "divergence": false,
@@ -712,8 +712,8 @@
    "perp_sum|tv": {
     "source": "perp_sum",
     "method": "tv",
-    "cvd_swing": null,
-    "cvd_sweep": null,
+    "cvd_swing": 25447.762,
+    "cvd_sweep": 27744.314,
     "leg_delta": 2296.552,
     "leg_minutes": 75,
     "divergence": false,
@@ -880,8 +880,8 @@
     "method": "aggressor",
     "unit": "usdt",
     "anchor": "ny1330",
-    "cvd_swing": 112480564.506,
-    "cvd_sweep": 144192072.868,
+    "cvd_swing": 112480561.47,
+    "cvd_sweep": 144192069.833,
     "divergence": false,
     "after_minutes": 4,
     "after_move": -4006271.603,
@@ -1061,7 +1061,7 @@
    "bars_from": "2026-11-30 13:30",
    "bars_to": "2026-12-01 11:10",
    "s1_from": "2026-12-01 10:20",
-   "taker_filled_from_1s": 75,
+   "taker_filled_from_1s": 0,
    "s1_to": "2026-12-01 11:50",
    "seconds": 5348,
    "s1_note": null,
@@ -1140,6 +1140,19 @@
     "vah_matches_drawn": false
    }
   }
+ },
+ "bubbles": {
+  "rows": [],
+  "notes": [],
+  "step": 25.0,
+  "window": [
+   "2026-12-01 10:10",
+   "2026-12-01 11:40"
+  ],
+  "threshold": {
+   "2026-12-01": 454.54475999999806
+  },
+  "quantile": 0.995
  },
  "plan_after": null,
  "variants": {
@@ -1334,5 +1347,5 @@
   "be_touch_after_1r": true,
   "minutes_to_tp": 170
  },
- "data_end": "2026-12-02 20:55"
+ "data_end": "2026-12-03 17:21"
 }

@@ -5,7 +5,9 @@ aggregated to closed 1-minute rows in memory (no raw trade is stored) and flushe
 `flush_s`; Bitfinex margin longs / shorts every `margin_every_min` minutes; Bybit / OKX archive
 backfill at start and every `backfill_every_h` hours (in a worker thread). Display / shadow
 logging only. One writer at a time (`data/xflow/.writer.lock`). Also (D-072) the Binance perp
-big-trade prints of the six symbols (`shadow.bigtrades`, data/bigtrades).
+big-trade prints of the six symbols (`shadow.bigtrades`, data/bigtrades). Also (D-075) the
+volume-bubble cells of Binance perp (the same aggTrade stream) and Bybit perp (publicTrade of the
+six symbols), data/bubbles, and their archive backfill in the same child process cycle.
 """
 
 from __future__ import annotations
@@ -149,6 +151,25 @@ def run_backfill(cfg: XflowConfig, root: Path, stop: asyncio.Event | None = None
     return out
 
 
+def _bubbles_child(cfg_json: str, data_dir: str) -> None:
+    """D-075: the last `backfill_days` archive days of the bubble cells (both venues)."""
+    from flowlevels.shadow import bubbles
+
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    cfg = AppConfig.model_validate_json(cfg_json)
+    days = bubbles.recent_days(cfg.shadow.bubbles.backfill_days, int(time.time() * 1000))
+    try:
+        res = bubbles.backfill(cfg, Path(data_dir), list(cfg.shadow.symbols), days)
+    except Exception as exc:
+        log.warning("bubbles backfill: %s", str(exc)[:300])
+        return
+    rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+    log.info("bubbles backfill: %s (child peak RSS %.0f MB)", res, rss)
+
+
 def _backfill_child(xc_json: str, root: str) -> None:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
@@ -185,6 +206,23 @@ async def run(cfg: AppConfig, data_dir: Path, backfill_on: bool = True) -> None:
             big = bigtrades.Feed(bigtrades.stream_url(cfg.shadow.big_trades_ws_url, list(thr)), thr,
                                  xc.reconnect_max_s)  # fmt: skip
             tasks.append(asyncio.create_task(big.run(stop)))
+        cells = None  # D-075: volume-bubble cells, Binance (tap on `big`) + Bybit perp
+        bb_feed = None
+        if cfg.shadow.bubbles.enabled:
+            from flowlevels.shadow import bubbles
+
+            bc = cfg.shadow.bubbles
+            syms = [s for s in cfg.shadow.symbols if s in bc.bucket]
+            cells = bubbles.Cells({s: bc.bucket[s] for s in syms}, int(bc.grace_s * 1000))
+            if big is None:  # the aggTrade stream without big-trade prints
+                from flowlevels.shadow import bigtrades
+
+                big = bigtrades.Feed(bigtrades.stream_url(cfg.shadow.big_trades_ws_url, syms), {},
+                                     xc.reconnect_max_s)  # fmt: skip
+                tasks.append(asyncio.create_task(big.run(stop)))
+            big.taps.append(cells)
+            bb_feed = bubbles.BybitFeed(bc, syms, cells, xc.reconnect_max_s)
+            tasks.append(asyncio.create_task(bb_feed.run(stop)))
         tasks.append(asyncio.create_task(margin_loop(xc, root, stop)))
 
         async def backfill_loop() -> None:
@@ -200,6 +238,15 @@ async def run(cfg: AppConfig, data_dir: Path, backfill_on: bool = True) -> None:
                 if p.is_alive():
                     p.terminate()
                 await asyncio.to_thread(p.join, 30)
+                if cells is not None and not stop.is_set():
+                    args = (cfg.model_dump_json(), str(data_dir))
+                    q = mp.Process(target=_bubbles_child, args=args, daemon=True)
+                    q.start()
+                    while q.is_alive() and not stop.is_set():
+                        await asyncio.sleep(2)
+                    if q.is_alive():
+                        q.terminate()
+                    await asyncio.to_thread(q.join, 30)
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(stop.wait(), timeout=xc.backfill_every_h * 3600)
 
@@ -214,6 +261,8 @@ async def run(cfg: AppConfig, data_dir: Path, backfill_on: bool = True) -> None:
                     f.flush(root)
                 if big is not None:
                     big.flush(data_dir)
+                if cells is not None:
+                    cells.flush(data_dir)
                 if time.monotonic() - last_report >= 600:
                     last_report = time.monotonic()
                     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
@@ -224,6 +273,8 @@ async def run(cfg: AppConfig, data_dir: Path, backfill_on: bool = True) -> None:
                     )
                     if big is not None:
                         log.info("bigtrades: %s", big.stats)
+                    if cells is not None and bb_feed is not None:
+                        log.info("bubbles: %s bybit %s", cells.stats, bb_feed.stats)
         finally:
             stop.set()
             for t in tasks:
@@ -233,4 +284,7 @@ async def run(cfg: AppConfig, data_dir: Path, backfill_on: bool = True) -> None:
                 f.flush(root)
             if big is not None:
                 big.flush(data_dir)
+            if cells is not None:
+                cells.flush(data_dir)
+                cells.take(final=True)  # minutes still open are incomplete: dropped
             log.info("xflow stopped")

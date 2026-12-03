@@ -87,7 +87,7 @@ A touch = 1m candles meeting the zone with gaps under 15 min; depth from the nea
 
 ## Binance perp CVD as he sees it (method × unit × anchor)
 
-His reading: cvd czerwone. Aggressor and TV 1m: Binance perp 1m klines with taker-buy volume from 2026-11-30 13:30; TV 1s: 1s bars from aggTrades 2026-12-01 10:20 → 2026-12-01 11:50 (5,348 s), TV 1m outside that window; USDT on 1m klines = base × typical price; 75 min of taker-buy filled from cached 1s bars. Swing minute 2026-12-01 09:50, sweep minute 2026-12-01 11:05. Chart: [charts/call-1-cvd.png](charts/call-1-cvd.png).
+His reading: cvd czerwone. Aggressor and TV 1m: Binance perp 1m klines with taker-buy volume from 2026-11-30 13:30; TV 1s: 1s bars from aggTrades 2026-12-01 10:20 → 2026-12-01 11:50 (5,348 s), TV 1m outside that window; USDT on 1m klines = base × typical price. Swing minute 2026-12-01 09:50, sweep minute 2026-12-01 11:05. Chart: [charts/call-1-cvd.png](charts/call-1-cvd.png).
 
 | method | unit | anchor | CVD swing → sweep | divergence | move after (min) | czerwone / zielone | agrees |
 |---|---|---|---|---|---|---|---|
@@ -101,7 +101,7 @@ His reading: cvd czerwone. Aggressor and TV 1m: Binance perp 1m klines with take
 | TV 1m | BTC | okno 6h | +6,072.3 → +7,030.6 | ✗ | +18.9 (4) | ✗ | ✗ |
 | agresor | USDT | 00:00 UTC | +83,774,095.2 → +115,485,603.5 | ✗ | -4,006,271.6 (4) | ✓ | ✓ |
 | agresor | USDT | 20:00 UTC | +203,720,487.4 → +235,431,995.8 | ✗ | -4,006,271.6 (4) | ✓ | ✓ |
-| agresor | USDT | 13:30 UTC | +112,480,564.5 → +144,192,072.9 | ✗ | -4,006,271.6 (4) | ✓ | ✓ |
+| agresor | USDT | 13:30 UTC | +112,480,561.5 → +144,192,069.8 | ✗ | -4,006,271.6 (4) | ✓ | ✓ |
 | agresor | USDT | okno 6h | -16,091,184.8 → +15,620,323.6 | ✗ | -4,006,271.6 (4) | ✓ | ✓ |
 | TV 1m | USDT | 00:00 UTC | +1,144,130,806.4 → +1,202,826,363.5 | ✗ | +1,172,491.2 (4) | ✗ | ✗ |
 | TV 1m | USDT | 20:00 UTC | +1,690,963,703.0 → +1,749,659,260.2 | ✗ | +1,172,491.2 (4) | ✗ | ✗ |
@@ -128,6 +128,13 @@ His drawn VAH: 61160 (± 20). Distances to his zone in ATR(1h), 0 = inside.
 | 22:00 UTC | 2026-11-30 22:00 | 61,440.0 | 60,475.0 | 59,770.0 | +280.0 | 0.56 | ✗ | 0.0 / 1.64 / 3.04 |
 | 24h kroczące | 2026-11-30 11:10 | 60,240.0 | 59,375.0 | 57,850.0 | -920.0 | -1.83 | ✗ | 2.11 / 3.82 / 6.85 |
 
+## Volume bubbles around the call (Binance + Bybit perp, 1m, 2026-12-01 10:10 – 2026-12-01 11:40 UTC)
+
+Bubble = 1m bar x 25.0 price bucket with taker volume ≥ the day's threshold (top 0.5 % of the previous 7 days; 2026-12-01: 454.5). Rows at or after the call time are outcome (later candles).
+
+
+No bubble in the window.
+
 ## CVD at the sweep by source and method (secondary reference)
 
 His reading (note): cvd czerwone → divergence None, red / green after the sweep True.
@@ -138,17 +145,17 @@ Swing minute 2026-12-01 09:50, sweep minute 2026-12-01 11:05; CVD from the sessi
 | source | method | CVD swing → sweep | leg Δ | divergence | Δ 5 min after (min) | red / green | agrees |
 |---|---|---|---|---|---|---|---|
 | Binance spot | aggressor | +1,325.3 → +1,380.3 | +55.0 | False | +18.3 (4) | False | False |
-| Binance perp | aggressor | – → – | +516.1 | False | -65.3 (4) | True | True |
+| Binance perp | aggressor | +1,847.9 → +2,364.1 | +516.1 | False | -65.3 (4) | True | True |
 | Bybit perp | aggressor | +2,108.0 → +2,351.8 | +243.8 | False | -4.6 (4) | True | True |
 | OKX perp | aggressor | +786.1 → +1,407.7 | +621.6 | False | -65.1 (4) | True | True |
 | Coinbase spot | aggressor | – → – | – | None | – (0) | None | None |
 | Binance spot | tv | +1,710.0 → +1,884.1 | +174.0 | False | -6.4 (4) | True | True |
-| Binance perp | tv | – → – | +958.4 | False | +18.9 (4) | False | False |
+| Binance perp | tv | +13,405.9 → +14,364.3 | +958.4 | False | +18.9 (4) | False | False |
 | Bybit perp | tv | +6,692.7 → +7,095.2 | +402.5 | False | +48.6 (4) | False | False |
 | OKX perp | tv | +5,349.1 → +6,284.9 | +935.7 | False | +36.0 (4) | False | False |
 | Coinbase spot | tv | – → – | – | None | – (0) | None | None |
-| perp suma | aggressor | – → – | +1,381.5 | False | -135.0 (4) | True | True |
-| perp suma | tv | – → – | +2,296.6 | False | +103.4 (4) | False | False |
+| perp suma | aggressor | +4,742.1 → +6,123.6 | +1,381.5 | False | -135.0 (4) | True | True |
+| perp suma | tv | +25,447.8 → +27,744.3 | +2,296.6 | False | +103.4 (4) | False | False |
 
 ## Variant rules around the call (diagnostics, later candles)
 

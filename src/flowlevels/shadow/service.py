@@ -138,6 +138,15 @@ def cycle(cfg: AppConfig, data_dir: Path, db: ShadowDb, candles: Candles,
                 out[s]["divergences"] = len(dr)
             except Exception:  # the divergence log never stops the other logs
                 log.exception("divergence log %s", s)
+            if sc.bubbles.enabled:  # D-075: big_bubbles, hourly with the divergence log
+                try:
+                    from flowlevels.shadow import bubbles
+
+                    br = bubbles.log_rows(cfg, data_dir, s, m, end, now_ms())
+                    db.upsert("big_bubbles", bubbles.LOG_KEY, br)
+                    out[s]["bubbles"] = len(br)
+                except Exception:
+                    log.exception("bubbles log %s", s)
     if div_due:
         _div_hour["h"] = end // HOUR
     db.set_meta("last_cycle_ms", str(now_ms()))

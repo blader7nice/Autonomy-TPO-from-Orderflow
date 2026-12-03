@@ -155,6 +155,13 @@ His drawn VAH: 60110 (± 20). Distances to his zone in ATR(1h), 0 = inside.
 | 22:00 UTC | 2026-12-01 22:00 | 60,040.0 | 59,735.0 | 59,570.0 | -70.0 | -0.15 | ✗ | 0.08 / 0.75 / 1.11 |
 | 24h kroczące | 2026-12-01 12:22 | 60,680.0 | 59,735.0 | 59,570.0 | +570.0 | 1.26 | ✗ | 1.15 / 0.75 / 1.11 |
 
+## Volume bubbles around the call (Binance + Bybit perp, 1m, 2026-12-02 11:22 – 2026-12-02 12:52 UTC)
+
+Bubble = 1m bar x 25.0 price bucket with taker volume ≥ the day's threshold (top 0.5 % of the previous 7 days; 2026-12-02: 460.9). Rows at or after the call time are outcome (later candles).
+
+
+No bubble in the window.
+
 ## CVD at the sweep by source and method (secondary reference)
 
 His reading (note): cvd bearish div 1m → divergence True, red / green after the sweep None.

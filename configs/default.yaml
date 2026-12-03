@@ -548,6 +548,19 @@ shadow:
     DOGEUSDT: 100000
   big_trades_enabled: true
   divergence_log: true       # divergence_events in shadow.sqlite, recomputed every cycle
+  # volume bubbles (D-075): Binance perp + Bybit perp taker volume per 1m bar x price bucket
+  bubbles:
+    enabled: true
+    bybit_ws_url: wss://stream.bybit.com/v5/public/linear   # publicTrade.<SYM>: S taker side, v base, p price
+    bybit_archive_url: https://public.bybit.com/trading      # daily trade files, UTC days, T+1
+    bucket: {BTCUSDT: 25.0, ETHUSDT: 1.0, SOLUSDT: 0.04, BNBUSDT: 0.25, XRPUSDT: 0.0005, DOGEUSDT: 0.00003}
+    quantile: 0.995          # bubble = bar x bucket volume in the top 0.5 % of the previous 7 days
+    window_days: 7
+    min_window_days: 2       # fewer days with data: no threshold, no bubbles yet
+    max_view: 30             # bubbles per visible range (mobile 12)
+    max_view_mobile: 12
+    backfill_days: 9         # archive days the xflow service keeps complete
+    log_timeframe: 1m        # big_bubbles shadow log bar size
   # multi-exchange BTC taker flow (D-061): public trade streams -> 1m taker buy / sell (BTC)
   xflow:
     symbol: BTCUSDT

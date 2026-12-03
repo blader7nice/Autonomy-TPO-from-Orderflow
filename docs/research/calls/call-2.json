@@ -1797,6 +1797,19 @@
    }
   }
  },
+ "bubbles": {
+  "rows": [],
+  "notes": [],
+  "step": 25.0,
+  "window": [
+   "2026-12-02 11:22",
+   "2026-12-02 12:52"
+  ],
+  "threshold": {
+   "2026-12-02": 460.8616099999995
+  },
+  "quantile": 0.995
+ },
  "plan_after": null,
  "variants": {
   "e": [
@@ -1991,5 +2004,5 @@
   "be_touch_after_1r": true,
   "minutes_to_tp": 104
  },
- "data_end": "2026-12-02 20:55"
+ "data_end": "2026-12-03 17:21"
 }

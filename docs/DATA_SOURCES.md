@@ -133,6 +133,16 @@ Coverage on 2026-12-01: Bybit and OKX perp from 2026-09-28 (archive) plus live f
 margin from 2026-09-28 on a 5-minute grid. A minute is stored only when the feed saw all of it
 (a reconnect loses the minute in progress: a gap, never a partial value).
 
+### Volume bubbles (D-075): Binance + Bybit perp for all six symbols
+
+| Source | Status |
+|---|---|
+| Bybit v5 `publicTrade.<SYM>` for ETH / SOL / BNB / XRP / DOGE USDT (same stream, fields and taker-side meaning as BTC above), one connection for all six | VERIFIED live 2026-12-03: 1m volume of the stored cells = `/v5/market/kline` volume for every symbol (8 minutes each, max rel. diff 4e-15) |
+| Bybit archive `public.bybit.com/trading/<SYM>/<SYM><YYYY-MM-DD>.csv.gz` for the other five symbols; `size` can be written in exponent form (`3.009314e+06`), so it is parsed as float | VERIFIED: files exist for 2026-11-24 … 12-02 for all six; T+1 like BTC |
+| Binance USD-M `<sym>@aggTrade` (the big-trades feed) for the six symbols: `m` true => taker SELL | VERIFIED live 2026-12-03 against `/fapi/v1/klines` 1m volume: exact (≤ 4e-16) from the third minute after the connect; ETH / SOL were 0.3 % / 2.4 % short in the first two minutes after the connect: not explained; the minutes after a connect, or insurance-fund / ADL trades, which aggTrades leave out (REST section) while klines may count them (UNVERIFIED); BACKLOG |
+| Binance archive `data.binance.vision/data/futures/um/daily/aggTrades/<SYM>/` with `.CHECKSUM` | VERIFIED (same as the BTC backfill), T+1 |
+| Bubble threshold = quantile 0.995 of bar × bucket volumes over the 7 previous UTC days | our definition (config `shadow.bubbles`), not an exchange behaviour |
+
 ## REST (fapi)
 
 | Fact | Status |

@@ -102,6 +102,9 @@ class ShadowDb:
             from flowlevels.shadow.divergence import SCHEMA as DIV_SCHEMA  # D-072
 
             self.db.executescript(DIV_SCHEMA)
+            from flowlevels.shadow.bubbles import LOG_SCHEMA as BUB_SCHEMA  # D-075
+
+            self.db.executescript(BUB_SCHEMA)
             for table in ("htf_zone_touches", "htf_swing_events"):  # columns added later (D-061)
                 have = {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}
                 for c in XFLOW:

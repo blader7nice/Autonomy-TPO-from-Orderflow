@@ -102,8 +102,8 @@ def first_minute(root: Path, source: str) -> int | None:
         return None
     try:
         v = pl.scan_parquet(files).select(pl.col("minute_ts").min()).collect().item()
-    except FileNotFoundError:  # a concurrent atomic replace: the caller shows no date
-        return None
+    except (FileNotFoundError, pl.exceptions.ComputeError):  # a concurrent atomic replace
+        return None  # (file gone, or metadata and pages read from two versions): no date
     return None if v is None else int(v)
 
 

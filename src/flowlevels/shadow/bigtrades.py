@@ -210,6 +210,7 @@ class Feed:
     def __init__(self, url: str, thresholds: dict[str, float], reconnect_max_s: float) -> None:
         self.url, self.agg, self.reconnect_max_s = url, PrintAgg(thresholds), reconnect_max_s
         self.stats = {"msgs": 0, "sessions": 0, "errors": 0, "prints": 0}
+        self.taps: list[Any] = []  # D-075: `bubbles.Cells` fed with every trade ("binance")
 
     async def run(self, stop: asyncio.Event) -> None:
         import websockets
@@ -225,12 +226,16 @@ class Feed:
                         p = parse(raw)
                         if p is not None:
                             self.agg.feed(*p)
+                            for tap in self.taps:
+                                tap.feed("binance", *p)
                             self.stats["msgs"] += 1
                         delay = 1.0
             except Exception as exc:  # reconnect with back-off; open prints are closed
                 self.stats["errors"] += 1
                 log.warning("bigtrades: %s: %s", type(exc).__name__, str(exc)[:200])
             self.agg.close_stale(2**62)
+            for tap in self.taps:
+                tap.break_session("binance")
             if stop.is_set():
                 break
             await asyncio.sleep(delay)

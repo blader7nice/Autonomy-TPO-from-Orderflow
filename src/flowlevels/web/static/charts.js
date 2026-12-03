@@ -721,27 +721,84 @@ export class Killzones extends MediaPrimitive {
 }
 
 // Big trades: bubbles at (time, price), area proportional to the notional, green buys / red sells.
+// Volume bubbles (D-075): one circle per bar x price bucket at the bucket's price, area by the
+// taker volume of Binance + Bybit perp, a pie of the buy (green) vs sell (red) share, the size
+// (base units, compact) inside when the circle is big enough. Only the `max` largest in the
+// visible range are drawn (largest first, the smaller on top). rows: [t s, price, size, buy,
+// sell, binance, bybit].
+export const compactQty = (v) => {
+  const a = Math.abs(v);
+  if (a >= 1e9) return `${(v / 1e9).toFixed(a >= 1e10 ? 0 : 1)}B`;
+  if (a >= 1e6) return `${(v / 1e6).toFixed(a >= 1e7 ? 0 : 1)}M`;
+  if (a >= 1e3) return `${(v / 1e3).toFixed(a >= 1e4 ? 0 : 1)}k`;
+  if (a >= 100) return v.toFixed(0);
+  if (a >= 10) return v.toFixed(1).replace(/\.0$/, "");
+  return v.toFixed(2).replace(/0$/, "").replace(/\.0$/, "");
+};
 export class Bubbles extends MediaPrimitive {
-  constructor() { super("top"); this.rows = []; this.times = []; this.min = 1; }
-  set(rows, times, minUsd) { this.rows = rows || []; this.times = times; this.min = minUsd || 1; this.update(); }
+  constructor() { super("top"); this.rows = []; this.times = []; this.max = 30; this.shown = []; }
+  set(rows, times, max) { this.rows = rows || []; this.times = times; if (max) this.max = max; this.update(); }
   draw(ctx, W, H) {
-    const g = token("--green"), r = token("--red");
     const vis = [];
     for (const row of this.rows) {
       const x = xAt(this.chart, this.times, row[0]), y = this.series.priceToCoordinate(row[1]);
       if (x == null || y == null || x < 0 || x > W || y < 0 || y > H) continue;
-      vis.push([x, y, row[2], row[3]]);
+      vis.push({ x, y, row });
     }
-    // at most one bubble per ~10 px of width: the largest prints in view (a dense 15m week
-    // would cover the candles otherwise)
-    const keep = vis.sort((a, b) => b[2] - a[2]).slice(0, Math.max(20, Math.round(W / 10)));
-    this.shown = keep.length;
-    for (const [x, y, usd, side] of keep.reverse()) {
-      const rad = Math.max(2.5, Math.min(12, 3 * Math.sqrt(usd / this.min)));
-      ctx.beginPath(); ctx.arc(x, y, rad, 0, 2 * Math.PI);
-      ctx.fillStyle = side === "B" ? g : r;
-      ctx.globalAlpha = 0.28; ctx.fill(); ctx.globalAlpha = 0.9;
-      ctx.strokeStyle = side === "B" ? g : r; ctx.lineWidth = 1; ctx.stroke(); ctx.globalAlpha = 1;
+    vis.sort((a, b) => b.row[2] - a.row[2]);
+    const top = vis.length ? vis[0].row[2] : 1, small = W < 560;
+    const r0 = small ? 5 : 7, r1 = small ? 12 : 18;
+    const g = token("--green"), rd = token("--red"), ring = token("--bg");
+    // largest first; a bubble whose centre would sit inside a larger one already kept is
+    // skipped (a long timeframe packs several in one bar), so none hides another's number
+    const keep = [];
+    for (const b of vis) {
+      if (keep.length >= this.max) break;
+      b.r = r0 + (r1 - r0) * Math.sqrt(b.row[2] / top);
+      if (keep.some((k) => Math.hypot(k.x - b.x, k.y - b.y) < k.r + 2)) continue;
+      keep.push(b);
+    }
+    for (const b of keep) { // largest first: the smaller ones stay visible on top
+      const { x, y, r, row } = b, share = row[2] > 0 ? row[3] / row[2] : 0;
+      ctx.beginPath(); ctx.arc(x, y, r + 1.5, 0, 2 * Math.PI); ctx.fillStyle = ring; ctx.globalAlpha = 0.85; ctx.fill();
+      ctx.globalAlpha = 0.88;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fillStyle = rd; ctx.fill();
+      if (share > 0) {
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + share * 2 * Math.PI); ctx.closePath();
+        ctx.fillStyle = g; ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      if (r >= 9) {
+        const t = compactQty(row[2]);
+        ctx.font = `700 ${r >= 13 ? 10 : 9}px ${token("--font")}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0, 0, 0, 0.65)"; ctx.strokeText(t, x, y + 0.5);
+        ctx.fillStyle = "#ffffff"; ctx.fillText(t, x, y + 0.5);
+        ctx.textAlign = "start";
+      }
+    }
+    this.shown = keep;
+  }
+  // the bubble under (x, y), the smallest first (drawn on top)
+  hit(x, y) {
+    if (!this.on) return null;
+    let best = null;
+    for (const b of this.shown) if (Math.hypot(b.x - x, b.y - y) <= b.r + 3 && (!best || b.r < best.r)) best = b;
+    return best;
+  }
+}
+
+// CRT marks (D-075): "CRT ▼" above the bar that closed back below the previous HTF candle's
+// high after sweeping it, "CRT ▲" below the bar that closed back above its low.
+export class TextMarks extends MediaPrimitive {
+  constructor() { super("top"); this.marks = []; this.times = []; }
+  set(marks, times) { this.marks = marks || []; this.times = times; this.update(); }
+  draw(ctx, W, H) {
+    ctx.font = `600 10px ${token("--font")}`;
+    for (const m of this.marks) {
+      const x = xAt(this.chart, this.times, m.t), y = this.series.priceToCoordinate(m.price);
+      if (x == null || y == null || x < 0 || x > W || y < -12 || y > H + 12) continue;
+      const t = `CRT ${m.dir < 0 ? "▼" : "▲"} ${m.tf}`, w = ctx.measureText(t).width;
+      this.label(ctx, W, H, t, Math.round(x - w / 2), m.dir < 0 ? y - 16 : y + 4, token(m.dir < 0 ? "--red" : "--green"));
     }
   }
 }
@@ -801,69 +858,92 @@ export class Vrvp extends MediaPrimitive {
 
 // The last 4H and 1D candles, small, in an inset at the pane's top right (left of the label
 // column), each group on its own price scale.
-// HTF candle strip (D-074): the last 4H and 1D candles right of the newest candle, on the
-// chart's own price scale; monochrome bodies with light borders (>= 10 px wide), the forming
-// candle outlined, the timeframe once per group and the open time (UTC) under each candle.
-// Wide panes 4 x 4H + 3 x D, narrower ones 3 + 2. `reserve()`: px of the right-edge price
-// pills; the strip stays left of them. Hidden while the newest candle is out of view, and
-// when `fits(W)` says the candles would get too little room (phones: as the old inset).
+// HTF candle strip (D-074, upgraded D-075 after the trader's "ICT HTF Candles"): two sets of
+// higher-timeframe candles right of the newest candle on the chart's own price scale (per chart
+// timeframe: 1m -> 15m + 4H, 5m -> 1H + 4H, 15m-1h -> 4H + D, 4h -> D + W), the last 4 of each
+// (3 on narrower panes), the forming one outlined; monochrome bodies with light borders >= 12 px
+// wide, wicks; under each set its timeframe and the countdown to the forming candle's close.
+// Open time / OHLC on hover (`hit`). `reserve()`: px of the right-edge price pills; the strip
+// stays left of them. Hidden while the newest candle is out of view, and when `fits(W)` says the
+// candles would get too little room (phones).
 export function htfStripSpec(W) {
-  if (W >= 1100) return { n4: 4, nd: 3, cw: 12, pitch: 34, fs: 10, pad: 12, gap: 10 };
-  if (W >= 560) return { n4: 3, nd: 2, cw: 12, pitch: 34, fs: 10, pad: 10, gap: 8 };
-  return { n4: 3, nd: 2, cw: 10, pitch: 24, fs: 10, pad: 6, gap: 6 };
+  if (W >= 1100) return { n: 4, cw: 14, pitch: 30, fs: 10, pad: 12, gap: 14 };
+  if (W >= 560) return { n: 3, cw: 12, pitch: 26, fs: 10, pad: 10, gap: 10 };
+  return { n: 3, cw: 12, pitch: 22, fs: 10, pad: 6, gap: 8 };
 }
-export function htfStripWidth(k) { return k.pad + (k.n4 + k.nd) * k.pitch + k.gap; }
+export function htfStripWidth(k, sets = 2) { return k.pad + sets * k.n * k.pitch + (sets - 1) * k.gap; }
 const two = (x) => String(x).padStart(2, "0");
+export function untilText(ms, long) {
+  if (!(ms > 0)) return long ? "zamknięcie teraz" : "teraz";
+  const m = Math.ceil(ms / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+  const t = d ? `${d}d ${h}h` : h ? `${h}h ${mm}m` : `${mm}m`;
+  return long ? `zamknięcie za ${t}` : `za ${t}`;
+}
 export class HtfInset extends MediaPrimitive {
-  constructor() { super("top"); this.c = null; this.times = []; this.reserve = () => 0; this.fits = () => true; this.info = null; }
-  set(c, reserve, times) { this.c = c; if (reserve) this.reserve = reserve; if (times) this.times = times; this.update(); }
+  constructor() {
+    super("top"); this.sets = []; this.times = []; this.reserve = () => 0; this.fits = () => true; this.info = null;
+    this.now = () => Date.now(); // the app passes the server clock (countdown: display only)
+  }
+  set(sets, reserve, times) { this.sets = sets || []; if (reserve) this.reserve = reserve; if (times) this.times = times; this.update(); }
   draw(ctx, W, H) {
     this.info = null;
     const n = this.times.length;
-    if (!this.c || !n || !this.fits(W)) return;
+    if (!this.sets.length || !n || !this.fits(W)) return;
     const k = htfStripSpec(W);
-    const groups = [["4H", (this.c["4h"] || []).slice(-k.n4)], ["D", (this.c["1d"] || []).slice(-k.nd)]].filter((g) => g[1].length);
+    const groups = this.sets.map((g) => ({ ...g, cs: (g.candles || []).slice(-k.n) })).filter((g) => g.cs.length);
     if (!groups.length) return;
     const sc = this.chart.timeScale(), xl = sc.timeToCoordinate(this.times[n - 1]);
     if (xl == null || xl < 0 || xl > W) return; // scrolled back in history
-    const w = k.pad + groups.reduce((a, g) => a + g[1].length * k.pitch, 0) + (groups.length > 1 ? k.gap : 0);
+    const w = k.pad + groups.reduce((a, g) => a + g.cs.length * k.pitch, 0) + (groups.length - 1) * k.gap;
     const x0 = Math.max(0, Math.min(xl + sc.options().barSpacing / 2 + 6, W - this.reserve() - w - 4));
     ctx.fillStyle = token("--inset-bg"); ctx.fillRect(x0, 0, w, H);
     ctx.fillStyle = token("--border"); ctx.fillRect(Math.round(x0), 0, 1, H);
     const y = (v) => this.series.priceToCoordinate(v);
-    ctx.font = `600 ${k.fs}px ${token("--font")}`; ctx.textBaseline = "top"; ctx.textAlign = "center";
-    const info = { x0, w, W, cw: k.cw, candles: [] };
+    ctx.textBaseline = "top"; ctx.textAlign = "center";
+    const info = { x0, w, W, cw: k.cw, candles: [] }, now = this.now(); // countdown: display only
     let x = x0 + k.pad / 2;
-    groups.forEach(([tf, cs], gi) => {
-      if (gi) x += k.gap;
-      ctx.fillStyle = token("--muted"); ctx.fillText(tf, x + (cs.length * k.pitch) / 2, H - 2 * k.fs - 9);
-      cs.forEach((b, i) => {
+    groups.forEach((g, gi) => {
+      if (gi) {
+        ctx.fillStyle = token("--border"); ctx.fillRect(Math.round(x + k.gap / 2), 8, 1, H - 16);
+        x += k.gap;
+      }
+      const gw = g.cs.length * k.pitch, gx = x + gw / 2;
+      const last = g.cs[g.cs.length - 1], closeMs = (last[0] + g.step) * 1000;
+      ctx.font = `700 ${k.fs + 1}px ${token("--font")}`; ctx.fillStyle = token("--text-2");
+      ctx.fillText(g.label, gx, H - 2 * k.fs - 12);
+      ctx.font = `500 ${k.fs}px ${token("--font")}`;
+      let cd = untilText(closeMs - now, true);
+      if (ctx.measureText(cd).width > gw - 2) cd = untilText(closeMs - now, false);
+      ctx.fillStyle = token("--muted"); ctx.fillText(cd, gx, H - k.fs - 6);
+      g.cs.forEach((b, i) => {
         const cx = Math.round(x + k.pitch / 2), bx = cx - k.cw / 2;
         const yo = y(b[1]), yh = y(b[2]), yl = y(b[3]), yc = y(b[4]);
+        const forming = i === g.cs.length - 1;
         if ([yo, yh, yl, yc].every((v) => v != null)) {
           const up = b[4] >= b[1], top = Math.min(yo, yc), hb = Math.max(1, Math.abs(yc - yo));
           ctx.fillStyle = token("--candle-wick");
-          ctx.fillRect(cx - 0.5, Math.min(yh, yl), 1, Math.max(1, Math.abs(yl - yh)));
+          ctx.fillRect(cx - 0.75, Math.min(yh, yl), 1.5, Math.max(1, Math.abs(yl - yh)));
           ctx.fillStyle = token(up ? "--candle-up" : "--candle-down");
           ctx.fillRect(bx, top, k.cw, hb);
           ctx.strokeStyle = token("--candle-down-border"); ctx.lineWidth = 1; // light border on both
           ctx.strokeRect(bx + 0.5, top + 0.5, k.cw - 1, Math.max(0, hb - 1));
-          if (i === cs.length - 1) { // forming candle: outlined
+          if (forming) {
             ctx.strokeStyle = token("--accent"); ctx.setLineDash([2, 2]);
             ctx.strokeRect(bx - 3.5, Math.min(yh, yl) - 3.5, k.cw + 7, Math.abs(yl - yh) + 7);
             ctx.setLineDash([]);
           }
+          info.candles.push({ tf: g.label, x: bx, w: k.cw, y0: Math.min(yh, yl), y1: Math.max(yh, yl), t: b[0], step: g.step, ohlc: b.slice(1), forming, closeMs });
         }
-        const d = new Date(b[0] * 1000);
-        let t = tf === "4H" ? `${two(d.getUTCHours())}:00` : `${two(d.getUTCDate())}.${two(d.getUTCMonth() + 1)}`;
-        if (ctx.measureText(t).width > k.pitch - 4) t = tf === "4H" ? `${two(d.getUTCHours())}h` : two(d.getUTCDate()); // no touching labels
-        ctx.fillStyle = token("--text-2"); ctx.fillText(t, cx, H - k.fs - 5);
-        info.candles.push({ tf, x: bx, w: k.cw, label: t, forming: i === cs.length - 1 });
         x += k.pitch;
       });
     });
     ctx.textAlign = "start";
     this.info = info;
+  }
+  // the strip candle under (x, y), for the hover tooltip
+  hit(x, y) {
+    if (!this.on || !this.info) return null;
+    return this.info.candles.find((c) => x >= c.x - 5 && x <= c.x + c.w + 5 && y >= c.y0 - 6 && y <= c.y1 + 6) || null;
   }
 }
 
