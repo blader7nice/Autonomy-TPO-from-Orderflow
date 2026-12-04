@@ -61,6 +61,7 @@ def server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, Path
     for _ in range(12):
         ex.now += 6 * 60 * MIN
         asyncio.run(eng.step())
+    eng.feed.flush()  # live minutes to disk (as test_web): the session profile needs them
     eng.store.close()
     app = create_app(cfg, tmp / "paper" / "paper.sqlite", tmp, verify_loop=False)
     port = _free_port()
@@ -634,3 +635,71 @@ def test_zones_filtered_by_chart_timeframe(server: tuple[str, Path]) -> None:
     assert chip.replace("✓", "").strip() == "wszystkie strefy"
     assert f0.startswith("filtr: 1H + 4H") and "pokaż wszystkie" in f0
     assert f1.startswith("wszystkie interwały") and on == ["true", "1"]
+
+
+SESSION_LEFT = """async () => {
+  const m = await import('/static/charts.js');
+  const l = window.__chartLabels || {};
+  const pt = (y0) => ({ y0, y: y0, w: 60, clampDir: 0 });
+  const st = m.stackLeft([pt(100), pt(108), pt(300)], 400, 50, 1000);
+  return { session: l.session || [], right: (l.pills || []).map((p) => p.text),
+           boxes: [...(l.pills || []), ...(l.boxes || []), ...(l.session || [])],
+           stack: st.map((p) => ({ y: p.y, x: p.x, lead: p.lead })) };
+}"""
+
+
+@needs_browser
+@pytest.mark.parametrize("vp", ["wide", "mobile"])
+def test_session_levels_labelled_at_left(server: tuple[str, Path], vp: str) -> None:
+    """D-077: session VAH / POC / VAL lines start at the session anchor and carry their pill at
+    the line's left end ("sesja VAH ..."; "VAH s" on phones), pinned to the pane's left edge
+    (right of the VRVP histogram) when the anchor is out of view; they are no longer among the
+    right-edge pills; pills closer than one pill step stack with a leader; nothing overlaps."""
+    from playwright.sync_api import sync_playwright
+
+    from flowlevels.web.smoke import VIEWPORTS
+
+    url, _ = server
+    out = {}
+    with sync_playwright() as pw:
+        br = pw.chromium.launch(args=["--disable-gpu"])
+        for vr in (False, True):
+            ctx = br.new_context(**VIEWPORTS[vp])
+            ind = "true" if vr else "false"
+            ctx.add_init_script(
+                "localStorage.setItem('symbol','BTCUSDT');localStorage.setItem('tf','5m');"
+                "localStorage.setItem('view','pelny');"
+                f"localStorage.setItem('ind', JSON.stringify({{sesje: true, vrvp: {ind}}}));"
+            )
+            page = ctx.new_page()
+            errs: list[str] = []
+            page.on("pageerror", lambda e, a=errs: a.append(str(e)))
+            page.goto(f"{url}/#/chart")
+            page.wait_for_selector("#chart canvas")
+            page.wait_for_timeout(2000)
+            out[vr] = page.evaluate(SESSION_LEFT)
+            out[vr]["errs"] = errs
+            ctx.close()
+        br.close()
+    for vr, r in out.items():
+        assert r["errs"] == []
+        ses = r["session"]
+        assert len(ses) == 3, r
+        name = (lambda t: t.endswith(" s")) if vp == "mobile" else (lambda t: "sesja " in t)
+        assert all(name(s["text"]) for s in ses), ses
+        assert not [t for t in r["right"] if "sesja" in t or t.endswith(" s")]
+        for s in ses:  # at the line's left end (anchor, or the left edge / right of VRVP)
+            assert s["x"] - s["lx"] in (3, 9) or s["x"] < s["lx"], s
+            if s["xa"] is not None:
+                assert s["lx"] >= s["xa"] - 0.5
+        if vr:
+            assert all(s["lx"] >= 6 for s in ses)  # right of the VRVP histogram
+        bx = r["boxes"]
+        ov = [(a["text"], b["text"]) for i, a in enumerate(bx) for b in bx[i + 1 :]
+              if a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"]
+              and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"]]  # fmt: skip
+        assert ov == [], ov
+    st = out[False]["stack"]
+    assert [p["y"] for p in st] == [100, 116, 300]
+    assert [p["lead"] for p in st] == [False, True, False]
+    assert {p["x"] for p in st} == {59}

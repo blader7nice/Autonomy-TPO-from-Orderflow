@@ -1,6 +1,6 @@
 // Paper Terminal: single-page dashboard (no build step). Data from the read-only API; live
 // refresh when the WebSocket reports a database change.
-import { token, precision, baseChart, candles, emaSeries, Bands, poiBand, usedBand, htfBand, pickHtf, htfGroupBand, chartZones, mergeZones, zoneTfText, zoneFilterText, VBands, fmtQty, priceLine, sparkline, PaneLabels, stepTo, valueAt, zoneTag, poiTf, labelSpace, Killzones, Bubbles, compactQty, TextMarks, Vrvp, HtfInset, htfStripSpec, htfStripWidth, untilText, Segments } from "./charts.js";
+import { token, precision, baseChart, candles, emaSeries, Bands, poiBand, usedBand, htfBand, pickHtf, htfGroupBand, chartZones, mergeZones, zoneTfText, zoneFilterText, VBands, fmtQty, priceLine, sparkline, PaneLabels, stepTo, valueAt, zoneTag, poiTf, labelSpace, Killzones, Bubbles, compactQty, TextMarks, Vrvp, vrvpWidth, SessionLevels, HtfInset, htfStripSpec, htfStripWidth, untilText, Segments } from "./charts.js";
 
 // ------------------------------------------------------------------ icons
 const I = {
@@ -481,6 +481,11 @@ const ChartPage = {
     this.lines = [];
     this.bands = new Bands();
     this.labels = new PaneLabels();
+    // D-077: session VAH / POC / VAL with their pills at the line's left end (not at the right edge)
+    this.sv = new SessionLevels();
+    this.sv.left = (W) => (this.vp && this.vp.on && this.vp.prof ? Math.ceil(vrvpWidth(W)) + 6 : 0);
+    this.sv.reserve = () => Math.max(this.labels.drawnWidth ?? 0, this.stripRoom());
+    this.sv.compact = () => (this.el?.querySelector("#chart")?.clientWidth ?? 1000) < 560;
     this.idx = new Map();
     this.chart.subscribeCrosshairMove((p) => { this.ohlc(p); this.tip(p); this.cvdCross(p); });
     this.syncAvail();
@@ -536,6 +541,7 @@ const ChartPage = {
   labelBoxes() {
     const sp = this.cs ? labelSpace(this.cs) : null;
     return { view: this.mode, pills: this.labels.drawn || [], boxes: sp ? sp.last : [], levels: (this.labels.drawn || []).length,
+      session: this.sv ? this.sv.drawn || [] : [], vrvpW: this.vp && this.vp.on && this.vp.prof ? vrvpWidth(this.paneW() || 0) : 0,
       htf: this.inset && this.inset.on ? this.inset.info : null, viewBars: this.viewBars ?? null, sessionHL: this.kz && this.kz.on ? this.kz.hl || [] : [] };
   },
   // px from the HTF strip's left edge to the pane's right edge (0 when off or not drawn)
@@ -844,6 +850,7 @@ const ChartPage = {
       this.cs = candles(this.chart, sym, last, () => this.nearValues(), () => this.fixedRange());
       this.cs.attachPrimitive(this.bands);
       this.cs.attachPrimitive(this.labels);
+      this.cs.attachPrimitive(this.sv);
       this.e4 = emaSeries(this.chart, "4h");
       this.ed = emaSeries(this.chart, "d");
       this.csSym = sym;
@@ -864,8 +871,9 @@ const ChartPage = {
     const prosty = this.mode === "prosty";
     this.bias = dailyBias(d.overlay);
     // Level families (D-072): session VAH / POC / VAL sky blue solid, previous day grey dotted,
-    // previous week light grey dashed. Labels of any level closer than 14 px merge into one
-    // pill: "pd VAL · pw VAL 58.7k".
+    // previous week light grey dashed. Labels of pd / pw levels closer than 14 px merge into one
+    // right-edge pill: "pd VAL · pw VAL 58.7k". The session levels are drawn by SessionLevels
+    // from their anchor, labelled at the line's left end (D-077).
     const lvFmt = (its, clampDir) => {
       const names = [...new Set(its.map((i) => i.name))].join(" · ");
       const px = its.length > 1 ? compactPx(sym, its.reduce((a, i) => a + i.price, 0) / its.length) : fPx(sym, its[0].price);
@@ -875,8 +883,8 @@ const ChartPage = {
       this.lines.push(priceLine(this.cs, price, token(tok), "", style, false, 1));
       items.push({ price, name, text: fPx(sym, price), fmt: lvFmt, bg: token("--surface-3"), fg: token(tok), lc: token(tok), group: "lv", mergePx: 14, prio: 1, clamp: true });
     };
-    const svp = (d.readout || {}).session_vp; // session profile from the previous NY open (D-068)
-    if (svp) for (const [k, name] of [["vah", "sesja VAH"], ["poc", "sesja POC"], ["val", "sesja VAL"]]) level(svp[k], name, "--session-vp", 0);
+    const svp = (d.readout || {}).session_vp; // session profile from 13:30 UTC of the previous UTC day (D-068)
+    this.sv.set(svp || null, times, (x) => fPx(sym, x));
     if (!prosty) {
       for (const lv of d.overlay.levels) {
         const pd = lv.name.startsWith("pd");

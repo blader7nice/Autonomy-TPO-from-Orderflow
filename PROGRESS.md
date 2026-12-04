@@ -753,6 +753,18 @@ No rule change: hashes a–e unchanged, no ledger reset.
   errors, no overlapping texts, nothing drawn inside the strip.
 - a–g hashes unchanged (5f187deaebad … 741076df4992). Deploy: restart flowlevels-web.
 
+## Session levels labelled at the left (owner, 2026-12-04) — D-077, display only
+- Session VAH / POC / VAL lines now start at the session anchor (13:30 UTC of the previous UTC
+  day) and carry a small sky-blue pill at their left end ("sesja VAH 53,710.0"; "VAH s" on
+  phones), pinned to the left edge (right of VRVP when it is on) when the anchor is out of view;
+  close pills stack with a leader; off-scale ones are pinned with an arrow. They are no longer
+  right-edge pills (before: "sesja POC · pd VAL 51.6k" merged on phones).
+- `docs/research/LEVELS.md`: how session (volume profile) and pd / pw (TPO) levels are computed;
+  all independent of the chart timeframe (checked live on every symbol and timeframe).
+- Screens `docs/screens/d077/` (BTC 30m / 1h at 2560 and 390, ETH 30m at 2560, before / after;
+  after also VRVP on, 4h, 1m, phone simple view, XRP 1h): no page errors, no overlapping labels.
+- a–g hashes unchanged. Deploy: restart flowlevels-web.
+
 ## Zones by chart timeframe, effective stops, shadow exits (owner, 2026-12-04) — D-076, display + shadow
 - Zones by chart timeframe: 1m / 5m 30M + the nearest 1H above / below, 15m / 30m 30M + 1H,
   1h 1H + 4H, 4h 4H + D. Overlapping same-side zones are merged ("▼ SHORT · 1H+4H ·

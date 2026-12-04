@@ -545,13 +545,14 @@ function textWidth(s) {
 // kept in `last` for the layout test.
 const SPACES = new WeakMap();
 class LabelSpace {
-  constructor() { this.boxes = []; this.last = []; this.fixed = []; this.open = false; this.seed = null; }
+  // seeds: owner -> (ctx, W, H) => boxes always kept free (right-edge pills, left session pills)
+  constructor() { this.boxes = []; this.last = []; this.fixed = []; this.open = false; this.seeds = new Map(); }
   claim(ctx, W, H, b, pad = 2) {
     if (!this.open) {
       this.open = true;
       this.boxes = [];
       ctx.save();
-      try { this.fixed = this.seed ? this.seed(ctx, W, H) : []; } finally { ctx.restore(); }
+      try { this.fixed = [...this.seeds.values()].flatMap((f) => f(ctx, W, H)); } finally { ctx.restore(); }
       queueMicrotask(() => { this.open = false; this.last = this.boxes; });
     }
     if (b.x < 0 || b.y < 0 || b.x + b.w > W || b.y + b.h > H) return false;
@@ -571,9 +572,9 @@ export class PaneLabels {
   constructor() { this.items = []; this.compact = false; }
   attached({ series, requestUpdate }) {
     this.series = series; this.req = requestUpdate;
-    labelSpace(series).seed = (ctx, W, H) => this.rects(ctx, W, H).map((g) => ({ x: g.x, y: g.yi - PH / 2, w: g.w, h: PH, text: g.s, pill: true }));
+    labelSpace(series).seeds.set(this, (ctx, W, H) => this.rects(ctx, W, H).map((g) => ({ x: g.x, y: g.yi - PH / 2, w: g.w, h: PH, text: g.s, pill: true })));
   }
-  detached() {}
+  detached() { if (this.series) labelSpace(this.series).seeds.delete(this); }
   set(items, compact) { this.items = items; this.compact = compact; if (this.req) this.req(); }
   // The pills as they will be drawn (media px).
   rects(ctx, W, H) {
@@ -899,6 +900,7 @@ export function vrvp(bars, vol, from, to, rows = VRVP_ROWS) {
   }
   return { lo, h, v, poc: lo + (poc + 0.5) * h, vah: lo + (b + 1) * h, val: lo + a * h, max: v[poc] };
 }
+export const vrvpWidth = (W) => Math.min(0.22 * W, 180); // widest histogram row (media px)
 export class Vrvp extends MediaPrimitive {
   constructor() { super("bottom"); this.bars = []; this.vol = []; this.prof = null; }
   set(bars, vol) { this.bars = bars; this.vol = vol || []; this.update(); }
@@ -907,7 +909,7 @@ export class Vrvp extends MediaPrimitive {
     if (!r || !this.bars.length) return;
     const p = (this.prof = vrvp(this.bars, this.vol, r.from, r.to));
     if (!p) return;
-    const wmax = Math.min(0.22 * W, 180), col = token("--vrvp"), va = token("--vrvp-va");
+    const wmax = vrvpWidth(W), col = token("--vrvp"), va = token("--vrvp-va");
     for (let k = 0; k < p.v.length; k++) {
       const ya = this.series.priceToCoordinate(p.lo + (k + 1) * p.h), yb = this.series.priceToCoordinate(p.lo + k * p.h);
       if (ya == null || yb == null) continue;
@@ -923,6 +925,98 @@ export class Vrvp extends MediaPrimitive {
       ctx.beginPath(); ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(wmax + 40, Math.round(y) + 0.5); ctx.stroke(); ctx.setLineDash([]);
       this.label(ctx, W, H, name, 4, y - 13, token("--vrvp-line"));
     }
+  }
+}
+
+// Session VAH / POC / VAL (D-077): each line runs from the session anchor (13:30 UTC of the
+// previous UTC day, the profile's start) to the right edge; its name and price sit in a small
+// sky-blue pill at the line's LEFT end, inside the pane ("sesja VAH 53,650"; "VAH s" on phones).
+// An anchor left of the visible range (or of the loaded bars) pins the pill to the pane's left
+// edge, right of the VRVP histogram when that is on (`left(W)`). Pills closer than one pill
+// step are stacked with a thin leader to their price; an off-scale level is pinned to the top /
+// bottom edge with an arrow and no line. The pills are seeded into the pane's label space (no
+// other text is drawn over them) and stay left of the right-edge pills / HTF strip (`reserve`).
+export const SL_PH = 14, SL_STEP = 16; // pill height; min distance of two pill centres
+// Left pills of levels at y0 (pts: {y0, w, clampDir, y = y0 clamped to the pane}): sorted by
+// price, pushed apart to SL_STEP px (stacked), at x = the line's left end `lx` (+9 px with a
+// leader when any is stacked), never right of `xmax`. Pure (layout test).
+export function stackLeft(pts, H, lx, xmax) {
+  pts.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < pts.length; i++) pts[i].y = Math.max(pts[i].y, pts[i - 1].y + SL_STEP);
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const hi = i < pts.length - 1 ? pts[i + 1].y - SL_STEP : H - SL_PH / 2 - 1;
+    pts[i].y = Math.min(pts[i].y, hi);
+  }
+  const stacked = pts.some((p) => !p.clampDir && Math.abs(p.y - p.y0) > 1.5);
+  for (const p of pts) {
+    p.y = Math.round(p.y);
+    p.lx = lx; p.x = Math.max(0, Math.min(lx + (stacked ? 9 : 3), xmax - p.w));
+    p.lead = !p.clampDir && Math.abs(p.y - p.y0) > 1.5;
+  }
+  return pts;
+}
+export class SessionLevels extends MediaPrimitive {
+  constructor() {
+    super("top"); this.lv = null; this.times = []; this.fmt = String; this.drawn = [];
+    this.left = () => 0; this.reserve = () => 0; this.compact = () => false;
+  }
+  attached(p) {
+    super.attached(p);
+    labelSpace(p.series).seeds.set(this, (ctx, W, H) => this.rects(ctx, W, H).map((r) => ({ x: r.x, y: r.y - SL_PH / 2, w: r.w, h: SL_PH, text: r.s, pill: true })));
+  }
+  detached() { if (this.series) labelSpace(this.series).seeds.delete(this); }
+  // lv: {vah, poc, val, anchor (s)}; times: bar open times (s); fmt: price -> text
+  set(lv, times, fmt) { this.lv = lv; this.times = times || []; if (fmt) this.fmt = fmt; this.update(); }
+  // anchor x (media px): -Infinity when it lies before the loaded bars, null when right of the pane
+  anchorX(W) {
+    const t = this.lv.anchor, n = this.times.length;
+    if (!n || t < this.times[0]) return -Infinity;
+    const x = xAt(this.chart, this.times, t);
+    return x == null || x > W ? null : x;
+  }
+  rects(ctx, W, H) {
+    if (!this.on || !this.lv || !this.series || !this.chart) return [];
+    const xa = this.anchorX(W);
+    if (xa == null) return [];
+    ctx.font = `600 10px ${token("--font")}`;
+    const compact = this.compact();
+    const pts = [];
+    for (const [k, name] of [["vah", "VAH"], ["poc", "POC"], ["val", "VAL"]]) {
+      const price = this.lv[k], y0 = price == null ? null : this.series.priceToCoordinate(price);
+      if (y0 == null) continue;
+      const clampDir = y0 < 0 ? -1 : y0 > H ? 1 : 0;
+      const s = `${clampDir < 0 ? "↑ " : clampDir > 0 ? "↓ " : ""}${compact ? `${name} s` : `sesja ${name} ${this.fmt(price)}`}`;
+      pts.push({ k, price, y0, clampDir, s, w: Math.ceil(ctx.measureText(s).width) + 10,
+        y: Math.min(Math.max(y0, SL_PH / 2 + 1), H - SL_PH / 2 - 1) });
+    }
+    return stackLeft(pts, H, Math.max(xa, this.left(W), 0), W - this.reserve() - 4);
+  }
+  draw(ctx, W, H) {
+    const pts = this.rects(ctx, W, H), col = token("--session-vp");
+    const xa = pts.length ? this.anchorX(W) : null;
+    ctx.lineWidth = 1; ctx.strokeStyle = col;
+    for (const p of pts) { // the level line, from the anchor (or the pane's left edge)
+      if (p.clampDir) continue;
+      const y = Math.round(p.y0) + 0.5;
+      ctx.beginPath(); ctx.moveTo(Math.max(xa, 0), y); ctx.lineTo(W, y); ctx.stroke();
+    }
+    for (const p of pts) { // leaders of stacked pills: price -> pill
+      if (!p.lead) continue;
+      ctx.beginPath(); ctx.moveTo(p.lx, Math.round(p.y0) + 0.5); ctx.lineTo(p.x - 3, p.y + 0.5); ctx.lineTo(p.x, p.y + 0.5); ctx.stroke();
+    }
+    ctx.textBaseline = "middle";
+    for (const p of pts) {
+      ctx.fillStyle = token("--surface-3");
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(p.x, p.y - SL_PH / 2, p.w, SL_PH, 4); else ctx.rect(p.x, p.y - SL_PH / 2, p.w, SL_PH);
+      ctx.fill();
+      ctx.strokeStyle = col; ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(p.x + 0.5, p.y - SL_PH / 2 + 0.5, p.w - 1, SL_PH - 1, 4); else ctx.rect(p.x + 0.5, p.y - SL_PH / 2 + 0.5, p.w - 1, SL_PH - 1);
+      ctx.stroke();
+      ctx.fillStyle = col; ctx.fillText(p.s, p.x + 5, p.y + 0.5);
+    }
+    // layout test: the pills as drawn (media px) and where each line starts
+    this.drawn = pts.map((p) => ({ x: p.x, y: p.y - SL_PH / 2, w: p.w, h: SL_PH, text: p.s, y0: p.y0, lx: p.lx, xa: Number.isFinite(xa) ? xa : null, clamp: p.clampDir, lead: p.lead }));
   }
 }
 
