@@ -1,0 +1,32 @@
+# Spot kline feed + HTF / spot-vs-perp research shadow log (DECISIONS D-058). Display and
+# research only: it never reads or writes the paper ledger or the paper kline store, and sends
+# no Telegram messages. Writes data/spot_klines and data/shadow/shadow.sqlite.
+[Unit]
+Description=flowlevels spot feed + HTF shadow log (research only)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=flow
+Group=flow
+WorkingDirectory=/home/flow/Autonomy-TPO-from-Orderflow
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/flow/Autonomy-TPO-from-Orderflow/.venv/bin/flowlevels shadow
+Restart=always
+RestartSec=30
+Nice=10
+MemoryHigh=450M
+MemoryMax=600M
+CPUQuota=30%
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/home/flow/Autonomy-TPO-from-Orderflow/data
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

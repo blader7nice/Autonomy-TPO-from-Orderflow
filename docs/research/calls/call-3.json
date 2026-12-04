@@ -1,0 +1,1661 @@
+{
+ "id": 3,
+ "kind": "plan",
+ "symbol": "BTCUSDT",
+ "side": "short",
+ "time_utc": "2026-12-02 11:40",
+ "zone": [
+  60100.0,
+  60160.0
+ ],
+ "entry": null,
+ "sl": null,
+ "tp": null,
+ "note": "plan na #chat: POI w VAH",
+ "last_close_before": 59814.0,
+ "atr1h": 442.8714285714289,
+ "session": "london",
+ "min_after_london_open_end": 100,
+ "min_after_ny_open": -110,
+ "bias": {
+  "daily_b1": -1,
+  "daily_close": 59668.0,
+  "daily_ema50": 69376.75081351801,
+  "h4_b1": -1,
+  "h4_close": 60156.8,
+  "h4_ema50": 60354.26040652833,
+  "daily_with_call": true,
+  "h4_counter_move": false
+ },
+ "premium_discount": {
+  "range_high": 60264.8,
+  "range_low": 59475.1,
+  "entry_pos": 0.829,
+  "zone": "premium"
+ },
+ "session_profile": {
+  "anchor": "2026-12-01 13:30",
+  "vah": 60640.0,
+  "poc": 59735.0,
+  "val": 59570.0,
+  "high": 61294.5,
+  "low": 59475.1,
+  "poc_pos": 0.143,
+  "shape": "b",
+  "shape_g": "b",
+  "price_vs_poc": "above"
+ },
+ "pois_near": [
+  {
+   "kind": "zone_30m",
+   "side": "supply",
+   "low": 60264.0,
+   "high": 60373.0,
+   "created": "2026-12-01 23:30",
+   "fresh": false,
+   "first_touch": "2026-12-02 04:35"
+  },
+  {
+   "kind": "zone_30m",
+   "side": "supply",
+   "low": 60156.8,
+   "high": 60732.7,
+   "created": "2026-12-02 09:30",
+   "fresh": true,
+   "first_touch": null
+  },
+  {
+   "kind": "zone_30m",
+   "side": "supply",
+   "low": 60064.6,
+   "high": 60359.2,
+   "created": "2026-12-02 10:00",
+   "fresh": true,
+   "first_touch": null
+  },
+  {
+   "kind": "zone_30m",
+   "side": "supply",
+   "low": 59816.2,
+   "high": 60064.7,
+   "created": "2026-12-02 10:30",
+   "fresh": false,
+   "first_touch": "2026-12-02 11:04"
+  },
+  {
+   "kind": "zone_1h",
+   "side": "supply",
+   "low": 60064.6,
+   "high": 60732.7,
+   "created": "2026-12-02 11:00",
+   "fresh": true,
+   "first_touch": null
+  },
+  {
+   "kind": "pd_val",
+   "price": 60190.0,
+   "known_from": "2026-12-02 00:00",
+   "fresh": false,
+   "first_touch": "2026-12-02 04:23"
+  },
+  {
+   "kind": "pw_poc",
+   "price": 59935.0,
+   "known_from": "2026-11-30 00:00",
+   "fresh": false,
+   "first_touch": "2026-11-30 00:01"
+  },
+  {
+   "kind": "pd_ny_lo",
+   "price": 60111.8,
+   "known_from": "2026-12-01 20:00",
+   "fresh": false,
+   "first_touch": "2026-12-01 22:37"
+  },
+  {
+   "kind": "asia_hi",
+   "price": 60264.8,
+   "known_from": "2026-12-02 07:00",
+   "fresh": false,
+   "first_touch": "2026-12-02 08:00"
+  }
+ ],
+ "zones_invalidated_near": 23,
+ "sweeps": {
+  "1m": {
+   "tf": "1m",
+   "swing": 59787.2,
+   "swing_ts": "2026-12-02 11:12",
+   "sweep_ts": "2026-12-02 11:23",
+   "extreme": 59844.6,
+   "extreme_ts": "2026-12-02 11:29",
+   "size_bps": 9.6
+  },
+  "5m": {
+   "tf": "5m",
+   "swing": 59823.8,
+   "swing_ts": "2026-12-02 11:00",
+   "sweep_ts": "2026-12-02 11:23",
+   "extreme": 59844.6,
+   "extreme_ts": "2026-12-02 11:29",
+   "size_bps": 3.5
+  },
+  "15m": null
+ },
+ "cvd_divergence": [
+  {
+   "res": "1m",
+   "delta_sum": 73.521,
+   "divergence": false
+  },
+  {
+   "res": "5m",
+   "delta_sum": 81.124,
+   "divergence": false
+  }
+ ],
+ "absorption": null,
+ "structure_shift": {
+  "1m": {
+   "level": 59700.0,
+   "shift": null
+  },
+  "5m": {
+   "level": 59700.0,
+   "shift": null
+  },
+  "15m": {
+   "level": null,
+   "shift": null
+  }
+ },
+ "deltas_before": {
+  "binance_perp": {
+   "15m": {
+    "delta": 30.021,
+    "minutes": 15
+   },
+   "30m": {
+    "delta": 111.168,
+    "minutes": 30
+   },
+   "60m": {
+    "delta": 479.064,
+    "minutes": 60
+   }
+  },
+  "bybit_perp": {
+   "15m": {
+    "delta": -29.32,
+    "minutes": 15
+   },
+   "30m": {
+    "delta": -203.058,
+    "minutes": 30
+   },
+   "60m": {
+    "delta": -261.536,
+    "minutes": 60
+   }
+  },
+  "okx_perp": {
+   "15m": {
+    "delta": -23.968,
+    "minutes": 15
+   },
+   "30m": {
+    "delta": 36.043,
+    "minutes": 30
+   },
+   "60m": {
+    "delta": 289.066,
+    "minutes": 60
+   }
+  },
+  "perp_sum": {
+   "15m": {
+    "delta": -23.267,
+    "minutes": 15
+   },
+   "30m": {
+    "delta": -55.847,
+    "minutes": 30
+   },
+   "60m": {
+    "delta": 506.594,
+    "minutes": 60
+   }
+  },
+  "coinbase_spot": {
+   "15m": {
+    "delta": 18.727,
+    "minutes": 15
+   },
+   "30m": {
+    "delta": 44.41,
+    "minutes": 30
+   },
+   "60m": {
+    "delta": 73.624,
+    "minutes": 60
+   }
+  },
+  "bitfinex_spot": {
+   "15m": {
+    "delta": 0.222,
+    "minutes": 15
+   },
+   "30m": {
+    "delta": 0.175,
+    "minutes": 30
+   },
+   "60m": {
+    "delta": 1.285,
+    "minutes": 60
+   }
+  }
+ },
+ "risk": {},
+ "overlap": {
+  "zone": [
+   60100.0,
+   60160.0
+  ],
+  "atr1h": 442.8714285714289,
+  "zone_cover": 1.0,
+  "counterpart": true,
+  "badge": "pokrycie 100% \u00b7 strefa 30m + strefa 1H + low NY (wczoraj)",
+  "names": [
+   "strefa 30m",
+   "strefa 1H",
+   "low NY (wczoraj)"
+  ],
+  "by_type": {
+   "H1/M30": {
+    "covered": true,
+    "best": "strefa 30m",
+    "overlap": 1.0,
+    "dist_atr": null,
+    "fresh": true
+   },
+   "HTF 4H/D": {
+    "covered": false,
+    "best": "strefa 4H",
+    "overlap": 0.0,
+    "dist_atr": 1.06,
+    "fresh": false
+   },
+   "sesja VAH/POC/VAL": {
+    "covered": false,
+    "best": "POC sesji",
+    "overlap": 0.0,
+    "dist_atr": 0.82,
+    "fresh": null
+   },
+   "pd/pw VAH/VAL/POC": {
+    "covered": false,
+    "best": "pdVAL",
+    "overlap": 0.0,
+    "dist_atr": 0.07,
+    "fresh": false
+   },
+   "nPOC": null,
+   "sesje high/low": {
+    "covered": true,
+    "best": "low NY (wczoraj)",
+    "overlap": 1.0,
+    "dist_atr": null,
+    "fresh": false
+   }
+  },
+  "items": [
+   {
+    "touches": [],
+    "prior_touches": 0,
+    "kind": "zone_30m",
+    "low": 60064.6,
+    "high": 60359.2,
+    "known_from": "2026-12-02 10:00",
+    "overlap": 1.0,
+    "dist_atr": null,
+    "fresh": true,
+    "first_touch": null,
+    "name": "strefa 30m",
+    "type": "H1/M30",
+    "developing": false
+   },
+   {
+    "touches": [],
+    "prior_touches": 0,
+    "kind": "zone_1h",
+    "low": 60064.6,
+    "high": 60732.7,
+    "known_from": "2026-12-02 11:00",
+    "overlap": 1.0,
+    "dist_atr": null,
+    "fresh": true,
+    "first_touch": null,
+    "name": "strefa 1H",
+    "type": "H1/M30",
+    "developing": false
+   },
+   {
+    "kind": "pd_ny_lo",
+    "price": 60111.8,
+    "known_from": "2026-12-01 20:00",
+    "overlap": 1.0,
+    "dist_atr": null,
+    "fresh": false,
+    "first_touch": "2026-12-01 22:37",
+    "name": "low NY (wczoraj)",
+    "type": "sesje high/low",
+    "developing": false
+   },
+   {
+    "touches": [],
+    "prior_touches": 0,
+    "kind": "zone_30m",
+    "low": 60156.8,
+    "high": 60732.7,
+    "known_from": "2026-12-02 09:30",
+    "overlap": 0.053,
+    "dist_atr": null,
+    "fresh": true,
+    "first_touch": null,
+    "name": "strefa 30m",
+    "type": "H1/M30",
+    "developing": false
+   },
+   {
+    "kind": "pd_val",
+    "price": 60190.0,
+    "known_from": "2026-12-02 00:00",
+    "overlap": 0.0,
+    "dist_atr": 0.07,
+    "fresh": false,
+    "first_touch": "2026-12-02 04:23",
+    "name": "pdVAL",
+    "type": "pd/pw VAH/VAL/POC",
+    "developing": false
+   },
+   {
+    "touches": [
+     {
+      "start": "2026-12-02 11:04",
+      "end": "2026-12-02 11:04",
+      "minutes": 1,
+      "depth": 0.03,
+      "closes_beyond": 0,
+      "at_call": false
+     },
+     {
+      "start": "2026-12-02 11:23",
+      "end": "2026-12-02 11:39",
+      "minutes": 15,
+      "depth": 0.11,
+      "closes_beyond": 0,
+      "at_call": true
+     }
+    ],
+    "prior_touches": 1,
+    "kind": "zone_30m",
+    "low": 59816.2,
+    "high": 60064.7,
+    "known_from": "2026-12-02 10:30",
+    "overlap": 0.0,
+    "dist_atr": 0.08,
+    "fresh": false,
+    "first_touch": "2026-12-02 11:04",
+    "name": "strefa 30m",
+    "type": "H1/M30",
+    "developing": false
+   },
+   {
+    "touches": [
+     {
+      "start": "2026-12-02 04:35",
+      "end": "2026-12-02 04:35",
+      "minutes": 1,
+      "depth": 0.01,
+      "closes_beyond": 0,
+      "at_call": false
+     },
+     {
+      "start": "2026-12-02 08:00",
+      "end": "2026-12-02 08:40",
+      "minutes": 32,
+      "depth": 4.3,
+      "closes_beyond": 13,
+      "at_call": false
+     }
+    ],
+    "prior_touches": 2,
+    "kind": "zone_30m",
+    "low": 60264.0,
+    "high": 60373.0,
+    "known_from": "2026-12-01 23:30",
+    "overlap": 0.0,
+    "dist_atr": 0.23,
+    "fresh": false,
+    "first_touch": "2026-12-02 04:35",
+    "name": "strefa 30m",
+    "type": "H1/M30",
+    "developing": false
+   },
+   {
+    "kind": "asia_hi",
+    "price": 60264.8,
+    "known_from": "2026-12-02 07:00",
+    "overlap": 0.0,
+    "dist_atr": 0.24,
+    "fresh": false,
+    "first_touch": "2026-12-02 08:00",
+    "name": "high Azji",
+    "type": "sesje high/low",
+    "developing": false
+   },
+   {
+    "kind": "pw_poc",
+    "price": 59935.0,
+    "known_from": "2026-11-30 00:00",
+    "overlap": 0.0,
+    "dist_atr": 0.37,
+    "fresh": false,
+    "first_touch": "2026-11-30 00:01",
+    "name": "pwPOC",
+    "type": "pd/pw VAH/VAL/POC",
+    "developing": false
+   },
+   {
+    "touches": [
+     {
+      "start": "2026-12-02 08:00",
+      "end": "2026-12-02 08:21",
+      "minutes": 18,
+      "depth": 2.9,
+      "closes_beyond": 3,
+      "at_call": false
+     }
+    ],
+    "prior_touches": 1,
+    "kind": "zone_1h",
+    "low": 60372.9,
+    "high": 60497.1,
+    "known_from": "2026-12-02 00:00",
+    "overlap": 0.0,
+    "dist_atr": 0.48,
+    "fresh": false,
+    "first_touch": "2026-12-02 08:00",
+    "name": "strefa 1H",
+    "type": "H1/M30",
+    "developing": false
+   },
+   {
+    "kind": "pd_london_lo",
+    "price": 60434.4,
+    "known_from": "2026-12-01 12:00",
+    "overlap": 0.0,
+    "dist_atr": 0.62,
+    "fresh": false,
+    "first_touch": "2026-12-01 14:01",
+    "name": "low Londynu (wczoraj)",
+    "type": "sesje high/low",
+    "developing": false
+   },
+   {
+    "touches": [
+     {
+      "start": "2026-12-02 08:00",
+      "end": "2026-12-02 08:19",
+      "minutes": 10,
+      "depth": 1.74,
+      "closes_beyond": 1,
+      "at_call": false
+     }
+    ],
+    "prior_touches": 1,
+    "kind": "zone_30m",
+    "low": 60458.8,
+    "high": 60615.8,
+    "known_from": "2026-12-01 22:00",
+    "overlap": 0.0,
+    "dist_atr": 0.67,
+    "fresh": false,
+    "first_touch": "2026-12-02 08:00",
+    "name": "strefa 30m",
+    "type": "H1/M30",
+    "developing": false
+   },
+   {
+    "touches": [
+     {
+      "start": "2026-12-02 08:00",
+      "end": "2026-12-02 08:19",
+      "minutes": 10,
+      "depth": 1.38,
+      "closes_beyond": 0,
+      "at_call": false
+     }
+    ],
+    "prior_touches": 1,
+    "kind": "zone_1h",
+    "low": 60458.8,
+    "high": 60657.8,
+    "known_from": "2026-12-01 23:00",
+    "overlap": 0.0,
+    "dist_atr": 0.67,
+    "fresh": false,
+    "first_touch": "2026-12-02 08:00",
+    "name": "strefa 1H",
+    "type": "H1/M30",
+    "developing": false
+   },
+   {
+    "kind": "pd_poc",
+    "price": 60455.0,
+    "known_from": "2026-12-02 00:00",
+    "overlap": 0.0,
+    "dist_atr": 0.67,
+    "fresh": false,
+    "first_touch": "2026-12-02 08:00",
+    "name": "pdPOC",
+    "type": "pd/pw VAH/VAL/POC",
+    "developing": false
+   },
+   {
+    "kind": "session_poc",
+    "price": 59735.0,
+    "known_from": "przy callu",
+    "overlap": 0.0,
+    "dist_atr": 0.82,
+    "fresh": null,
+    "first_touch": null,
+    "name": "POC sesji",
+    "type": "sesja VAH/POC/VAL",
+    "developing": false
+   },
+   {
+    "touches": [
+     {
+      "start": "2026-12-01 18:36",
+      "end": "2026-12-01 20:01",
+      "minutes": 83,
+      "depth": 1.42,
+      "closes_beyond": 5,
+      "at_call": false
+     },
+     {
+      "start": "2026-12-01 20:24",
+      "end": "2026-12-01 20:24",
+      "minutes": 1,
+      "depth": 0.04,
+      "closes_beyond": 0,
+      "at_call": false
+     },
+     {
+      "start": "2026-12-02 08:01",
+      "end": "2026-12-02 08:03",
+      "minutes": 3,
+      "depth": 0.46,
+      "closes_beyond": 0,
+      "at_call": false
+     }
+    ],
+    "prior_touches": 3,
+    "kind": "zone_30m",
+    "low": 60630.6,
+    "high": 60854.4,
+    "known_from": "2026-12-01 18:30",
+    "overlap": 0.0,
+    "dist_atr": 1.06,
+    "fresh": false,
+    "first_touch": "2026-12-01 18:36",
+    "name": "strefa 30m",
+    "type": "H1/M30",
+    "developing": false
+   },
+   {
+    "touches": [
+     {
+      "start": "2026-12-02 08:01",
+      "end": "2026-12-02 08:03",
+      "minutes": 3,
+      "depth": 0.44,
+      "closes_beyond": 0,
+      "at_call": false
+     }
+    ],
+    "prior_touches": 1,
+    "kind": "zone_1h",
+    "low": 60630.1,
+    "high": 60861.1,
+    "known_from": "2026-12-01 22:00",
+    "overlap": 0.0,
+    "dist_atr": 1.06,
+    "fresh": false,
+    "first_touch": "2026-12-02 08:01",
+    "name": "strefa 1H",
+    "type": "H1/M30",
+    "developing": false
+   },
+   {
+    "touches": [
+     {
+      "start": "2026-12-02 08:01",
+      "end": "2026-12-02 08:03",
+      "minutes": 3,
+      "depth": 0.21,
+      "closes_beyond": 0,
+      "at_call": false
+     }
+    ],
+    "prior_touches": 1,
+    "kind": "zone_4h",
+    "low": 60630.1,
+    "high": 61108.7,
+    "known_from": "2026-12-02 04:00",
+    "overlap": 0.0,
+    "dist_atr": 1.06,
+    "fresh": false,
+    "first_touch": "2026-12-02 08:01",
+    "name": "strefa 4H",
+    "type": "HTF 4H/D",
+    "developing": false
+   },
+   {
+    "kind": "session_vah",
+    "price": 60640.0,
+    "known_from": "przy callu",
+    "overlap": 0.0,
+    "dist_atr": 1.08,
+    "fresh": null,
+    "first_touch": null,
+    "name": "VAH sesji",
+    "type": "sesja VAH/POC/VAL",
+    "developing": false
+   },
+   {
+    "kind": "session_val",
+    "price": 59570.0,
+    "known_from": "przy callu",
+    "overlap": 0.0,
+    "dist_atr": 1.2,
+    "fresh": null,
+    "first_touch": null,
+    "name": "VAL sesji",
+    "type": "sesja VAH/POC/VAL",
+    "developing": false
+   },
+   {
+    "kind": "london_lo",
+    "price": 59561.7,
+    "known_from": "rozwijaj\u0105cy si\u0119",
+    "overlap": 0.0,
+    "dist_atr": 1.22,
+    "fresh": null,
+    "first_touch": null,
+    "name": "low Londynu",
+    "type": "sesje high/low",
+    "developing": true
+   },
+   {
+    "kind": "london_hi",
+    "price": 60732.7,
+    "known_from": "rozwijaj\u0105cy si\u0119",
+    "overlap": 0.0,
+    "dist_atr": 1.29,
+    "fresh": null,
+    "first_touch": null,
+    "name": "high Londynu",
+    "type": "sesje high/low",
+    "developing": true
+   },
+   {
+    "touches": [],
+    "prior_touches": 0,
+    "kind": "zone_30m",
+    "low": 60736.7,
+    "high": 60861.1,
+    "known_from": "2026-12-01 20:30",
+    "overlap": 0.0,
+    "dist_atr": 1.3,
+    "fresh": true,
+    "first_touch": null,
+    "name": "strefa 30m",
+    "type": "H1/M30",
+    "developing": false
+   },
+   {
+    "kind": "pd_asia_hi",
+    "price": 60742.4,
+    "known_from": "2026-12-01 07:00",
+    "overlap": 0.0,
+    "dist_atr": 1.32,
+    "fresh": false,
+    "first_touch": "2026-12-01 08:02",
+    "name": "high Azji (wczoraj)",
+    "type": "sesje high/low",
+    "developing": false
+   },
+   {
+    "kind": "asia_lo",
+    "price": 59475.1,
+    "known_from": "2026-12-02 07:00",
+    "overlap": 0.0,
+    "dist_atr": 1.41,
+    "fresh": true,
+    "first_touch": null,
+    "name": "low Azji",
+    "type": "sesje high/low",
+    "developing": false
+   },
+   {
+    "touches": [
+     {
+      "start": "2026-12-01 14:47",
+      "end": "2026-12-01 15:08",
+      "minutes": 18,
+      "depth": 1.32,
+      "closes_beyond": 2,
+      "at_call": false
+     },
+     {
+      "start": "2026-12-01 15:26",
+      "end": "2026-12-01 16:20",
+      "minutes": 42,
+      "depth": 0.82,
+      "closes_beyond": 0,
+      "at_call": false
+     },
+     {
+      "start": "2026-12-01 18:47",
+      "end": "2026-12-01 18:55",
+      "minutes": 7,
+      "depth": 0.2,
+      "closes_beyond": 0,
+      "at_call": false
+     }
+    ],
+    "prior_touches": 3,
+    "kind": "zone_30m",
+    "low": 60886.6,
+    "high": 61196.5,
+    "known_from": "2026-12-01 14:30",
+    "overlap": 0.0,
+    "dist_atr": 1.64,
+    "fresh": false,
+    "first_touch": "2026-12-01 14:47",
+    "name": "strefa 30m",
+    "type": "H1/M30",
+    "developing": false
+   },
+   {
+    "kind": "pd_asia_lo",
+    "price": 59233.6,
+    "known_from": "2026-12-01 07:00",
+    "overlap": 0.0,
+    "dist_atr": 1.96,
+    "fresh": true,
+    "first_touch": null,
+    "name": "low Azji (wczoraj)",
+    "type": "sesje high/low",
+    "developing": false
+   },
+   {
+    "kind": "pd_vah",
+    "price": 61140.0,
+    "known_from": "2026-12-02 00:00",
+    "overlap": 0.0,
+    "dist_atr": 2.21,
+    "fresh": true,
+    "first_touch": null,
+    "name": "pdVAH",
+    "type": "pd/pw VAH/VAL/POC",
+    "developing": false
+   },
+   {
+    "touches": [
+     {
+      "start": "2026-12-01 14:48",
+      "end": "2026-12-01 14:50",
+      "minutes": 3,
+      "depth": 0.53,
+      "closes_beyond": 0,
+      "at_call": false
+     }
+    ],
+    "prior_touches": 1,
+    "kind": "zone_30m",
+    "low": 61188.9,
+    "high": 61389.9,
+    "known_from": "2026-12-01 14:00",
+    "overlap": 0.0,
+    "dist_atr": 2.32,
+    "fresh": false,
+    "first_touch": "2026-12-01 14:48",
+    "name": "strefa 30m",
+    "type": "H1/M30",
+    "developing": false
+   },
+   {
+    "kind": "pw_vah",
+    "price": 61240.0,
+    "known_from": "2026-11-30 00:00",
+    "overlap": 0.0,
+    "dist_atr": 2.44,
+    "fresh": false,
+    "first_touch": "2026-12-01 09:33",
+    "name": "pwVAH",
+    "type": "pd/pw VAH/VAL/POC",
+    "developing": false
+   },
+   {
+    "kind": "pd_ny_hi",
+    "price": 61294.5,
+    "known_from": "2026-12-01 20:00",
+    "overlap": 0.0,
+    "dist_atr": 2.56,
+    "fresh": true,
+    "first_touch": null,
+    "name": "high NY (wczoraj)",
+    "type": "sesje high/low",
+    "developing": false
+   },
+   {
+    "touches": [
+     {
+      "start": "2026-12-01 11:05",
+      "end": "2026-12-01 11:10",
+      "minutes": 6,
+      "depth": 0.84,
+      "closes_beyond": 0,
+      "at_call": false
+     }
+    ],
+    "prior_touches": 1,
+    "kind": "zone_30m",
+    "low": 61394.4,
+    "high": 61494.9,
+    "known_from": "2026-11-27 15:30",
+    "overlap": 0.0,
+    "dist_atr": 2.79,
+    "fresh": false,
+    "first_touch": "2026-12-01 11:05",
+    "name": "strefa 30m",
+    "type": "H1/M30",
+    "developing": false
+   },
+   {
+    "touches": [
+     {
+      "start": "2026-12-01 11:05",
+      "end": "2026-12-01 11:10",
+      "minutes": 4,
+      "depth": 0.26,
+      "closes_beyond": 0,
+      "at_call": false
+     }
+    ],
+    "prior_touches": 1,
+    "kind": "zone_1h",
+    "low": 61434.2,
+    "high": 61607.6,
+    "known_from": "2026-11-27 16:00",
+    "overlap": 0.0,
+    "dist_atr": 2.88,
+    "fresh": false,
+    "first_touch": "2026-12-01 11:05",
+    "name": "strefa 1H",
+    "type": "H1/M30",
+    "developing": false
+   },
+   {
+    "kind": "pd_london_hi",
+    "price": 61479.0,
+    "known_from": "2026-12-01 12:00",
+    "overlap": 0.0,
+    "dist_atr": 2.98,
+    "fresh": true,
+    "first_touch": null,
+    "name": "high Londynu (wczoraj)",
+    "type": "sesje high/low",
+    "developing": false
+   }
+  ],
+  "his_touches": [
+   {
+    "start": "2026-11-25 19:16",
+    "end": "2026-11-25 19:41",
+    "minutes": 22,
+    "depth": 4.77,
+    "closes_beyond": 10,
+    "at_call": false
+   },
+   {
+    "start": "2026-11-25 20:49",
+    "end": "2026-11-25 21:00",
+    "minutes": 7,
+    "depth": 4.72,
+    "closes_beyond": 10,
+    "at_call": false
+   },
+   {
+    "start": "2026-11-25 22:00",
+    "end": "2026-11-25 23:31",
+    "minutes": 42,
+    "depth": 3.5,
+    "closes_beyond": 40,
+    "at_call": false
+   },
+   {
+    "start": "2026-11-26 15:04",
+    "end": "2026-11-26 15:17",
+    "minutes": 8,
+    "depth": 4.83,
+    "closes_beyond": 10,
+    "at_call": false
+   },
+   {
+    "start": "2026-11-27 14:39",
+    "end": "2026-11-27 14:45",
+    "minutes": 5,
+    "depth": 4.97,
+    "closes_beyond": 2,
+    "at_call": false
+   },
+   {
+    "start": "2026-11-27 15:36",
+    "end": "2026-11-27 16:00",
+    "minutes": 15,
+    "depth": 2.08,
+    "closes_beyond": 0,
+    "at_call": false
+   },
+   {
+    "start": "2026-11-27 16:25",
+    "end": "2026-11-27 16:55",
+    "minutes": 11,
+    "depth": 7.28,
+    "closes_beyond": 18,
+    "at_call": false
+   },
+   {
+    "start": "2026-11-28 01:10",
+    "end": "2026-11-28 02:30",
+    "minutes": 50,
+    "depth": 2.38,
+    "closes_beyond": 37,
+    "at_call": false
+   },
+   {
+    "start": "2026-11-29 14:41",
+    "end": "2026-11-29 14:42",
+    "minutes": 2,
+    "depth": 1.12,
+    "closes_beyond": 0,
+    "at_call": false
+   },
+   {
+    "start": "2026-11-29 16:53",
+    "end": "2026-11-29 17:14",
+    "minutes": 9,
+    "depth": 1.68,
+    "closes_beyond": 1,
+    "at_call": false
+   },
+   {
+    "start": "2026-11-29 18:12",
+    "end": "2026-11-29 18:14",
+    "minutes": 3,
+    "depth": 1.43,
+    "closes_beyond": 1,
+    "at_call": false
+   },
+   {
+    "start": "2026-11-29 20:20",
+    "end": "2026-11-29 20:20",
+    "minutes": 1,
+    "depth": 2.93,
+    "closes_beyond": 1,
+    "at_call": false
+   },
+   {
+    "start": "2026-11-29 21:00",
+    "end": "2026-11-29 21:00",
+    "minutes": 1,
+    "depth": 1.89,
+    "closes_beyond": 0,
+    "at_call": false
+   },
+   {
+    "start": "2026-11-30 00:11",
+    "end": "2026-11-30 01:25",
+    "minutes": 24,
+    "depth": 5.65,
+    "closes_beyond": 15,
+    "at_call": false
+   },
+   {
+    "start": "2026-11-30 01:50",
+    "end": "2026-11-30 01:51",
+    "minutes": 2,
+    "depth": 0.68,
+    "closes_beyond": 0,
+    "at_call": false
+   },
+   {
+    "start": "2026-11-30 02:30",
+    "end": "2026-11-30 02:31",
+    "minutes": 2,
+    "depth": 2.06,
+    "closes_beyond": 1,
+    "at_call": false
+   },
+   {
+    "start": "2026-11-30 05:30",
+    "end": "2026-11-30 05:56",
+    "minutes": 21,
+    "depth": 2.37,
+    "closes_beyond": 0,
+    "at_call": false
+   },
+   {
+    "start": "2026-11-30 06:26",
+    "end": "2026-11-30 06:42",
+    "minutes": 11,
+    "depth": 1.3,
+    "closes_beyond": 0,
+    "at_call": false
+   },
+   {
+    "start": "2026-12-01 02:19",
+    "end": "2026-12-01 02:25",
+    "minutes": 6,
+    "depth": 5.91,
+    "closes_beyond": 5,
+    "at_call": false
+   },
+   {
+    "start": "2026-12-01 02:55",
+    "end": "2026-12-01 02:59",
+    "minutes": 5,
+    "depth": 1.77,
+    "closes_beyond": 1,
+    "at_call": false
+   },
+   {
+    "start": "2026-12-01 14:37",
+    "end": "2026-12-01 14:38",
+    "minutes": 2,
+    "depth": 4.21,
+    "closes_beyond": 2,
+    "at_call": false
+   },
+   {
+    "start": "2026-12-01 22:36",
+    "end": "2026-12-01 22:37",
+    "minutes": 2,
+    "depth": 1.97,
+    "closes_beyond": 0,
+    "at_call": false
+   },
+   {
+    "start": "2026-12-02 04:21",
+    "end": "2026-12-02 05:31",
+    "minutes": 51,
+    "depth": 2.75,
+    "closes_beyond": 10,
+    "at_call": false
+   },
+   {
+    "start": "2026-12-02 07:53",
+    "end": "2026-12-02 08:00",
+    "minutes": 8,
+    "depth": 6.46,
+    "closes_beyond": 1,
+    "at_call": false
+   },
+   {
+    "start": "2026-12-02 08:51",
+    "end": "2026-12-02 08:51",
+    "minutes": 1,
+    "depth": 1.08,
+    "closes_beyond": 0,
+    "at_call": false
+   }
+  ]
+ },
+ "cvd_sources": {
+  "stated": {
+   "divergence": null,
+   "red": null,
+   "text": null
+  },
+  "checks": {
+   "binance_spot|aggressor": {
+    "source": "binance_spot",
+    "method": "aggressor",
+    "cvd_swing": 1327.686,
+    "cvd_sweep": 1371.886,
+    "leg_delta": 44.2,
+    "leg_minutes": 17,
+    "divergence": false,
+    "after_delta": 6.132,
+    "after_minutes": 5,
+    "red": false
+   },
+   "binance_perp|aggressor": {
+    "source": "binance_perp",
+    "method": "aggressor",
+    "cvd_swing": -3714.963,
+    "cvd_sweep": -3641.442,
+    "leg_delta": 73.521,
+    "leg_minutes": 17,
+    "divergence": false,
+    "after_delta": 28.546,
+    "after_minutes": 5,
+    "red": false
+   },
+   "bybit_perp|aggressor": {
+    "source": "bybit_perp",
+    "method": "aggressor",
+    "cvd_swing": 155.759,
+    "cvd_sweep": -84.646,
+    "leg_delta": -240.405,
+    "leg_minutes": 17,
+    "divergence": true,
+    "after_delta": 33.235,
+    "after_minutes": 5,
+    "red": false
+   },
+   "okx_perp|aggressor": {
+    "source": "okx_perp",
+    "method": "aggressor",
+    "cvd_swing": null,
+    "cvd_sweep": null,
+    "leg_delta": -25.139,
+    "leg_minutes": 17,
+    "divergence": true,
+    "after_delta": 60.564,
+    "after_minutes": 5,
+    "red": false
+   },
+   "coinbase_spot|aggressor": {
+    "source": "coinbase_spot",
+    "method": "aggressor",
+    "cvd_swing": null,
+    "cvd_sweep": null,
+    "leg_delta": 24.011,
+    "leg_minutes": 17,
+    "divergence": false,
+    "after_delta": 13.46,
+    "after_minutes": 5,
+    "red": false
+   },
+   "binance_spot|tv": {
+    "source": "binance_spot",
+    "method": "tv",
+    "cvd_swing": 554.391,
+    "cvd_sweep": 599.33,
+    "leg_delta": 44.939,
+    "leg_minutes": 17,
+    "divergence": false,
+    "after_delta": 8.095,
+    "after_minutes": 5,
+    "red": false
+   },
+   "binance_perp|tv": {
+    "source": "binance_perp",
+    "method": "tv",
+    "cvd_swing": -3487.637,
+    "cvd_sweep": -3434.784,
+    "leg_delta": 52.853,
+    "leg_minutes": 17,
+    "divergence": false,
+    "after_delta": 183.538,
+    "after_minutes": 5,
+    "red": false
+   },
+   "bybit_perp|tv": {
+    "source": "bybit_perp",
+    "method": "tv",
+    "cvd_swing": -1537.203,
+    "cvd_sweep": -1802.014,
+    "leg_delta": -264.811,
+    "leg_minutes": 17,
+    "divergence": true,
+    "after_delta": 78.983,
+    "after_minutes": 5,
+    "red": false
+   },
+   "okx_perp|tv": {
+    "source": "okx_perp",
+    "method": "tv",
+    "cvd_swing": null,
+    "cvd_sweep": null,
+    "leg_delta": 60.242,
+    "leg_minutes": 17,
+    "divergence": false,
+    "after_delta": 145.106,
+    "after_minutes": 5,
+    "red": false
+   },
+   "coinbase_spot|tv": {
+    "source": "coinbase_spot",
+    "method": "tv",
+    "cvd_swing": null,
+    "cvd_sweep": null,
+    "leg_delta": 6.441,
+    "leg_minutes": 17,
+    "divergence": false,
+    "after_delta": 12.405,
+    "after_minutes": 5,
+    "red": false
+   },
+   "perp_sum|aggressor": {
+    "source": "perp_sum",
+    "method": "aggressor",
+    "cvd_swing": null,
+    "cvd_sweep": null,
+    "leg_delta": -192.023,
+    "leg_minutes": 17,
+    "divergence": true,
+    "after_delta": 122.345,
+    "after_minutes": 5,
+    "red": false
+   },
+   "perp_sum|tv": {
+    "source": "perp_sum",
+    "method": "tv",
+    "cvd_swing": null,
+    "cvd_sweep": null,
+    "leg_delta": -151.716,
+    "leg_minutes": 17,
+    "divergence": true,
+    "after_delta": 407.627,
+    "after_minutes": 5,
+    "red": false
+   }
+  },
+  "agree": {
+   "binance_spot|aggressor": null,
+   "binance_perp|aggressor": null,
+   "bybit_perp|aggressor": null,
+   "okx_perp|aggressor": null,
+   "coinbase_spot|aggressor": null,
+   "binance_spot|tv": null,
+   "binance_perp|tv": null,
+   "bybit_perp|tv": null,
+   "okx_perp|tv": null,
+   "coinbase_spot|tv": null,
+   "perp_sum|aggressor": null,
+   "perp_sum|tv": null
+  },
+  "meta": {
+   "errors": {},
+   "spot_tv_subbar": "1s",
+   "anchor": "2026-12-01 13:30",
+   "swing": "2026-12-02 11:12",
+   "sweep": "2026-12-02 11:29"
+  }
+ },
+ "sweep_order": {
+  "ordinal": 2,
+  "minutes_between": 19,
+  "same_level": {
+   "ordinal": 2,
+   "pushes_60m": 2,
+   "push_starts": [
+    "2026-12-02 11:04",
+    "2026-12-02 11:23"
+   ],
+   "previous": "2026-12-02 11:04",
+   "minutes_between": 19,
+   "start": "2026-12-02 11:23"
+  },
+  "of_prior_sweep": {
+   "level": 59737.1,
+   "first_sweep": "2026-12-02 11:04",
+   "minutes_between": 19
+  }
+ },
+ "perp_cvd": {
+  "stated": {
+   "divergence": null,
+   "red": null,
+   "text": null
+  },
+  "checks": null,
+  "agree": null,
+  "meta": {
+   "bars_from": "2026-12-01 13:30",
+   "bars_to": "2026-12-02 11:40",
+   "s1_from": "2026-12-02 10:44",
+   "taker_filled_from_1s": 0,
+   "s1_to": "2026-12-02 12:14",
+   "seconds": 5312,
+   "s1_note": null
+  },
+  "chart": "charts/call-3-cvd.png"
+ },
+ "profiles": {
+  "drawn_vah": 60110,
+  "tolerance": 20.0,
+  "by_anchor": {
+   "s20": {
+    "anchor_ts": "2026-12-01 20:00",
+    "minutes": 940,
+    "vah": 60140.0,
+    "poc": 59735.0,
+    "val": 59570.0,
+    "vah_zone_atr": 0.0,
+    "poc_zone_atr": 0.82,
+    "val_zone_atr": 1.2,
+    "vah_vs_drawn": 30.0,
+    "vah_vs_drawn_atr": 0.07,
+    "vah_matches_drawn": false
+   },
+   "utc_day": {
+    "anchor_ts": "2026-12-02 00:00",
+    "minutes": 700,
+    "vah": 60040.0,
+    "poc": 59735.0,
+    "val": 59570.0,
+    "vah_zone_atr": 0.14,
+    "poc_zone_atr": 0.82,
+    "val_zone_atr": 1.2,
+    "vah_vs_drawn": -70.0,
+    "vah_vs_drawn_atr": -0.16,
+    "vah_matches_drawn": false
+   },
+   "ny1330": {
+    "anchor_ts": "2026-12-01 13:30",
+    "minutes": 1330,
+    "vah": 60640.0,
+    "poc": 59735.0,
+    "val": 59570.0,
+    "vah_zone_atr": 1.08,
+    "poc_zone_atr": 0.82,
+    "val_zone_atr": 1.2,
+    "vah_vs_drawn": 530.0,
+    "vah_vs_drawn_atr": 1.2,
+    "vah_matches_drawn": false
+   },
+   "s22": {
+    "anchor_ts": "2026-12-01 22:00",
+    "minutes": 820,
+    "vah": 60040.0,
+    "poc": 59735.0,
+    "val": 59570.0,
+    "vah_zone_atr": 0.14,
+    "poc_zone_atr": 0.82,
+    "val_zone_atr": 1.2,
+    "vah_vs_drawn": -70.0,
+    "vah_vs_drawn_atr": -0.16,
+    "vah_matches_drawn": false
+   },
+   "roll24": {
+    "anchor_ts": "2026-12-01 11:40",
+    "minutes": 1440,
+    "vah": 60700.0,
+    "poc": 59735.0,
+    "val": 59570.0,
+    "vah_zone_atr": 1.22,
+    "poc_zone_atr": 0.82,
+    "val_zone_atr": 1.2,
+    "vah_vs_drawn": 590.0,
+    "vah_vs_drawn_atr": 1.33,
+    "vah_matches_drawn": false
+   }
+  }
+ },
+ "bubbles": {
+  "rows": [],
+  "notes": [],
+  "step": 25.0,
+  "window": [
+   "2026-12-02 10:40",
+   "2026-12-02 12:10"
+  ],
+  "threshold": {
+   "2026-12-02": 460.8616099999995
+  },
+  "quantile": 0.995
+ },
+ "plan_after": {
+  "horizon_h": 48,
+  "reached": true,
+  "reach_ts": "2026-12-02 12:18",
+  "hours_to_reach": 0.63,
+  "mfe_atr": 20.96,
+  "mae_atr": 0.18,
+  "far_broken": "2026-12-02 16:50",
+  "data_end": "2026-12-03 17:21",
+  "variants": {
+   "c": [
+    {
+     "id": 4840,
+     "entry_ts": "2026-12-02 17:00",
+     "entry": 59729.7,
+     "status": "closed",
+     "net_r": 0.8712300951043568
+    }
+   ],
+   "d": [
+    {
+     "id": 4841,
+     "entry_ts": "2026-12-02 17:00",
+     "entry": 59729.7,
+     "status": "closed",
+     "net_r": 1.235767075940058
+    }
+   ]
+  }
+ },
+ "variants": {
+  "e": [
+   {
+    "bar": "10:45",
+    "bias": true,
+    "premium": false,
+    "poi": false,
+    "sfp": false,
+    "outcome": null,
+    "pois": "",
+    "div": null,
+    "mss_ts": null
+   },
+   {
+    "bar": "11:00",
+    "bias": true,
+    "premium": false,
+    "poi": true,
+    "sfp": false,
+    "outcome": null,
+    "pois": "zone_30m:59816.2/60064.7",
+    "div": null,
+    "mss_ts": null
+   },
+   {
+    "bar": "11:15",
+    "bias": true,
+    "premium": false,
+    "poi": false,
+    "sfp": false,
+    "outcome": null,
+    "pois": "",
+    "div": null,
+    "mss_ts": null
+   },
+   {
+    "bar": "11:30",
+    "bias": true,
+    "premium": true,
+    "poi": true,
+    "sfp": false,
+    "outcome": null,
+    "pois": "week_vwap:59890.9/59890.9",
+    "div": null,
+    "mss_ts": null
+   },
+   {
+    "bar": "11:45",
+    "bias": true,
+    "premium": false,
+    "poi": true,
+    "sfp": false,
+    "outcome": null,
+    "pois": "zone_1h:60064.6/60732.7;zone_30m:60064.6/60359.2",
+    "div": null,
+    "mss_ts": null
+   }
+  ],
+  "f": [
+   {
+    "bar": "10:45",
+    "bias": true,
+    "premium": false,
+    "poi": false,
+    "sfp": false,
+    "outcome": null,
+    "pois": "",
+    "div": null,
+    "mss_ts": null
+   },
+   {
+    "bar": "11:00",
+    "bias": true,
+    "premium": false,
+    "poi": true,
+    "sfp": false,
+    "outcome": null,
+    "pois": "zone_30m:59816.2/60064.7",
+    "div": null,
+    "mss_ts": null
+   },
+   {
+    "bar": "11:15",
+    "bias": true,
+    "premium": false,
+    "poi": false,
+    "sfp": false,
+    "outcome": null,
+    "pois": "",
+    "div": null,
+    "mss_ts": null
+   },
+   {
+    "bar": "11:30",
+    "bias": true,
+    "premium": true,
+    "poi": true,
+    "sfp": false,
+    "outcome": null,
+    "pois": "week_vwap:59890.9/59890.9",
+    "div": null,
+    "mss_ts": null
+   },
+   {
+    "bar": "11:45",
+    "bias": true,
+    "premium": false,
+    "poi": true,
+    "sfp": false,
+    "outcome": null,
+    "pois": "zone_1h:60064.6/60732.7;zone_30m:60064.6/60359.2",
+    "div": null,
+    "mss_ts": null
+   }
+  ],
+  "g": [
+   {
+    "sweep": "11:00",
+    "swing": 59636.2,
+    "first_fail": "profile",
+    "fails": [
+     "profile",
+     "inside_poi",
+     "shift",
+     "divergence"
+    ],
+    "outcome": null,
+    "fill": null
+   },
+   {
+    "sweep": "11:01",
+    "swing": 59664.0,
+    "first_fail": "profile",
+    "fails": [
+     "profile",
+     "inside_poi",
+     "shift",
+     "divergence"
+    ],
+    "outcome": null,
+    "fill": null
+   },
+   {
+    "sweep": "11:02",
+    "swing": 59682.0,
+    "first_fail": "profile",
+    "fails": [
+     "profile",
+     "inside_poi",
+     "shift",
+     "divergence"
+    ],
+    "outcome": null,
+    "fill": null
+   },
+   {
+    "sweep": "11:04",
+    "swing": 59737.1,
+    "first_fail": "inside_poi",
+    "fails": [
+     "inside_poi",
+     "shift"
+    ],
+    "outcome": null,
+    "fill": null
+   },
+   {
+    "sweep": "11:23",
+    "swing": 59823.8,
+    "first_fail": "inside_poi",
+    "fails": [
+     "inside_poi",
+     "shift",
+     "divergence"
+    ],
+    "outcome": null,
+    "fill": null
+   },
+   {
+    "sweep": "11:29",
+    "swing": 59843.5,
+    "first_fail": "inside_poi",
+    "fails": [
+     "inside_poi",
+     "shift",
+     "divergence"
+    ],
+    "outcome": null,
+    "fill": null
+   },
+   {
+    "sweep": "11:41",
+    "swing": 59844.6,
+    "first_fail": "inside_poi",
+    "fails": [
+     "inside_poi",
+     "shift",
+     "divergence"
+    ],
+    "outcome": null,
+    "fill": null
+   }
+  ]
+ },
+ "outcome_after": null,
+ "data_end": "2026-12-03 17:21"
+}

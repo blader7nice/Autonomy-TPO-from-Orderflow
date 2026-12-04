@@ -1,0 +1,9 @@
+{
+ "note": "Levels the trader drew on his own charts (owner message 2026-12-02). Research input for the annotator's profile-anchor comparison (D-071), not a configuration.",
+ "tolerance": 20,
+ "calls": {
+  "1": {"vah": 61160},
+  "2": {"vah": 60110},
+  "3": {"vah": 60110}
+ }
+}

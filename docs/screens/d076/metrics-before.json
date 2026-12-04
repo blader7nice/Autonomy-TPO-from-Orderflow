@@ -1,0 +1,209 @@
+[
+ {
+  "tags": [
+   "▼ SHORT · 4H ×2 · połączone ×2",
+   "▼ SHORT · 4H · świeża",
+   "▼ SHORT · 30M · świeża",
+   "▼ SHORT · 30M · świeża",
+   "▼ SHORT · 30M · świeża",
+   "▼ SHORT · 1H · świeża",
+   "▼ SHORT · 30M · świeża",
+   "▼ SHORT · 1H · świeża",
+   "▼ SHORT · 30M · świeża",
+   "▼ SHORT · 1H · świeża"
+  ],
+  "zonePills": [
+   "▼ 4H · 61.6–62.2k",
+   "▼ 4H ×2 · 56.1–59.6k"
+  ],
+  "overlaps": [],
+  "filter": null,
+  "poiRows": [
+   "▲ LONG · 1H · świeża · przeciw biasowi 51,241.1 – 50,937.2",
+   "▲ LONG · 30M · świeża · przeciw biasowi 51,100.5 – 50,946.5",
+   "▲ LONG · 30M · świeża · przeciw biasowi 50,855.5 – 50,381.3",
+   "▼ SHORT · 30M · świeża 52,861.7 – 53,615.3",
+   "▼ SHORT · 30M · świeża 53,696.4 – 54,333.0",
+   "▼ SHORT · pd VAH · świeża 54,570.0",
+   "▼ SHORT · 30M · świeża 55,371.0 – 55,992.1",
+   "▼ SHORT · 1H · świeża 55,878.0 – 56,445.7"
+  ],
+  "name": "zones-btc-1h-wide-before",
+  "errs": []
+ },
+ {
+  "tags": [
+   "▼ SHORT · 4H · świeża"
+  ],
+  "zonePills": [
+   "▼ 4H",
+   "▼ 4H ×2"
+  ],
+  "overlaps": [],
+  "filter": null,
+  "poiRows": [
+   "▲ LONG · 1H · świeża · przeciw biasowi 51,241.1 – 50,937.2",
+   "▲ LONG · 30M · świeża · przeciw biasowi 51,100.5 – 50,946.5",
+   "▲ LONG · 30M · świeża · przeciw biasowi 50,855.5 – 50,381.3",
+   "▼ SHORT · 30M · świeża 52,861.7 – 53,615.3",
+   "▼ SHORT · 30M · świeża 53,696.4 – 54,333.0",
+   "▼ SHORT · pd VAH · świeża 54,570.0",
+   "▼ SHORT · 30M · świeża 55,371.0 – 55,992.1",
+   "▼ SHORT · 1H · świeża 55,878.0 – 56,445.7"
+  ],
+  "name": "zones-btc-1h-mobile-before",
+  "errs": []
+ },
+ {
+  "tags": [
+   "▼ SHORT · 4H ×2 · połączone ×2",
+   "▼ SHORT · 4H · świeża",
+   "▼ SHORT · 30M · świeża",
+   "▼ SHORT · 30M · świeża",
+   "▼ SHORT · 30M · świeża",
+   "▼ SHORT · 1H · świeża",
+   "▼ SHORT · 30M · świeża",
+   "▼ SHORT · 1H · świeża"
+  ],
+  "zonePills": [
+   "▼ 4H · 61.6–62.2k",
+   "▼ 4H ×2 · 56.1–59.6k"
+  ],
+  "overlaps": [],
+  "filter": null,
+  "poiRows": [
+   "▲ LONG · 1H · świeża · przeciw biasowi 51,241.1 – 50,937.2",
+   "▲ LONG · 30M · świeża · przeciw biasowi 51,100.5 – 50,946.5",
+   "▲ LONG · 30M · świeża · przeciw biasowi 50,855.5 – 50,381.3",
+   "▼ SHORT · 30M · świeża 52,861.7 – 53,615.3",
+   "▼ SHORT · 30M · świeża 53,696.4 – 54,333.0",
+   "▼ SHORT · pd VAH · świeża 54,570.0",
+   "▼ SHORT · 30M · świeża 55,371.0 – 55,992.1",
+   "▼ SHORT · 1H · świeża 55,878.0 – 56,445.7"
+  ],
+  "name": "zones-btc-15m-wide-before",
+  "errs": []
+ },
+ {
+  "tags": [
+   "▼ SHORT · 4H · świeża"
+  ],
+  "zonePills": [
+   "▼ 4H",
+   "▼ 4H ×2"
+  ],
+  "overlaps": [],
+  "filter": null,
+  "poiRows": [
+   "▲ LONG · 1H · świeża · przeciw biasowi 51,241.1 – 50,937.2",
+   "▲ LONG · 30M · świeża · przeciw biasowi 51,100.5 – 50,946.5",
+   "▲ LONG · 30M · świeża · przeciw biasowi 50,855.5 – 50,381.3",
+   "▼ SHORT · 30M · świeża 52,861.7 – 53,615.3",
+   "▼ SHORT · 30M · świeża 53,696.4 – 54,333.0",
+   "▼ SHORT · pd VAH · świeża 54,570.0",
+   "▼ SHORT · 30M · świeża 55,371.0 – 55,992.1",
+   "▼ SHORT · 1H · świeża 55,878.0 – 56,445.7"
+  ],
+  "name": "zones-btc-15m-mobile-before",
+  "errs": []
+ },
+ {
+  "tags": [
+   "▼ SHORT · 4H ×2 · połączone ×2",
+   "▼ SHORT · 4H · świeża",
+   "▼ SHORT · 30M · świeża",
+   "▼ SHORT · 30M · świeża",
+   "▼ SHORT · 30M · świeża",
+   "▼ SHORT · 1H · świeża",
+   "▼ SHORT · 30M · świeża",
+   "▼ SHORT · 1H · świeża"
+  ],
+  "zonePills": [
+   "▼ 4H · 61.6–62.2k",
+   "▼ 4H ×2 · 56.1–59.6k"
+  ],
+  "overlaps": [],
+  "filter": null,
+  "poiRows": [
+   "▲ LONG · 30M · testowana · przeciw biasowi 51,100.5 – 50,946.5",
+   "▲ LONG · 1H · testowana · przeciw biasowi 51,241.1 – 50,937.2",
+   "▲ LONG · 30M · świeża · przeciw biasowi 50,855.5 – 50,381.3",
+   "▼ SHORT · 30M · świeża 52,861.7 – 53,615.3",
+   "▼ SHORT · 30M · świeża 53,696.4 – 54,333.0",
+   "▼ SHORT · pd VAH · świeża 54,570.0",
+   "▼ SHORT · 30M · świeża 55,371.0 – 55,992.1",
+   "▼ SHORT · 1H · świeża 55,878.0 – 56,445.7"
+  ],
+  "name": "zones-btc-30m-wide-before",
+  "errs": []
+ },
+ {
+  "tags": [
+   "▼ SHORT · 4H · świeża"
+  ],
+  "zonePills": [
+   "▼ 4H",
+   "▼ 4H ×2"
+  ],
+  "overlaps": [],
+  "filter": null,
+  "poiRows": [
+   "▲ LONG · 30M · testowana · przeciw biasowi 51,100.5 – 50,946.5",
+   "▲ LONG · 1H · testowana · przeciw biasowi 51,241.1 – 50,937.2",
+   "▲ LONG · 30M · świeża · przeciw biasowi 50,855.5 – 50,381.3",
+   "▼ SHORT · 30M · świeża 52,861.7 – 53,615.3",
+   "▼ SHORT · 30M · świeża 53,696.4 – 54,333.0",
+   "▼ SHORT · pd VAH · świeża 54,570.0",
+   "▼ SHORT · 30M · świeża 55,371.0 – 55,992.1",
+   "▼ SHORT · 1H · świeża 55,878.0 – 56,445.7"
+  ],
+  "name": "zones-btc-30m-mobile-before",
+  "errs": []
+ },
+ {
+  "tags": [
+   "▼ SHORT · 4H · świeża"
+  ],
+  "zonePills": [
+   "▼ 4H · 67.1–67.5k",
+   "▼ 4H · 61.6–62.2k",
+   "▼ 4H ×2 · 56.1–59.6k"
+  ],
+  "overlaps": [],
+  "filter": null,
+  "poiRows": [
+   "▲ LONG · 30M · testowana · przeciw biasowi 51,100.5 – 50,946.5",
+   "▲ LONG · 1H · testowana · przeciw biasowi 51,241.1 – 50,937.2",
+   "▲ LONG · 30M · świeża · przeciw biasowi 50,855.5 – 50,381.3",
+   "▼ SHORT · 30M · świeża 52,861.7 – 53,615.3",
+   "▼ SHORT · 30M · świeża 53,696.4 – 54,333.0",
+   "▼ SHORT · pd VAH · świeża 54,570.0",
+   "▼ SHORT · 30M · świeża 55,371.0 – 55,992.1",
+   "▼ SHORT · 1H · świeża 55,878.0 – 56,445.7"
+  ],
+  "name": "zones-btc-4h-wide-before",
+  "errs": []
+ },
+ {
+  "tags": [],
+  "zonePills": [
+   "▼ 4H",
+   "▼ 4H",
+   "▼ 4H ×2"
+  ],
+  "overlaps": [],
+  "filter": null,
+  "poiRows": [
+   "▲ LONG · 30M · testowana · przeciw biasowi 51,100.5 – 50,946.5",
+   "▲ LONG · 1H · testowana · przeciw biasowi 51,241.1 – 50,937.2",
+   "▲ LONG · 30M · świeża · przeciw biasowi 50,855.5 – 50,381.3",
+   "▼ SHORT · 30M · świeża 52,861.7 – 53,615.3",
+   "▼ SHORT · 30M · świeża 53,696.4 – 54,333.0",
+   "▼ SHORT · pd VAH · świeża 54,570.0",
+   "▼ SHORT · 30M · świeża 55,371.0 – 55,992.1",
+   "▼ SHORT · 1H · świeża 55,878.0 – 56,445.7"
+  ],
+  "name": "zones-btc-4h-mobile-before",
+  "errs": []
+ }
+]

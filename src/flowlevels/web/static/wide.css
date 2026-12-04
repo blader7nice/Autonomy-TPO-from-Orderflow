@@ -1,0 +1,22 @@
+/* Full-width desktop layout (D-061). Loaded with media="(min-width: 861px)" in index.html, so
+   nothing here can apply to the mobile layout (<= 860 px). tests/test_web_smoke.py checks that
+   the mobile geometry is identical with this sheet enabled and disabled. */
+
+/* every tab uses the full width of the main area (tables included) */
+.page { max-width: none; }
+
+/* chart + CVD take all the width; the side panel (bias, positions, POIs, HTF zones) is fixed */
+@media (min-width: 1181px) {
+  .split { grid-template-columns: minmax(0, 1fr) 380px; }
+}
+
+/* very wide screens: the chart and the CVD pane grow with the viewport height */
+@media (min-width: 2000px) {
+  .cvd-wrap { height: clamp(150px, 15vh, 280px); }
+  .chart-wrap { height: calc(100vh - var(--statusbar-h) - 270px - clamp(150px, 15vh, 280px)); min-height: 520px; }
+  /* BTC: room for the Bitfinex margin pane below the CVD pane, so it is never cut off */
+  .split:has(#mrg-block:not([hidden])) .chart-wrap { height: calc(100vh - var(--statusbar-h) - 270px - clamp(150px, 15vh, 280px) - 170px); }
+}
+
+/* Bitfinex margin L/S pane: its own fixed height on every desktop width (D-065) */
+.cvd-wrap.mrg-wrap { height: 120px; }
