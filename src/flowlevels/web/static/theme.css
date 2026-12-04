@@ -591,3 +591,13 @@ tr.call-card > td { background: var(--surface-2); padding: var(--s2); white-spac
 .badge.plan { color: var(--accent-strong); background: var(--accent-bg); border-color: transparent; margin-left: 4px; }
 .ovl { margin-top: 4px; font-size: 12px; color: var(--text-2); white-space: normal; max-width: 260px; }
 .ovl.none { color: var(--amber); }
+
+/* D-076: shadow exit comparison (Performance) */
+.exit-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--fs-xs); margin-bottom: 12px; }
+.exit-grid { gap: var(--s3); }
+.exit-var { min-width: 0; }
+.exit-n { font-size: var(--fs-md); font-weight: 700; font-variant-numeric: tabular-nums; }
+.exit-t tr.strong td { background: var(--surface-2); }
+.exit-t td .badge { margin-left: 4px; }
+.zfilter a { color: var(--accent); text-decoration: none; } .zfilter a:hover { text-decoration: underline; }
+.exit-t td { padding-top: 6px; padding-bottom: 6px; }

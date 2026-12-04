@@ -753,6 +753,27 @@ No rule change: hashes a–e unchanged, no ledger reset.
   errors, no overlapping texts, nothing drawn inside the strip.
 - a–g hashes unchanged (5f187deaebad … 741076df4992). Deploy: restart flowlevels-web.
 
+## Zones by chart timeframe, effective stops, shadow exits (owner, 2026-12-04) — D-076, display + shadow
+- Zones by chart timeframe: 1m / 5m 30M + the nearest 1H above / below, 15m / 30m 30M + 1H,
+  1h 1H + 4H, 4h 4H + D. Overlapping same-side zones are merged ("▼ SHORT · 1H+4H ·
+  połączone ×6" on BTC 1h, which used to show many overlapping SHORT 30M / 1H / 4H bands);
+  at most 3 above / 3 below. "wszystkie strefy" shows every timeframe and is remembered.
+  "Fresh POIs" shows the same set ("filtr: 1H + 4H · pokaż wszystkie").
+- Open positions show the stop in force now: trail / break-even / initial, with "zabezpiecza" /
+  "ryzyko" in net R, a marker on the rail and an amber dashed line on the chart. Telegram once
+  when a trail first passes the entry. XRP short (c) at 14:52 UTC: trail 0.83684 (low 0.8082 +
+  1.5 × ATR(1h) 0.019093), which locks in +1.55 R net. Variant c never moves the stop to
+  break-even on its own (`docs/research/EXIT-SHADOW.md`).
+- Shadow exit comparison E0–E7 for all 18 paper trades (`exit_shadow`, Performance table,
+  weekly line). E3 / E1 reproduce a, c / e, f exactly. N ≤ 8 per variant, so the table is
+  noise until the 30-trade review.
+- Screens `docs/screens/d076/` (BTC 1h / 15m / 30m / 4h at 2560 and 390, before / after; ETH
+  1h, BTC 1m / 5m, all zones, XRP 30m with the trail line, positions, performance): no page
+  errors, no overlapping labels.
+- Call #5 annotation (`docs/research/calls/call-5.*`, from the owner's annotate run) committed
+  with this step.
+- a–g hashes unchanged. Deploy: restart flowlevels-web, flowlevels-paper, flowlevels-shadow.
+
 ## HTF candles, volume bubbles, grouped toggles (owner, 2026-12-03) — D-075, display + shadow
 - Świece HTF (off by default): two HTF sets by chart TF (1m 15m + 4H, 5m 1H + 4H, 15m–1h 4H + D,
   4h D + W), 4 candles each (3 on narrower panes), TF label and "zamknięcie za …" countdown

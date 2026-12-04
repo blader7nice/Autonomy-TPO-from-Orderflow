@@ -1,0 +1,1184 @@
+{
+ "id": 5,
+ "kind": "entry",
+ "symbol": "BTCUSDT",
+ "side": "long",
+ "time_utc": "2026-12-04 11:30",
+ "zone": [
+  50950.0,
+  51100.0
+ ],
+ "entry": 51020.0,
+ "sl": 50850.0,
+ "tp": 53250.0,
+ "note": "jego slowa: reclaim VAL; 80% na VAH; z lewej liq nr 2 (~52630 rowne szczyty); liq nr 3 jako magnes (~53500). Sweep pod VAL do ~50100, TP1 ~51950. Profil: VAH~53250 POC~53000 VAL~51000. Wykres w czasie PL (?)",
+ "last_close_before": 51003.3,
+ "atr1h": 1174.5357142857158,
+ "session": "london",
+ "min_after_london_open_end": 90,
+ "min_after_ny_open": -120,
+ "bias": {
+  "daily_b1": -1,
+  "daily_close": 52825.0,
+  "daily_ema50": 68335.28403626353,
+  "h4_b1": -1,
+  "h4_close": 50589.7,
+  "h4_ema50": 58384.67564462316,
+  "daily_with_call": false,
+  "h4_counter_move": true
+ },
+ "premium_discount": {
+  "range_high": 52662.8,
+  "range_low": 51134.4,
+  "entry_pos": -0.075,
+  "zone": "discount"
+ },
+ "session_profile": {
+  "anchor": "2026-12-03 13:30",
+  "vah": 53560.0,
+  "poc": 51715.0,
+  "val": 50950.0,
+  "high": 55029.4,
+  "low": 50078.3,
+  "poc_pos": 0.331,
+  "shape": "b",
+  "shape_g": "b",
+  "price_vs_poc": "below"
+ },
+ "pois_near": [
+  {
+   "kind": "zone_30m",
+   "side": "demand",
+   "low": 50381.3,
+   "high": 50855.5,
+   "created": "2026-12-04 11:00",
+   "fresh": true,
+   "first_touch": null
+  },
+  {
+   "kind": "pd_val",
+   "price": 51260.0,
+   "known_from": "2026-12-04 00:00",
+   "fresh": false,
+   "first_touch": "2026-12-04 06:56"
+  },
+  {
+   "kind": "pd_ny_lo",
+   "price": 51184.6,
+   "known_from": "2026-12-03 20:00",
+   "fresh": false,
+   "first_touch": "2026-12-03 20:06"
+  },
+  {
+   "kind": "asia_lo",
+   "price": 51240.6,
+   "known_from": "2026-12-04 07:00",
+   "fresh": false,
+   "first_touch": "2026-12-04 07:00"
+  }
+ ],
+ "zones_invalidated_near": 1,
+ "sweeps": {
+  "1m": {
+   "tf": "1m",
+   "swing": 51175.0,
+   "swing_ts": "2026-12-04 11:20",
+   "sweep_ts": "2026-12-04 11:26",
+   "extreme": 50937.2,
+   "extreme_ts": "2026-12-04 11:29",
+   "size_bps": 46.5
+  },
+  "5m": {
+   "tf": "5m",
+   "swing": 51108.5,
+   "swing_ts": "2026-12-04 10:50",
+   "sweep_ts": "2026-12-04 11:05",
+   "extreme": 50937.2,
+   "extreme_ts": "2026-12-04 11:29",
+   "size_bps": 33.5
+  },
+  "15m": null
+ },
+ "cvd_divergence": [
+  {
+   "res": "1m",
+   "delta_sum": -453.859,
+   "divergence": false
+  },
+  {
+   "res": "5m",
+   "delta_sum": -474.472,
+   "divergence": false
+  }
+ ],
+ "absorption": "2026-12-04 11:30",
+ "structure_shift": {
+  "1m": {
+   "level": 51419.1,
+   "shift": null
+  },
+  "5m": {
+   "level": null,
+   "shift": null
+  },
+  "15m": {
+   "level": null,
+   "shift": null
+  }
+ },
+ "deltas_before": {
+  "binance_perp": {
+   "15m": {
+    "delta": -466.721,
+    "minutes": 15
+   },
+   "30m": {
+    "delta": -507.962,
+    "minutes": 30
+   },
+   "60m": {
+    "delta": -1178.571,
+    "minutes": 60
+   }
+  },
+  "bybit_perp": {
+   "15m": {
+    "delta": -86.107,
+    "minutes": 15
+   },
+   "30m": {
+    "delta": -201.74,
+    "minutes": 30
+   },
+   "60m": {
+    "delta": -361.908,
+    "minutes": 60
+   }
+  },
+  "okx_perp": {
+   "15m": {
+    "delta": -396.618,
+    "minutes": 15
+   },
+   "30m": {
+    "delta": -274.814,
+    "minutes": 30
+   },
+   "60m": {
+    "delta": -578.164,
+    "minutes": 60
+   }
+  },
+  "perp_sum": {
+   "15m": {
+    "delta": -949.446,
+    "minutes": 15
+   },
+   "30m": {
+    "delta": -984.516,
+    "minutes": 30
+   },
+   "60m": {
+    "delta": -2118.643,
+    "minutes": 60
+   }
+  },
+  "coinbase_spot": {
+   "15m": {
+    "delta": 8.108,
+    "minutes": 15
+   },
+   "30m": {
+    "delta": 19.662,
+    "minutes": 30
+   },
+   "60m": {
+    "delta": 59.394,
+    "minutes": 60
+   }
+  },
+  "bitfinex_spot": {
+   "15m": {
+    "delta": 68.614,
+    "minutes": 15
+   },
+   "30m": {
+    "delta": 78.566,
+    "minutes": 30
+   },
+   "60m": {
+    "delta": 72.188,
+    "minutes": 60
+   }
+  }
+ },
+ "risk": {
+  "stop_bps": 33.320266562132495,
+  "stop_atr": 0.14473804238756938,
+  "target_r": 13.117647058823529,
+  "cost_r": {
+   "taker_taker": 0.417764705882353,
+   "maker_taker": 0.26890588235294116,
+   "maker_maker": 0.12004705882352942
+  }
+ },
+ "overlap": {
+  "zone": [
+   50950.0,
+   51100.0
+  ],
+  "atr1h": 1174.5357142857158,
+  "zone_cover": 0.0,
+  "counterpart": true,
+  "badge": "poziom w strefie \u00b7 VAL sesji",
+  "names": [
+   "VAL sesji"
+  ],
+  "by_type": {
+   "H1/M30": {
+    "covered": false,
+    "best": "strefa 30m",
+    "overlap": 0.0,
+    "dist_atr": 0.08,
+    "fresh": true
+   },
+   "HTF 4H/D": null,
+   "sesja VAH/POC/VAL": {
+    "covered": true,
+    "best": "VAL sesji",
+    "overlap": 1.0,
+    "dist_atr": null,
+    "fresh": null
+   },
+   "pd/pw VAH/VAL/POC": {
+    "covered": false,
+    "best": "pdVAL",
+    "overlap": 0.0,
+    "dist_atr": 0.14,
+    "fresh": false
+   },
+   "nPOC": null,
+   "sesje high/low": {
+    "covered": false,
+    "best": "low NY (wczoraj)",
+    "overlap": 0.0,
+    "dist_atr": 0.07,
+    "fresh": false
+   }
+  },
+  "items": [
+   {
+    "kind": "session_val",
+    "price": 50950.0,
+    "known_from": "przy callu",
+    "overlap": 1.0,
+    "dist_atr": null,
+    "fresh": null,
+    "first_touch": null,
+    "name": "VAL sesji",
+    "type": "sesja VAH/POC/VAL",
+    "developing": false
+   },
+   {
+    "kind": "pd_ny_lo",
+    "price": 51184.6,
+    "known_from": "2026-12-03 20:00",
+    "overlap": 0.0,
+    "dist_atr": 0.07,
+    "fresh": false,
+    "first_touch": "2026-12-03 20:06",
+    "name": "low NY (wczoraj)",
+    "type": "sesje high/low",
+    "developing": false
+   },
+   {
+    "touches": [],
+    "prior_touches": 0,
+    "kind": "zone_30m",
+    "low": 50381.3,
+    "high": 50855.5,
+    "known_from": "2026-12-04 11:00",
+    "overlap": 0.0,
+    "dist_atr": 0.08,
+    "fresh": true,
+    "first_touch": null,
+    "name": "strefa 30m",
+    "type": "H1/M30",
+    "developing": false
+   },
+   {
+    "kind": "asia_lo",
+    "price": 51240.6,
+    "known_from": "2026-12-04 07:00",
+    "overlap": 0.0,
+    "dist_atr": 0.12,
+    "fresh": false,
+    "first_touch": "2026-12-04 07:01",
+    "name": "low Azji",
+    "type": "sesje high/low",
+    "developing": false
+   },
+   {
+    "kind": "pd_val",
+    "price": 51260.0,
+    "known_from": "2026-12-04 00:00",
+    "overlap": 0.0,
+    "dist_atr": 0.14,
+    "fresh": false,
+    "first_touch": "2026-12-04 06:56",
+    "name": "pdVAL",
+    "type": "pd/pw VAH/VAL/POC",
+    "developing": false
+   },
+   {
+    "kind": "session_poc",
+    "price": 51715.0,
+    "known_from": "przy callu",
+    "overlap": 0.0,
+    "dist_atr": 0.52,
+    "fresh": null,
+    "first_touch": null,
+    "name": "POC sesji",
+    "type": "sesja VAH/POC/VAL",
+    "developing": false
+   },
+   {
+    "kind": "london_hi",
+    "price": 51881.6,
+    "known_from": "rozwijaj\u0105cy si\u0119",
+    "overlap": 0.0,
+    "dist_atr": 0.67,
+    "fresh": null,
+    "first_touch": null,
+    "name": "high Londynu",
+    "type": "sesje high/low",
+    "developing": true
+   },
+   {
+    "kind": "london_lo",
+    "price": 50078.3,
+    "known_from": "rozwijaj\u0105cy si\u0119",
+    "overlap": 0.0,
+    "dist_atr": 0.74,
+    "fresh": null,
+    "first_touch": null,
+    "name": "low Londynu",
+    "type": "sesje high/low",
+    "developing": true
+   },
+   {
+    "kind": "pd_london_lo",
+    "price": 52058.1,
+    "known_from": "2026-12-03 12:00",
+    "overlap": 0.0,
+    "dist_atr": 0.82,
+    "fresh": false,
+    "first_touch": "2026-12-03 12:08",
+    "name": "low Londynu (wczoraj)",
+    "type": "sesje high/low",
+    "developing": false
+   },
+   {
+    "kind": "pd_poc",
+    "price": 52845.0,
+    "known_from": "2026-12-04 00:00",
+    "overlap": 0.0,
+    "dist_atr": 1.49,
+    "fresh": false,
+    "first_touch": "2026-12-04 00:02",
+    "name": "pdPOC",
+    "type": "pd/pw VAH/VAL/POC",
+    "developing": false
+   },
+   {
+    "kind": "session_vah",
+    "price": 53560.0,
+    "known_from": "przy callu",
+    "overlap": 0.0,
+    "dist_atr": 2.09,
+    "fresh": null,
+    "first_touch": null,
+    "name": "VAH sesji",
+    "type": "sesja VAH/POC/VAL",
+    "developing": false
+   },
+   {
+    "kind": "asia_hi",
+    "price": 53615.3,
+    "known_from": "2026-12-04 07:00",
+    "overlap": 0.0,
+    "dist_atr": 2.14,
+    "fresh": true,
+    "first_touch": null,
+    "name": "high Azji",
+    "type": "sesje high/low",
+    "developing": false
+   },
+   {
+    "kind": "pd_vah",
+    "price": 54570.0,
+    "known_from": "2026-12-04 00:00",
+    "overlap": 0.0,
+    "dist_atr": 2.95,
+    "fresh": true,
+    "first_touch": null,
+    "name": "pdVAH",
+    "type": "pd/pw VAH/VAL/POC",
+    "developing": false
+   }
+  ],
+  "his_touches": [
+   {
+    "start": "2026-12-03 12:14",
+    "end": "2026-12-03 12:16",
+    "minutes": 3,
+    "depth": 1.0,
+    "closes_beyond": 0,
+    "at_call": false
+   },
+   {
+    "start": "2026-12-03 12:49",
+    "end": "2026-12-03 12:56",
+    "minutes": 6,
+    "depth": 1.87,
+    "closes_beyond": 0,
+    "at_call": false
+   },
+   {
+    "start": "2026-12-04 07:03",
+    "end": "2026-12-04 07:23",
+    "minutes": 12,
+    "depth": 0.94,
+    "closes_beyond": 0,
+    "at_call": false
+   },
+   {
+    "start": "2026-12-04 07:43",
+    "end": "2026-12-04 07:49",
+    "minutes": 7,
+    "depth": 1.79,
+    "closes_beyond": 1,
+    "at_call": false
+   },
+   {
+    "start": "2026-12-04 08:33",
+    "end": "2026-12-04 08:39",
+    "minutes": 5,
+    "depth": 3.07,
+    "closes_beyond": 2,
+    "at_call": false
+   },
+   {
+    "start": "2026-12-04 08:55",
+    "end": "2026-12-04 09:41",
+    "minutes": 40,
+    "depth": 2.54,
+    "closes_beyond": 16,
+    "at_call": false
+   },
+   {
+    "start": "2026-12-04 10:20",
+    "end": "2026-12-04 10:21",
+    "minutes": 2,
+    "depth": 3.23,
+    "closes_beyond": 0,
+    "at_call": false
+   },
+   {
+    "start": "2026-12-04 11:05",
+    "end": "2026-12-04 11:05",
+    "minutes": 1,
+    "depth": 0.19,
+    "closes_beyond": 0,
+    "at_call": false
+   },
+   {
+    "start": "2026-12-04 11:26",
+    "end": "2026-12-04 11:29",
+    "minutes": 4,
+    "depth": 1.09,
+    "closes_beyond": 0,
+    "at_call": true
+   }
+  ]
+ },
+ "cvd_sources": {
+  "stated": {
+   "divergence": null,
+   "red": null,
+   "text": null
+  },
+  "checks": {
+   "binance_spot|aggressor": {
+    "source": "binance_spot",
+    "method": "aggressor",
+    "cvd_swing": 5544.695,
+    "cvd_sweep": 5498.331,
+    "leg_delta": -46.364,
+    "leg_minutes": 9,
+    "divergence": false,
+    "after_delta": null,
+    "after_minutes": 0,
+    "red": null
+   },
+   "binance_perp|aggressor": {
+    "source": "binance_perp",
+    "method": "aggressor",
+    "cvd_swing": -16344.007,
+    "cvd_sweep": -16797.866,
+    "leg_delta": -453.859,
+    "leg_minutes": 9,
+    "divergence": false,
+    "after_delta": null,
+    "after_minutes": 0,
+    "red": null
+   },
+   "bybit_perp|aggressor": {
+    "source": "bybit_perp",
+    "method": "aggressor",
+    "cvd_swing": null,
+    "cvd_sweep": null,
+    "leg_delta": -62.848,
+    "leg_minutes": 9,
+    "divergence": false,
+    "after_delta": null,
+    "after_minutes": 0,
+    "red": null
+   },
+   "okx_perp|aggressor": {
+    "source": "okx_perp",
+    "method": "aggressor",
+    "cvd_swing": null,
+    "cvd_sweep": null,
+    "leg_delta": -326.175,
+    "leg_minutes": 9,
+    "divergence": false,
+    "after_delta": null,
+    "after_minutes": 0,
+    "red": null
+   },
+   "coinbase_spot|aggressor": {
+    "source": "coinbase_spot",
+    "method": "aggressor",
+    "cvd_swing": null,
+    "cvd_sweep": null,
+    "leg_delta": -9.958,
+    "leg_minutes": 9,
+    "divergence": false,
+    "after_delta": null,
+    "after_minutes": 0,
+    "red": null
+   },
+   "binance_spot|tv": {
+    "source": "binance_spot",
+    "method": "tv",
+    "cvd_swing": 149.977,
+    "cvd_sweep": 127.601,
+    "leg_delta": -22.376,
+    "leg_minutes": 9,
+    "divergence": false,
+    "after_delta": null,
+    "after_minutes": 0,
+    "red": null
+   },
+   "binance_perp|tv": {
+    "source": "binance_perp",
+    "method": "tv",
+    "cvd_swing": -29001.957,
+    "cvd_sweep": -29219.808,
+    "leg_delta": -217.851,
+    "leg_minutes": 9,
+    "divergence": false,
+    "after_delta": null,
+    "after_minutes": 0,
+    "red": null
+   },
+   "bybit_perp|tv": {
+    "source": "bybit_perp",
+    "method": "tv",
+    "cvd_swing": null,
+    "cvd_sweep": null,
+    "leg_delta": -294.382,
+    "leg_minutes": 9,
+    "divergence": false,
+    "after_delta": null,
+    "after_minutes": 0,
+    "red": null
+   },
+   "okx_perp|tv": {
+    "source": "okx_perp",
+    "method": "tv",
+    "cvd_swing": null,
+    "cvd_sweep": null,
+    "leg_delta": -380.628,
+    "leg_minutes": 9,
+    "divergence": false,
+    "after_delta": null,
+    "after_minutes": 0,
+    "red": null
+   },
+   "coinbase_spot|tv": {
+    "source": "coinbase_spot",
+    "method": "tv",
+    "cvd_swing": null,
+    "cvd_sweep": null,
+    "leg_delta": -31.085,
+    "leg_minutes": 9,
+    "divergence": false,
+    "after_delta": null,
+    "after_minutes": 0,
+    "red": null
+   },
+   "perp_sum|aggressor": {
+    "source": "perp_sum",
+    "method": "aggressor",
+    "cvd_swing": null,
+    "cvd_sweep": null,
+    "leg_delta": -842.882,
+    "leg_minutes": 9,
+    "divergence": false,
+    "after_delta": null,
+    "after_minutes": 0,
+    "red": null
+   },
+   "perp_sum|tv": {
+    "source": "perp_sum",
+    "method": "tv",
+    "cvd_swing": null,
+    "cvd_sweep": null,
+    "leg_delta": -892.861,
+    "leg_minutes": 9,
+    "divergence": false,
+    "after_delta": null,
+    "after_minutes": 0,
+    "red": null
+   }
+  },
+  "agree": {
+   "binance_spot|aggressor": null,
+   "binance_perp|aggressor": null,
+   "bybit_perp|aggressor": null,
+   "okx_perp|aggressor": null,
+   "coinbase_spot|aggressor": null,
+   "binance_spot|tv": null,
+   "binance_perp|tv": null,
+   "bybit_perp|tv": null,
+   "okx_perp|tv": null,
+   "coinbase_spot|tv": null,
+   "perp_sum|aggressor": null,
+   "perp_sum|tv": null
+  },
+  "meta": {
+   "errors": {},
+   "spot_tv_subbar": "1s",
+   "anchor": "2026-12-03 13:30",
+   "swing": "2026-12-04 11:20",
+   "sweep": "2026-12-04 11:29"
+  }
+ },
+ "sweep_order": {
+  "ordinal": 3,
+  "minutes_between": 24,
+  "same_level": {
+   "ordinal": 3,
+   "pushes_60m": 3,
+   "push_starts": [
+    "2026-12-04 10:54",
+    "2026-12-04 11:02",
+    "2026-12-04 11:26"
+   ],
+   "previous": "2026-12-04 11:02",
+   "minutes_between": 24,
+   "start": "2026-12-04 11:26"
+  },
+  "of_prior_sweep": {
+   "level": 51331.2,
+   "first_sweep": "2026-12-04 10:51",
+   "minutes_between": 35
+  }
+ },
+ "perp_cvd": {
+  "stated": {
+   "divergence": null,
+   "red": null,
+   "text": null
+  },
+  "checks": {
+   "aggressor|btc|utc_day": {
+    "method": "aggressor",
+    "unit": "btc",
+    "anchor": "utc_day",
+    "cvd_swing": -5887.139,
+    "cvd_sweep": -6340.998,
+    "divergence": false,
+    "after_minutes": 0,
+    "after_move": null,
+    "red": null
+   },
+   "aggressor|btc|s20": {
+    "method": "aggressor",
+    "unit": "btc",
+    "anchor": "s20",
+    "cvd_swing": -7806.489,
+    "cvd_sweep": -8260.348,
+    "divergence": false,
+    "after_minutes": 0,
+    "after_move": null,
+    "red": null
+   },
+   "aggressor|btc|ny1330": {
+    "method": "aggressor",
+    "unit": "btc",
+    "anchor": "ny1330",
+    "cvd_swing": -16344.007,
+    "cvd_sweep": -16797.866,
+    "divergence": false,
+    "after_minutes": 0,
+    "after_move": null,
+    "red": null
+   },
+   "aggressor|btc|w6h": {
+    "method": "aggressor",
+    "unit": "btc",
+    "anchor": "w6h",
+    "cvd_swing": -1433.917,
+    "cvd_sweep": -1887.776,
+    "divergence": false,
+    "after_minutes": 0,
+    "after_move": null,
+    "red": null
+   },
+   "tv1m|btc|utc_day": {
+    "method": "tv1m",
+    "unit": "btc",
+    "anchor": "utc_day",
+    "cvd_swing": -22316.087,
+    "cvd_sweep": -22533.938,
+    "divergence": false,
+    "after_minutes": 0,
+    "after_move": null,
+    "red": null
+   },
+   "tv1m|btc|s20": {
+    "method": "tv1m",
+    "unit": "btc",
+    "anchor": "s20",
+    "cvd_swing": -17596.025,
+    "cvd_sweep": -17813.876,
+    "divergence": false,
+    "after_minutes": 0,
+    "after_move": null,
+    "red": null
+   },
+   "tv1m|btc|ny1330": {
+    "method": "tv1m",
+    "unit": "btc",
+    "anchor": "ny1330",
+    "cvd_swing": -29001.957,
+    "cvd_sweep": -29219.808,
+    "divergence": false,
+    "after_minutes": 0,
+    "after_move": null,
+    "red": null
+   },
+   "tv1m|btc|w6h": {
+    "method": "tv1m",
+    "unit": "btc",
+    "anchor": "w6h",
+    "cvd_swing": -11607.737,
+    "cvd_sweep": -11825.588,
+    "divergence": false,
+    "after_minutes": 0,
+    "after_move": null,
+    "red": null
+   },
+   "aggressor|usdt|utc_day": {
+    "method": "aggressor",
+    "unit": "usdt",
+    "anchor": "utc_day",
+    "cvd_swing": -305439445.589,
+    "cvd_sweep": -328601132.796,
+    "divergence": false,
+    "after_minutes": 0,
+    "after_move": null,
+    "red": null
+   },
+   "aggressor|usdt|s20": {
+    "method": "aggressor",
+    "unit": "usdt",
+    "anchor": "s20",
+    "cvd_swing": -407342681.665,
+    "cvd_sweep": -430504368.872,
+    "divergence": false,
+    "after_minutes": 0,
+    "after_move": null,
+    "red": null
+   },
+   "aggressor|usdt|ny1330": {
+    "method": "aggressor",
+    "unit": "usdt",
+    "anchor": "ny1330",
+    "cvd_swing": -855715126.455,
+    "cvd_sweep": -878876813.662,
+    "divergence": false,
+    "after_minutes": 0,
+    "after_move": null,
+    "red": null
+   },
+   "aggressor|usdt|w6h": {
+    "method": "aggressor",
+    "unit": "usdt",
+    "anchor": "w6h",
+    "cvd_swing": -74053044.389,
+    "cvd_sweep": -97214731.596,
+    "divergence": false,
+    "after_minutes": 0,
+    "after_move": null,
+    "red": null
+   },
+   "tv1m|usdt|utc_day": {
+    "method": "tv1m",
+    "unit": "usdt",
+    "anchor": "utc_day",
+    "cvd_swing": -1144792722.496,
+    "cvd_sweep": -1155746025.095,
+    "divergence": false,
+    "after_minutes": 0,
+    "after_move": null,
+    "red": null
+   },
+   "tv1m|usdt|s20": {
+    "method": "tv1m",
+    "unit": "usdt",
+    "anchor": "s20",
+    "cvd_swing": -895783245.21,
+    "cvd_sweep": -906736547.808,
+    "divergence": false,
+    "after_minutes": 0,
+    "after_move": null,
+    "red": null
+   },
+   "tv1m|usdt|ny1330": {
+    "method": "tv1m",
+    "unit": "usdt",
+    "anchor": "ny1330",
+    "cvd_swing": -1497382067.819,
+    "cvd_sweep": -1508335370.418,
+    "divergence": false,
+    "after_minutes": 0,
+    "after_move": null,
+    "red": null
+   },
+   "tv1m|usdt|w6h": {
+    "method": "tv1m",
+    "unit": "usdt",
+    "anchor": "w6h",
+    "cvd_swing": -585467406.567,
+    "cvd_sweep": -596420709.166,
+    "divergence": false,
+    "after_minutes": 0,
+    "after_move": null,
+    "red": null
+   }
+  },
+  "agree": {
+   "aggressor|btc|utc_day": null,
+   "aggressor|btc|s20": null,
+   "aggressor|btc|ny1330": null,
+   "aggressor|btc|w6h": null,
+   "tv1m|btc|utc_day": null,
+   "tv1m|btc|s20": null,
+   "tv1m|btc|ny1330": null,
+   "tv1m|btc|w6h": null,
+   "aggressor|usdt|utc_day": null,
+   "aggressor|usdt|s20": null,
+   "aggressor|usdt|ny1330": null,
+   "aggressor|usdt|w6h": null,
+   "tv1m|usdt|utc_day": null,
+   "tv1m|usdt|s20": null,
+   "tv1m|usdt|ny1330": null,
+   "tv1m|usdt|w6h": null
+  },
+  "meta": {
+   "bars_from": "2026-12-03 13:30",
+   "bars_to": "2026-12-04 11:30",
+   "s1_from": "2026-12-04 10:44",
+   "taker_filled_from_1s": 0,
+   "s1_to": "2026-12-04 12:14",
+   "seconds": 0,
+   "s1_note": "1s fetch over 10 min: TV 1s skipped",
+   "swing": "2026-12-04 11:20",
+   "sweep": "2026-12-04 11:29"
+  },
+  "chart": "charts/call-5-cvd.png"
+ },
+ "profiles": {
+  "drawn_vah": null,
+  "tolerance": 20.0,
+  "by_anchor": {
+   "s20": {
+    "anchor_ts": "2026-12-03 20:00",
+    "minutes": 930,
+    "vah": 53180.0,
+    "poc": 51455.0,
+    "val": 50670.0,
+    "vah_zone_atr": 1.77,
+    "poc_zone_atr": 0.3,
+    "val_zone_atr": 0.24,
+    "vah_vs_drawn": null,
+    "vah_vs_drawn_atr": null,
+    "vah_matches_drawn": null
+   },
+   "utc_day": {
+    "anchor_ts": "2026-12-04 00:00",
+    "minutes": 690,
+    "vah": 52630.0,
+    "poc": 51445.0,
+    "val": 50700.0,
+    "vah_zone_atr": 1.3,
+    "poc_zone_atr": 0.29,
+    "val_zone_atr": 0.21,
+    "vah_vs_drawn": null,
+    "vah_vs_drawn_atr": null,
+    "vah_matches_drawn": null
+   },
+   "ny1330": {
+    "anchor_ts": "2026-12-03 13:30",
+    "minutes": 1320,
+    "vah": 53560.0,
+    "poc": 51715.0,
+    "val": 50950.0,
+    "vah_zone_atr": 2.09,
+    "poc_zone_atr": 0.52,
+    "val_zone_atr": 0.0,
+    "vah_vs_drawn": null,
+    "vah_vs_drawn_atr": null,
+    "vah_matches_drawn": null
+   },
+   "s22": {
+    "anchor_ts": "2026-12-03 22:00",
+    "minutes": 810,
+    "vah": 52630.0,
+    "poc": 51445.0,
+    "val": 50500.0,
+    "vah_zone_atr": 1.3,
+    "poc_zone_atr": 0.29,
+    "val_zone_atr": 0.38,
+    "vah_vs_drawn": null,
+    "vah_vs_drawn_atr": null,
+    "vah_matches_drawn": null
+   },
+   "roll24": {
+    "anchor_ts": "2026-12-03 11:30",
+    "minutes": 1440,
+    "vah": 53270.0,
+    "poc": 51965.0,
+    "val": 50980.0,
+    "vah_zone_atr": 1.85,
+    "poc_zone_atr": 0.74,
+    "val_zone_atr": 0.0,
+    "vah_vs_drawn": null,
+    "vah_vs_drawn_atr": null,
+    "vah_matches_drawn": null
+   }
+  }
+ },
+ "bubbles": {
+  "rows": [],
+  "notes": [],
+  "step": 25.0,
+  "window": [
+   "2026-12-04 10:30",
+   "2026-12-04 12:00"
+  ],
+  "threshold": {
+   "2026-12-04": 424.95286999999996
+  },
+  "quantile": 0.995
+ },
+ "plan_after": null,
+ "variants": {
+  "e": [
+   {
+    "bar": "10:30",
+    "bias": false,
+    "premium": true,
+    "poi": false,
+    "sfp": false,
+    "outcome": null,
+    "pois": "",
+    "div": null,
+    "mss_ts": null
+   },
+   {
+    "bar": "10:45",
+    "bias": false,
+    "premium": true,
+    "poi": false,
+    "sfp": false,
+    "outcome": null,
+    "pois": "",
+    "div": null,
+    "mss_ts": null
+   },
+   {
+    "bar": "11:00",
+    "bias": false,
+    "premium": true,
+    "poi": false,
+    "sfp": false,
+    "outcome": null,
+    "pois": "",
+    "div": null,
+    "mss_ts": null
+   },
+   {
+    "bar": "11:15",
+    "bias": false,
+    "premium": true,
+    "poi": true,
+    "sfp": false,
+    "outcome": null,
+    "pois": "zone_30m:50855.5/50381.3",
+    "div": null,
+    "mss_ts": null
+   },
+   {
+    "bar": "11:30",
+    "bias": false,
+    "premium": true,
+    "poi": true,
+    "sfp": false,
+    "outcome": null,
+    "pois": "zone_30m:50855.5/50381.3",
+    "div": null,
+    "mss_ts": null
+   }
+  ],
+  "f": [
+   {
+    "bar": "10:30",
+    "bias": false,
+    "premium": true,
+    "poi": false,
+    "sfp": false,
+    "outcome": null,
+    "pois": "",
+    "div": null,
+    "mss_ts": null
+   },
+   {
+    "bar": "10:45",
+    "bias": false,
+    "premium": true,
+    "poi": false,
+    "sfp": false,
+    "outcome": null,
+    "pois": "",
+    "div": null,
+    "mss_ts": null
+   },
+   {
+    "bar": "11:00",
+    "bias": false,
+    "premium": true,
+    "poi": false,
+    "sfp": false,
+    "outcome": null,
+    "pois": "",
+    "div": null,
+    "mss_ts": null
+   },
+   {
+    "bar": "11:15",
+    "bias": false,
+    "premium": true,
+    "poi": true,
+    "sfp": false,
+    "outcome": null,
+    "pois": "zone_30m:50855.5/50381.3",
+    "div": null,
+    "mss_ts": null
+   },
+   {
+    "bar": "11:30",
+    "bias": false,
+    "premium": true,
+    "poi": true,
+    "sfp": false,
+    "outcome": null,
+    "pois": "zone_30m:50855.5/50381.3",
+    "div": null,
+    "mss_ts": null
+   }
+  ],
+  "g": [
+   {
+    "sweep": "10:35",
+    "swing": 51438.3,
+    "first_fail": "bias",
+    "fails": [
+     "bias",
+     "profile",
+     "poi_vah",
+     "inside_poi",
+     "shift",
+     "divergence"
+    ],
+    "outcome": null,
+    "fill": null
+   },
+   {
+    "sweep": "10:51",
+    "swing": 51331.2,
+    "first_fail": "bias",
+    "fails": [
+     "bias",
+     "profile",
+     "poi_vah",
+     "inside_poi",
+     "shift",
+     "divergence"
+    ],
+    "outcome": null,
+    "fill": null
+   },
+   {
+    "sweep": "11:05",
+    "swing": 51108.5,
+    "first_fail": "bias",
+    "fails": [
+     "bias",
+     "profile",
+     "inside_poi",
+     "divergence"
+    ],
+    "outcome": null,
+    "fill": "11:13"
+   },
+   {
+    "sweep": "11:26",
+    "swing": 51071.8,
+    "first_fail": "bias",
+    "fails": [
+     "bias",
+     "profile",
+     "inside_poi",
+     "shift",
+     "divergence"
+    ],
+    "outcome": null,
+    "fill": null
+   }
+  ]
+ },
+ "outcome_after": {
+  "status": "open",
+  "fill": "2026-12-04 11:31",
+  "mae_r": 0.335,
+  "mfe_r": 10.324,
+  "tp_hit": false,
+  "be_touch_after_1r": true
+ },
+ "data_end": "2026-12-04 13:42"
+}

@@ -149,6 +149,14 @@ def cycle(cfg: AppConfig, data_dir: Path, db: ShadowDb, candles: Candles,
                     log.exception("bubbles log %s", s)
     if div_due:
         _div_hour["h"] = end // HOUR
+    try:  # D-076: shadow exit comparison of every paper trade (research only)
+        from flowlevels.shadow import exits
+
+        er = exits.compute(cfg, data_dir / "paper" / "paper.sqlite", candles, now_ms())
+        db.upsert("exit_shadow", exits.KEY, er)
+        out["exit_shadow"] = len(er)
+    except Exception:
+        log.exception("exit shadow")
     db.set_meta("last_cycle_ms", str(now_ms()))
     log.info("shadow cycle %.1fs %s", time.perf_counter() - t0, out)
     return out

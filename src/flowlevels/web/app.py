@@ -20,6 +20,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
+import polars as pl
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -372,6 +373,23 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
 
     app = FastAPI(title="flowlevels paper", docs_url=None, redoc_url=None, lifespan=lifespan)
 
+    def eff_stop(s: Store, t: dict[str, Any]) -> dict[str, Any] | None:
+        """D-076 (display only): the stop in force now, from the engine's 1m candles."""
+        from flowlevels.paper import position
+
+        anchor = verify.anchor_of(s)
+        if anchor is None:
+            return None
+        try:
+            df, _ = candles.get(str(t["symbol"]), anchor)
+            m = df.filter(pl.col("minute_ts") >= int(t["entry_ts"]))
+            if t.get("last_ts") is not None:  # the ledger's last minute: card and stop agree
+                m = m.filter(pl.col("minute_ts") <= int(t["last_ts"]))
+            return position.effective_stop_df(cfg, t, m)
+        except Exception as exc:
+            log.warning("effective stop %s: %s", t.get("id"), type(exc).__name__)
+            return None
+
     def store() -> Store:
         s = db.get()
         if s is None:
@@ -541,6 +559,7 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
                 "entry": t["entry"], "stop": t["stop"], "tp1": t["tp1"], "tp2": t["tp2"],
                 "tp1_hit": bool(t["tp1_hit"]), "exit2": notify.exit2(t),
                 "color": vmap.get(t["variant"], {}).get("color"), "net_r": t["net_r"],
+                "eff": eff_stop(s, t),
             }
             for t in trades
             if t["status"] == "open"
@@ -651,7 +670,8 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
         vmap = {v["id"]: v for v in variants(s)}
         out = []
         for t in s.open_trades():
-            out.append({**_trade_row(t), "color": vmap.get(t["variant"], {}).get("color")})
+            out.append({**_trade_row(t), "color": vmap.get(t["variant"], {}).get("color"),
+                        "eff": eff_stop(s, t)})  # fmt: skip
         return _j({"positions": out, "variants": list(vmap.values())})
 
     @app.get("/api/trades")
@@ -788,6 +808,39 @@ def create_app(cfg: AppConfig, db_path: Path, data_dir: Path, demo: bool = False
             r["color"] = VARIANT_COLORS.get(r["variant"], "#cbd5e1")
         weeks = sorted({w["week"] for r in rows for w in r["stats"]["weekly"]}, reverse=True)
         return _j({"ledgers": rows, "weeks": weeks})
+
+    @app.get("/api/exits")
+    def exit_shadow() -> JSONResponse:
+        """Shadow exit comparison E0-E7 per variant (D-076, research only; shadow database)."""
+        from flowlevels.shadow import exits
+        from flowlevels.shadow.log import ShadowDb
+
+        s = store()
+        vers = s.versions()
+        path = data_dir / "shadow" / "shadow.sqlite"
+        rows: list[dict[str, Any]] = []
+        err = None
+        try:
+            sdb = ShadowDb(path, readonly=True)
+            try:
+                rows = sdb.rows("SELECT * FROM exit_shadow")
+            finally:
+                sdb.close()
+        except Exception as exc:  # table not there yet (shadow service not restarted)
+            err = type(exc).__name__
+        active = {(v["variant"], v["version"]) for v in vers}
+        rows = [r for r in rows if (r["variant"], r["version"]) in active]
+        st = exits.stats(rows)
+        out = []
+        for v in vers:
+            ms = st.get(v["variant"]) or {k: {"n": 0, "open": 0, "win_rate": None, "mean_r": None,
+                                              "median_r": None, "total_r": 0.0, "max_dd_r": 0.0}
+                                          for k in exits.METHODS}  # fmt: skip
+            out.append({"variant": v["variant"], "key": v["key"], "label": label_of(v["variant"]),
+                        "color": VARIANT_COLORS.get(v["variant"], "#cbd5e1"), "methods": ms,
+                        "own": exits.own_of_key(v["key"])})  # fmt: skip
+        upd = max((int(r["updated_ts"]) for r in rows), default=None)
+        return _j({"variants": out, "names": exits.NAMES, "updated_ts": upd, "error": err})
 
     @app.get("/api/compare")
     def compare() -> JSONResponse:

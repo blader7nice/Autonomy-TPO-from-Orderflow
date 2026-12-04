@@ -130,7 +130,7 @@ def test_engine_matches_research_and_survives_restart(tmp_path: Path) -> None:
         assert json.loads(t["chart_json"])["bars"]
     # every trade in exactly one entry message and its close in exactly one exit message,
     # despite the restart (messages group the variants of one setup / one bar)
-    nots = eng.store.rows("SELECT kind, dedupe, status FROM notifications")
+    nots = eng.store.rows("SELECT kind, dedupe, status, text FROM notifications")
     in_entry = [
         (v.split(":")[0], int(n["dedupe"].split(":")[2]))
         for n in nots
@@ -148,6 +148,11 @@ def test_engine_matches_research_and_survives_restart(tmp_path: Path) -> None:
     assert sorted(closes) == sorted(
         (t["variant"], str(t["entry_ts"])) for t in got if t["status"] == "closed"
     )
+    # D-076: at most one "trail locks a profit" message per trade, only for trail variants
+    trails = [n for n in nots if n["kind"] == "trail"]
+    assert len({n["dedupe"] for n in trails}) == len(trails)
+    assert all("trail zabezpiecza już zysk" in n["text"] and n["dedupe"].startswith("trail:")
+               for n in trails)  # fmt: skip
     assert all(n["status"] == "disabled" for n in nots)
     assert not eng.store.rows("SELECT * FROM events WHERE kind='divergence'")
     assert eng.store.rows("SELECT count(*) AS n FROM signals")[0]["n"] >= len(got)

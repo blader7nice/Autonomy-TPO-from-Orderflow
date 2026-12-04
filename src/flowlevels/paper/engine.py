@@ -32,7 +32,7 @@ from typing import Any
 import polars as pl
 
 from flowlevels.config import AppConfig, PaperVariant, config_hash, git_commit
-from flowlevels.paper import charts, notify, tgcharts
+from flowlevels.paper import charts, notify, position, tgcharts
 from flowlevels.paper.feed import MIN, Fetch, KlineFeed
 from flowlevels.paper.stats import iso_week, variant_stats
 from flowlevels.paper.store import Store, now_ms
@@ -432,6 +432,8 @@ class Engine:
             elif old is not None:
                 rec["chart_png"] = old["chart_png"]
             rec["id"] = self.store.upsert_trade(rec)
+            if rec["status"] == "open":
+                self.trail_check(lg, rec, ctx)
             if old is None:
                 self.store.event(
                     "info",
@@ -452,6 +454,29 @@ class Engine:
                 )
         for old in existing.values():
             self.divergence(lg, s, old, "stored trade no longer produced by the rules")
+
+    def trail_check(self, lg: Ledger, rec: dict[str, Any], ctx: m5.Context) -> None:
+        """D-076 (display only): one Telegram message when a trailing stop (a, c) first moves
+        past the entry. Recomputed from the candles; never feeds back into the rules."""
+        if notify.exit2(rec) != "trail" or not rec["tp1_hit"]:
+            return
+        try:
+            p = ctx.path
+            eff = position.effective_stop(self.cfg, rec, p.ts, p.high, p.low)
+        except Exception as exc:  # a display helper must never stop the engine
+            log.warning("effective stop failed: %s", exc)
+            return
+        if not eff or eff["kind"] != "trail" or not eff["past_entry"]:
+            return
+        key = f"trail:{lg.variant.id}:{lg.version}:{rec['symbol']}:{rec['entry_ts']}"
+        if self.store.notify("trail", notify.trail_locked(rec, eff["locked_r"]), dedupe=key,
+                             enabled=self.tg.enabled):  # fmt: skip
+            self.store.event(
+                "info", "trail_locked",
+                f"{lg.variant.id} {rec['symbol']} trail {eff['stop_now']:g} locks "
+                f"{eff['locked_r']:+.2f}R",
+                str(rec["symbol"]),
+            )  # fmt: skip
 
     def emit(self, s: str) -> None:
         """Telegram for this minute's events of one symbol, grouped: one message per setup
@@ -662,6 +687,14 @@ class Engine:
             extra += table_lines(variant_table(self.store, self.cfg))
         except Exception as exc:
             log.warning("call match rate failed: %s", exc)
+        try:  # D-076: shadow exit comparison, best method vs the actual exit (research only)
+            from flowlevels.shadow import exits
+
+            lines = exits.weekly_lines(self.data_dir, self.store)
+            if lines:
+                extra += ["Porównanie wyjść (shadow, nie zmienia reguł):", *lines]
+        except Exception as exc:
+            log.warning("exit shadow summary failed: %s", exc)
         self.store.notify(
             "weekly",
             notify.weekly_text(week, rows, self.link, extra=extra),

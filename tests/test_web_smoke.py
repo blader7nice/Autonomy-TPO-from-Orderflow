@@ -558,3 +558,79 @@ def test_toggle_row_groups(server: tuple[str, Path], sym: str, tf: str) -> None:
     assert got["mobile"]["wraps"] == "nowrap" and got["mobile"]["scroll"], got["mobile"]
     on = [c["key"] for x in got["htf_on"]["groups"] if x["g"] == "ovl" for c in x["chips"]]
     assert "htfl" in on, on
+
+
+ZONE_CHECK = """async () => {
+  const m = await import('/static/charts.js');
+  const poi = (kind, dir, near, far) => ({ kind, dir, near, far, from: 1, to: 9e9,
+                                           state: 'fresh' });
+  const pois = [poi('zone_30m', -1, 101, 102), poi('zone_1h', -1, 101.5, 103),
+                poi('zone_1h', -1, 110, 111), poi('zone_1h', -1, 120, 121),
+                poi('zone_1h', 1, 99, 98), poi('zone_1h', 1, 90, 89),
+                poi('zone_30m', 1, 97, 96), poi('day_vah', -1, 105, 105),
+                poi('zone_1h', -1, 103.5, 104.5)];
+  const htf = [{ tf: '4h', dir: -1, low: 102.5, high: 104, created: 3, status: 'fresh' },
+               { tf: '1d', dir: -1, low: 130, high: 132, created: 4, status: 'fresh' },
+               { tf: '4h', dir: 1, low: 80, high: 81, created: 5, status: 'tested' }];
+  const tfs = (zs) => [...new Set(zs.map((z) => z.tf))].sort().join(',');
+  const z1h = m.chartZones(pois, htf, '1h', 100, false);
+  const z4h = m.chartZones(pois, htf, '4h', 100, false);
+  const z1m = m.chartZones(pois, htf, '1m', 100, false);
+  const zall = m.chartZones(pois, htf, '1m', 100, true);
+  const g1h = m.mergeZones(z1h, 0);
+  const merged = g1h.find((g) => g.zones.length === 3);
+  const one = m.mergeZones(m.chartZones(pois, [], '30m', 100, false), 0)
+    .find((g) => g.zones.length === 1 && g.zones[0].tf === '30m' && g.dir > 0);
+  return { t1h: tfs(z1h), t4h: tfs(z4h), t1m: tfs(z1m),
+    n1m1h: z1m.filter((z) => z.tf === '1h').length,
+    near1h: z1m.filter((z) => z.tf === '1h').map((z) => z.low).sort((a, b) => a - b),
+    nall: zall.length, label: merged ? m.htfGroupBand(merged, 0).label : null,
+    oneIsPoi: one ? m.htfGroupBand(one, 0).label === m.poiBand(one.zones[0].src, 0).label : false,
+    filt1m: m.zoneFilterText('1m'), filt1h: m.zoneFilterText('1h'),
+    capped: m.pickHtf(m.mergeZones(zall, 0), 100, false).shown.length };
+}"""
+
+
+@needs_browser
+def test_zones_filtered_by_chart_timeframe(server: tuple[str, Path]) -> None:
+    """D-076: a chart shows only the zones of its timeframe set (1m / 5m: 30M + the nearest
+    1H above and below; 15m / 30m: 30M + 1H; 1h: 1H + 4H; 4h: 4H + D); same-side overlapping
+    zones merge into one band "▼ SHORT · 1H+4H · połączone ×3"; at most 3 above / 3 below; a
+    lone 30M / 1H zone keeps the POI look; "Fresh POIs" names the filter, and "pokaż
+    wszystkie" switches the remembered "wszystkie strefy" toggle on."""
+    from playwright.sync_api import sync_playwright
+
+    url, _ = server
+    with sync_playwright() as pw:
+        br = pw.chromium.launch(args=["--disable-gpu"])
+        ctx = br.new_context(viewport={"width": 1440, "height": 900})
+        ctx.add_init_script(
+            "localStorage.setItem('symbol','BTCUSDT');localStorage.setItem('tf','1h');"
+            "localStorage.setItem('view','pelny');localStorage.removeItem('allHtf')"
+        )
+        page = ctx.new_page()
+        errs: list[str] = []
+        page.on("pageerror", lambda e: errs.append(str(e)))
+        page.goto(f"{url}/#/chart")
+        page.wait_for_selector("#allhtf")
+        page.wait_for_timeout(1500)
+        r = page.evaluate(ZONE_CHECK)
+        chip = page.inner_text("#allhtf")
+        f0 = page.inner_text("#side .zfilter")
+        page.click("#zall")
+        page.wait_for_timeout(500)
+        f1 = page.inner_text("#side .zfilter")
+        on = page.evaluate("() => [document.querySelector('#allhtf').getAttribute('aria-pressed'),"
+                           " localStorage.getItem('allHtf')]")  # fmt: skip
+        br.close()
+    assert errs == []
+    assert r["t1h"] == "1h,4h" and r["t4h"] == "1d,4h" and r["t1m"] == "1h,30m"
+    assert r["n1m1h"] == 2 and r["near1h"] == [98, 101.5]  # nearest 1H below and above only
+    assert r["nall"] == 10  # every POI zone + fresh HTF zone; level POIs and used zones out
+    assert r["label"] == "▼ SHORT · 1H+4H · połączone ×3"
+    assert r["oneIsPoi"] is True
+    assert r["filt1h"] == "1H + 4H" and r["filt1m"].startswith("30M + najbliższa 1H")
+    assert r["capped"] <= 6
+    assert chip.replace("✓", "").strip() == "wszystkie strefy"
+    assert f0.startswith("filtr: 1H + 4H") and "pokaż wszystkie" in f0
+    assert f1.startswith("wszystkie interwały") and on == ["true", "1"]

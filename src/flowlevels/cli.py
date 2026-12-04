@@ -1524,6 +1524,33 @@ def _cmd_bubbles(args: argparse.Namespace) -> int:
     return 0
 
 
+def _r6(y: float | None) -> str:
+    return "     –" if y is None else f"{y:+6.2f}"
+
+
+def _cmd_exits(args: argparse.Namespace) -> int:
+    """Shadow exit comparison (D-076, research only): E0-E7 of every paper trade into the
+    shadow table exit_shadow, then the per-variant table (N = closed)."""
+    from flowlevels.paper.verify import Candles
+    from flowlevels.shadow import exits
+    from flowlevels.shadow.log import ShadowDb, now_ms
+
+    settings, cfg = _setup()
+    db = ShadowDb(settings.data_dir / "shadow" / "shadow.sqlite")
+    rows = exits.compute(cfg, settings.data_dir / "paper" / "paper.sqlite",
+                         Candles(settings.data_dir, None), now_ms())  # fmt: skip
+    db.upsert("exit_shadow", exits.KEY, rows)
+    print(f"{len(rows)} rows ({len({r['trade_id'] for r in rows})} trades)", flush=True)
+    for v, ms in exits.stats(rows).items():
+        print(f"\nvariant {v}\n{'':3}{'N':>3} {'open':>4} {'win':>5} {'mean':>6} {'median':>6} "
+              f"{'total':>6} {'maxDD':>6}")  # fmt: skip
+        for k, x in ms.items():
+            wr = "    –" if x["win_rate"] is None else f"{100 * x['win_rate']:4.0f}%"
+            print(f"{k:<3}{x['n']:>3} {x['open']:>4} {wr} {_r6(x['mean_r'])} {_r6(x['median_r'])} "
+                  f"{_r6(x['total_r'])} {_r6(-x['max_dd_r'] if x['max_dd_r'] else 0.0)}")  # fmt: skip
+    return 0
+
+
 def _cmd_divergences(args: argparse.Namespace) -> int:
     """Divergence shadow log (D-072): recompute every event since shadow.log_start into
     divergence_events (the shadow service does this every cycle) and/or write the report."""
@@ -1824,6 +1851,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("action", choices=["backfill", "log"])
     p.add_argument("--days", type=int, default=9)
     p.add_argument("--symbols", nargs="+", default=None)
+    add("exits", _cmd_exits, "Shadow exit comparison E0-E7 of every paper trade (D-076)")
     p = add("divergences", _cmd_divergences, "Divergence shadow log + report (D-072)")
     p.add_argument("--symbols", nargs="+", default=None)
     p.add_argument(

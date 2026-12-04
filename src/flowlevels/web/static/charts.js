@@ -340,19 +340,89 @@ export function htfTfs(zones) {
   return [["D", n("1d")], ["4H", n("4h")]].filter(([, k]) => k).map(([t, k]) => (k > 1 ? `${t} ×${k}` : t)).join(" + ");
 }
 
-// A displayed HTF band: D styling (stronger fill, 2px border) when it holds a daily zone,
-// else 4H (lighter fill, 1px border); drawn from its oldest zone to the right edge, no label
-// inside the chart (the right-edge label names it).
+// A displayed zone band (D-065, D-076). With a 4H / D zone: D styling (stronger fill, 2px
+// border) when it holds a daily zone, else 4H (lighter fill, 1px border), outlined. Only 30M /
+// 1H zones: the H1 / M30 POI look (a lone zone is drawn exactly as `poiBand`). Drawn from its
+// oldest zone to the right edge; tag "▼ SHORT · 1H+4H · połączone ×3".
 export function htfGroupBand(g, bias = 0) {
-  const long = g.dir > 0, k = g.d ? "d" : "4h", against = bias !== 0 && g.dir !== bias;
   const n = g.zones.length;
-  return {
+  if (g.htf === false && n === 1 && g.zones[0].src) return { ...poiBand(g.zones[0].src, bias), tip: true, hgroup: g };
+  const long = g.dir > 0, k = g.d ? "d" : "4h", against = bias !== 0 && g.dir !== bias;
+  const one = n === 1 ? g.zones[0] : null;
+  const state = n > 1 ? `połączone ×${n}` : one && one.state === "testing" ? "testowana" : "świeża";
+  const base = {
     top: g.high, bottom: g.low, from: Math.floor(g.created / 1000), to: null, dir: g.dir,
-    fill: token(`--zone-htf-${k}-${long ? "long" : "short"}`), edge: token(`--zone-htf-${k}-${long ? "long" : "short"}-edge`),
     text: long ? token("--zone-long-text") : token("--zone-short-text"),
-    label: zoneTag(g.dir, htfTfs(g.zones), n > 1 ? `połączone ×${n}` : "świeża", against),
-    outline: true, lw: g.d ? 2 : 1, minPx: 4, hgroup: g, tip: true, alpha: against ? BIAS_DIM : 1,
+    label: zoneTag(g.dir, zoneTfText(g.zones), state, against),
+    hgroup: g, tip: true, alpha: against ? BIAS_DIM : 1,
   };
+  if (g.htf === false) return { ...base, fill: long ? token("--zone-long") : token("--zone-short"), edge: long ? token("--zone-long-edge") : token("--zone-short-edge") };
+  return { ...base, fill: token(`--zone-htf-${k}-${long ? "long" : "short"}`), edge: token(`--zone-htf-${k}-${long ? "long" : "short"}-edge`), outline: true, lw: g.d ? 2 : 1, minPx: 4 };
+}
+
+// ---------------------------------------------------------------- zones by chart timeframe (D-076)
+// Zone timeframes shown on each chart timeframe; on 1m / 5m also the nearest 1H zone above
+// and below the price. "wszystkie strefy" shows every timeframe.
+export const ZONE_TFS = { "1m": ["30m"], "5m": ["30m"], "15m": ["30m", "1h"], "30m": ["30m", "1h"], "1h": ["1h", "4h"], "4h": ["4h", "1d"] };
+export const ZONE_NEAR_1H = ["1m", "5m"];
+const Z_ORDER = ["30m", "1h", "4h", "1d"];
+const Z_LABEL = { "30m": "30M", "1h": "1H", "4h": "4H", "1d": "D" };
+export const zoneTfLabel = (tf) => Z_LABEL[tf] || String(tf).toUpperCase();
+// "1H+4H": the distinct timeframes of a merged band, shortest first
+export function zoneTfText(zones) {
+  return Z_ORDER.filter((tf) => zones.some((z) => z.tf === tf)).map(zoneTfLabel).join("+");
+}
+// The filter's note: "1H + 4H" (and "+ najbliższa 1H" on 1m / 5m)
+export function zoneFilterText(tf) {
+  const tfs = (ZONE_TFS[tf] || Z_ORDER).map(zoneTfLabel).join(" + ");
+  return ZONE_NEAR_1H.includes(tf) ? `${tfs} + najbliższa 1H nad / pod ceną` : tfs;
+}
+// a zone holding the price counts on its side: supply above, demand below
+const zAbove = (z, px) => z.low > px || (z.high >= px && z.dir < 0);
+// Candidate zones of a chart: H1 / M30 POI zones (fresh or in test) and fresh 4H / D zones,
+// filtered by the chart timeframe unless `all`.
+export function chartZones(pois, htfZones, tf, px, all = false) {
+  const zs = [];
+  for (const p of pois || []) {
+    if (!p.kind.startsWith("zone_")) continue;
+    zs.push({ tf: p.kind.slice(5), dir: p.dir, low: Math.min(p.near, p.far), high: Math.max(p.near, p.far), created: p.from * 1000, state: p.state, src: p });
+  }
+  for (const z of htfZones || []) {
+    if (z.status !== "fresh") continue;
+    zs.push({ tf: z.tf, dir: z.dir, low: z.low, high: z.high, created: z.created, state: "fresh", src: null, htfSrc: z });
+  }
+  if (all || !ZONE_TFS[tf]) return zs;
+  const ok = ZONE_TFS[tf];
+  const out = zs.filter((z) => ok.includes(z.tf));
+  if (ZONE_NEAR_1H.includes(tf) && px != null) {
+    const h1 = zs.filter((z) => z.tf === "1h");
+    const up = h1.filter((z) => zAbove(z, px)).sort((a, b) => a.low - b.low)[0];
+    const dn = h1.filter((z) => !zAbove(z, px)).sort((a, b) => b.high - a.high)[0];
+    for (const z of [up, dn]) if (z) out.push(z);
+  }
+  return out;
+}
+// Same-side zones merged into one band when they overlap or lie closer than `gap`.
+export function mergeZones(zones, gap) {
+  const out = [];
+  for (const dir of [-1, 1]) {
+    let cur = null;
+    for (const z of zones.filter((x) => x.dir === dir).sort((a, b) => a.low - b.low)) {
+      if (cur && (z.low <= cur.high || z.low - cur.high < gap)) {
+        cur.zones.push(z);
+        cur.high = Math.max(cur.high, z.high);
+        cur.created = Math.min(cur.created, z.created);
+      } else {
+        cur = { dir, low: z.low, high: z.high, created: z.created, zones: [z] };
+        out.push(cur);
+      }
+    }
+  }
+  for (const g of out) {
+    g.d = g.zones.some((z) => z.tf === "1d");
+    g.htf = g.zones.some((z) => z.tf === "4h" || z.tf === "1d");
+  }
+  return out;
 }
 
 // Shaded vertical bands over the whole pane (CVD data gaps, D-065): `ranges` in seconds,

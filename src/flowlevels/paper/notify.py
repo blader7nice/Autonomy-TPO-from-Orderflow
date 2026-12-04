@@ -212,7 +212,7 @@ def side_icon(d: int) -> str:
 def exit2(t: dict[str, Any]) -> str:
     """Second-half exit mode of the trade's variant: 'trail', 'lvl' or 'be' (variant e: TP2 or
     the 24 h time stop, stop at break-even after TP1)."""
-    if str(t.get("trigger")) in ("SFP", "SFP2"):
+    if str(t.get("trigger")) in ("SFP", "SFP2", "P1M"):  # e, f, g (g's config is `P9|g`)
         return "be"
     return str(t["config"]).split("|")[-1]
 
@@ -361,6 +361,14 @@ def exit_text(events: list[ExitEvent], link: str | None, note: str | None = None
     if a:
         lines.append(a)
     return "\n".join(lines)
+
+
+def trail_locked(t: dict[str, Any], locked_r: float) -> str:
+    """D-076: a trailing stop moved past the entry for the first time (one message per trade)."""
+    d = int(t["direction"])
+    return (f"{'🟢' if d > 0 else '🔴'} {html.escape(base(str(t['symbol'])))} "
+            f"{side(d).lower()} ({html.escape(str(t['variant']))}): trail zabezpiecza już zysk "
+            f"<b>{locked_r:+.2f}R</b>")  # fmt: skip
 
 
 def weekly_text(

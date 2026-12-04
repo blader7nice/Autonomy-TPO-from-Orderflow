@@ -1,6 +1,6 @@
 // Paper Terminal: single-page dashboard (no build step). Data from the read-only API; live
 // refresh when the WebSocket reports a database change.
-import { token, precision, baseChart, candles, emaSeries, Bands, poiBand, usedBand, htfBand, mergeHtf, pickHtf, htfTfs, htfGroupBand, VBands, fmtQty, priceLine, sparkline, PaneLabels, stepTo, valueAt, zoneTag, poiTf, labelSpace, Killzones, Bubbles, compactQty, TextMarks, Vrvp, HtfInset, htfStripSpec, htfStripWidth, untilText, Segments } from "./charts.js";
+import { token, precision, baseChart, candles, emaSeries, Bands, poiBand, usedBand, htfBand, pickHtf, htfGroupBand, chartZones, mergeZones, zoneTfText, zoneFilterText, VBands, fmtQty, priceLine, sparkline, PaneLabels, stepTo, valueAt, zoneTag, poiTf, labelSpace, Killzones, Bubbles, compactQty, TextMarks, Vrvp, HtfInset, htfStripSpec, htfStripWidth, untilText, Segments } from "./charts.js";
 
 // ------------------------------------------------------------------ icons
 const I = {
@@ -200,11 +200,15 @@ function pxRange(sym, lo, hi) {
   return `${fPx(sym, lo)}–${fPx(sym, hi)}`;
 }
 function zoneTip(sym, b) {
-  if (b.hgroup) {
+  if (b.hgroup) { // a zone band of the chart timeframe's filter (D-076): one zone or merged
     const g = b.hgroup, side = g.dir > 0 ? "popytu" : "podaży";
-    const rows = [...g.zones].sort((a, c) => c.high - a.high).map((z) => `<span class="num">${z.tf === "1d" ? "D" : "4H"} · ${fPx(sym, z.low)} – ${fPx(sym, z.high)}</span> · utworzona ${fTime(z.created)} UTC`).join("<br>");
-    const head = g.zones.length > 1 ? `Połączone strefy ${side} (${htfTfs(g.zones)})` : htfName(g.zones[0]);
-    return `<b>${head}</b><span class="st">świeża</span><br>${rows}<br><span class="muted">Aktywne do pierwszego dotknięcia. ${g.zones.length > 1 ? "Połączone: nachodzą na siebie lub odstęp < 0,25 × ATR(4h). " : ""}Tylko podgląd: żadna reguła wariantów a–e jej nie używa.</span>`;
+    const st = (z) => (z.state === "testing" ? "w teście" : "świeża");
+    const rows = [...g.zones].sort((a, c) => c.high - a.high).map((z) => `<span class="num">${zoneTfText([z])} · ${fPx(sym, z.low)} – ${fPx(sym, z.high)}</span> · ${st(z)} · utworzona ${fTime(z.created)} UTC`).join("<br>");
+    const one = g.zones.length === 1 ? g.zones[0] : null;
+    const head = one ? `Strefa ${side} ${zoneTfText([one])}` : `Połączone strefy ${side} (${zoneTfText(g.zones)}, ×${g.zones.length})`;
+    const onlyHtf = g.zones.every((z) => z.tf === "4h" || z.tf === "1d");
+    const why = one && one.src && one.state === "testing" ? "Pierwszy test w ostatnich 3 świecach 30m: okno potwierdzenia T2 trwa. " : one && one.src ? `Aktywny POI do ${fTime(one.src.to * 1000)} UTC. ` : onlyHtf ? "Aktywne do pierwszego dotknięcia. " : "";
+    return `<b>${head}</b><span class="st">${one ? st(one) : "połączone"}</span><br>${rows}<br><span class="muted">${why}${g.zones.length > 1 ? "Połączone: nachodzą na siebie (1h / 4h: lub odstęp < 0,25 × ATR(4h)). " : ""}${onlyHtf ? "Tylko podgląd: żadna reguła wariantów a–e jej nie używa." : ""}</span>`;
   }
   if (b.htf) {
     const z = b.htf;
@@ -333,7 +337,7 @@ const ChartPage = {
         <div class="chips sym" id="syms">${syms.map((s) => `<button class="chip${s === this.symbol ? " active" : ""}" data-s="${s}">${short(s)}</button>`).join("")}</div>
         <div class="seg" id="tfs">${TFS.map((t) => `<button class="${t === this.tf ? "active" : ""}" data-t="${t}"${FINE_TFS.includes(t) ? ` data-fine="1"${fineOk(this.symbol) ? "" : " hidden"}` : ""}>${t}</button>`).join("")}</div>
         <button class="chip toggle${this.used ? " active" : ""}" id="used" aria-pressed="${this.used}" title="Przetestowane i unieważnione strefy z ostatnich dni, wyblakłe; najedź lub dotknij, by zobaczyć powód"><span class="tick">${this.used ? "✓" : ""}</span>pokaż zużyte strefy</button>
-        <button class="chip toggle${this.allHtf ? " active" : ""}" id="allhtf" aria-pressed="${this.allHtf}" title="Domyślnie najbliższe świeże strefy 4H / D: maks. 3 nad i 3 pod ceną. Włączone: wszystkie świeże strefy HTF"><span class="tick">${this.allHtf ? "✓" : ""}</span>wszystkie strefy HTF</button>
+        <button class="chip toggle${this.allHtf ? " active" : ""}" id="allhtf" aria-pressed="${this.allHtf}" title="Domyślnie strefy pasujące do interwału wykresu (1m / 5m: 30M + najbliższa 1H, 15m / 30m: 30M + 1H, 1h: 1H + 4H, 4h: 4H + D), połączone i maks. 3 nad i 3 pod ceną. Włączone: strefy wszystkich interwałów, bez limitu"><span class="tick">${this.allHtf ? "✓" : ""}</span>wszystkie strefy</button>
         <div id="bias-badge">${skel(36, "132px")}</div>
       </div>
       <div class="tbar" id="indbar">
@@ -511,18 +515,22 @@ const ChartPage = {
     const reserve = () => Math.max(this.labels.drawnWidth ?? this.labels.maxWidth(), this.stripRoom()); // zone tags end left of the HTF strip
     if (this.mode === "prosty") { // the nearest zone above and below only (D-072)
       const near = [this.near?.up, this.near?.dn].filter(Boolean);
-      this.bands.set(near.map((z) => (z.kind === "poi" ? { ...poiBand(z.src, bias), tip: true } : htfGroupBand(z.src, bias))), times, reserve);
+      this.bands.set(near.map((g) => htfGroupBand(g, bias)), times, reserve);
       return;
     }
     // used zones (tested / invalidated): no label in the chart body (D-074); hover shows why
     const used = this.used ? this.usedZones().map((z) => ({ ...usedBand(z, bias), label: "" })) : [];
-    const live = d.overlay.pois.map((p) => ({ ...poiBand(p, bias), tip: true }));
+    // D-076: the zone bands are the timeframe-filtered, merged groups (htfPick); the level POIs
+    // (pd / pw VAH ...) are drawn as before
+    const live = d.overlay.pois.filter((p) => !p.kind.startsWith("zone_")).map((p) => ({ ...poiBand(p, bias), tip: true }));
     for (const b of used) b.tip = true;
     const usedHtf = this.used ? ((d.htf || {}).zones || []).filter((z) => z.status !== "fresh").map((z) => ({ ...htfBand(z, bias), label: "" })) : [];
-    const htf = (this.htfPick?.shown || []).map((g) => htfGroupBand(g, bias));
-    // HTF first (lowest), D over 4H; then used zones, then the live H1 / M30 POIs on top
+    const shown = this.htfPick?.shown || [];
+    const htf = shown.filter((g) => g.htf).map((g) => htfGroupBand(g, bias));
+    const pz = shown.filter((g) => !g.htf).map((g) => htfGroupBand(g, bias));
+    // HTF first (lowest), D over 4H; then used zones, then the H1 / M30 zones and levels on top
     htf.sort((a, b) => a.lw - b.lw);
-    this.bands.set([...usedHtf, ...htf, ...used, ...live], times, reserve);
+    this.bands.set([...usedHtf, ...htf, ...used, ...pz, ...live], times, reserve);
   },
   // Every text drawn on the price pane in the last paint (pills + primitives' labels), media px.
   labelBoxes() {
@@ -541,24 +549,12 @@ const ChartPage = {
     const pills = Math.min(this.labels.maxWidth(this.paneH()) + 26, 0.4 * W);
     return W - pills - htfStripWidth(htfStripSpec(W)) - 10 >= Math.max(0.4 * W, 160);
   },
-  // The nearest zone above and below the price (H1 / M30 POI zones and merged fresh HTF
-  // bands; a zone holding the price counts on its side: supply above, demand below).
+  // The nearest zone band above and below the price, from the chart timeframe's filtered and
+  // merged zones (D-076; a band holding the price counts on its side: supply above, demand below).
   nearestZones(px) {
-    const d = this.data, out = [];
-    for (const p of d.overlay.pois) {
-      if (!p.kind.startsWith("zone_")) continue;
-      out.push({ kind: "poi", src: p, dir: p.dir, lo: Math.min(p.near, p.far), hi: Math.max(p.near, p.far), tf: poiTf(p.kind) });
-    }
-    const h = d.htf || {};
-    for (const g of mergeHtf((h.zones || []).filter((x) => x.status === "fresh"), h.atr4h ? 0.25 * h.atr4h : 0)) {
-      out.push({ kind: "htf", src: g, dir: g.dir, lo: g.low, hi: g.high, tf: htfTfs(g.zones) });
-    }
-    const above = (z) => z.lo > px || (z.hi >= px && z.dir < 0);
-    const up = out.filter(above).sort((a, b) => a.lo - b.lo)[0] || null;
-    const dn = out.filter((z) => !above(z)).sort((a, b) => b.hi - a.hi)[0] || null;
-    return { up, dn };
+    const p = this.pickHtfBands(px);
+    return { up: p.up, dn: p.dn };
   },
-  // ---------------------------------------------------------------- his indicators (D-072)
   async refreshOverlays() {
     const sym = this.symbol, tf = this.tf;
     const start = this.data && this.data.off ? `?start=${this.data.bars[0][0]}` : "";
@@ -899,6 +895,8 @@ const ChartPage = {
       };
       add(p.entry, "entry", token("--text"), 0);
       add(p.stop, "stop", token("--red"), 0);
+      // D-076: the stop in force now (trail / break-even), dashed, when it moved
+      if (p.eff && p.eff.kind !== "initial") add(p.eff.stop_now, p.eff.kind === "be" ? "BE stop" : "trail", token("--amber"), 2);
       if (!p.tp1_hit) add(p.tp1, "TP1", token("--green"), 0);
       if (p.tp2 != null && p.exit2 !== "trail") add(p.tp2, "TP2", token("--green"), 2);
     }
@@ -907,12 +905,12 @@ const ChartPage = {
     this.near = lb ? this.nearestZones(lb[4]) : { up: null, dn: null };
     const zfmt = (its, clampDir) => {
       const z = its[0].z;
-      return `${clampDir < 0 ? "↑ " : clampDir > 0 ? "↓ " : ""}${z.dir > 0 ? "▲" : "▼"} ${z.tf} ${pxRange(sym, z.lo, z.hi)}`; // the band's own tag says the rest
+      return `${clampDir < 0 ? "↑ " : clampDir > 0 ? "↓ " : ""}${z.dir > 0 ? "▲" : "▼"} ${zoneTfText(z.zones)} ${pxRange(sym, z.low, z.high)}`; // the band's own tag says the rest
     };
     if (prosty) { // the nearest zone above and below the price, with its direction
       for (const z of [this.near.up, this.near.dn].filter(Boolean)) {
         const side = z.dir > 0 ? "long" : "short";
-        items.push({ price: (z.lo + z.hi) / 2, span: [z.lo, z.hi], z, fmt: zfmt, name: "", text: "", bg: token("--surface-3"), fg: token(`--zone-${side}-text`), lc: token(`--zone-${side}-edge`), clamp: true, prio: 1, group: "nz" + z.dir });
+        items.push({ price: (z.low + z.high) / 2, span: [z.low, z.high], z, fmt: zfmt, name: "", text: "", bg: token("--surface-3"), fg: token(`--zone-${side}-text`), lc: token(`--zone-${side}-edge`), clamp: true, prio: 1, group: "nz" + z.dir });
       }
     } else if (this.htfPick) {
       // one label per HTF band at the right edge; labels closer than 14 px merge ("▼ 4H ×2 ·
@@ -921,11 +919,11 @@ const ChartPage = {
         const zs = its.flatMap((i) => i.band.zones);
         const lo = Math.min(...its.map((i) => i.band.low)), hi = Math.max(...its.map((i) => i.band.high));
         const arrow = clampDir < 0 ? "↑ " : clampDir > 0 ? "↓ " : "";
-        return `${arrow}${its[0].band.dir > 0 ? "▲" : "▼"} ${htfTfs(zs)}${compact && !clampDir ? "" : ` · ${pxRange(sym, lo, hi)}`}`;
+        return `${arrow}${its[0].band.dir > 0 ? "▲" : "▼"} ${zoneTfText(zs)}${compact && !clampDir ? "" : ` · ${pxRange(sym, lo, hi)}`}`;
       };
       for (const g of this.htfPick.shown) {
         const k = g.d ? "d" : "4h", side = g.dir > 0 ? "long" : "short";
-        items.push({ price: (g.low + g.high) / 2, span: [g.low, g.high], band: g, fmt, name: "", text: "", bg: token("--surface-3"), fg: token(`--zone-${side}-text`), lc: token(`--zone-htf-${k}-${side}-edge`), clamp: g === this.htfPick.up || g === this.htfPick.dn, prio: 1, group: "htf" + g.dir, mergePx: 14 });
+        items.push({ price: (g.low + g.high) / 2, span: [g.low, g.high], band: g, fmt, name: "", text: "", bg: token("--surface-3"), fg: token(`--zone-${side}-text`), lc: token(g.htf ? `--zone-htf-${k}-${side}-edge` : `--zone-${side}-edge`), clamp: g === this.htfPick.up || g === this.htfPick.dn, prio: 1, group: "htf" + g.dir, mergePx: 14 });
       }
     }
     if (lb) items.push({ price: lb[4], name: "", text: fPx(sym, lb[4]), bg: token("--text"), fg: token("--bg"), prio: 9, price_always: true }); // neutral: candle direction is not a meaning (D-066)
@@ -1064,10 +1062,14 @@ const ChartPage = {
   // Fresh HTF zones as displayed bands (D-065): merged per side when they overlap or lie
   // closer than 0.25 x ATR(4h); the nearest 3 above and 3 below the price unless "wszystkie
   // strefy HTF" is on.
+  // D-076: zones of the chart timeframe only (ZONE_TFS) unless "wszystkie strefy"; same-side
+  // zones merged when they overlap (on 1h / 4h and with all timeframes also when closer than
+  // 0.25 x ATR(4h), as the D-065 HTF bands); the nearest 3 above and 3 below unless all.
   pickHtfBands(px) {
-    const h = this.data?.htf || {};
-    const z = (h.zones || []).filter((x) => x.status === "fresh");
-    const groups = mergeHtf(z, h.atr4h ? 0.25 * h.atr4h : 0);
+    const d = this.data || {}, h = d.htf || {};
+    const zs = chartZones((d.overlay || {}).pois, h.zones, this.tf, px, this.allHtf);
+    const wide = this.allHtf || this.tf === "1h" || this.tf === "4h";
+    const groups = mergeZones(zs, wide && h.atr4h ? 0.25 * h.atr4h : 0);
     return pickHtf(groups, px, this.allHtf);
   },
   // ---------------------------------------------------------------- CVD pane (D-058, D-065)
@@ -1408,10 +1410,16 @@ const ChartPage = {
       const against = bias !== 0 && dir !== bias;
       return `<div class="row poi-row${against ? " against" : ""}"${title ? ` title="${esc(title)}"` : ""}><div class="grow"><div class="ztag ${dir > 0 ? "long" : "short"}">${esc(zoneTag(dir, tf, state, against))}</div><div class="num muted px">${px}</div></div>${extra}</div>`;
     };
-    const pois = ov.pois.length
-      ? ov.pois.slice(0, 8).map((p) => tagRow(p.dir, poiTf(p.kind), p.state === "testing" ? "testowana" : "świeża", `${fPx(this.symbol, p.near)}${p.near !== p.far ? " – " + fPx(this.symbol, p.far) : ""}`)).join("")
-      : empty("No fresh POI", "All POIs in range have had their first test.", true);
     const lastPx = d.bars.length ? d.bars[d.bars.length - 1][4] : null;
+    // D-076: the same zone bands as the chart (filtered by the chart timeframe, merged, max 3
+    // above / 3 below unless "wszystkie strefy"), nearest first; then the level POIs
+    const gd = (g) => (lastPx == null ? 0 : g.low > lastPx ? g.low - lastPx : g.high < lastPx ? lastPx - g.high : 0);
+    const groups = (this.htfPick?.shown || []).slice().sort((a, b2) => gd(a) - gd(b2));
+    const gState = (g) => (g.zones.length > 1 ? `połączone ×${g.zones.length}` : g.zones[0].state === "testing" ? "testowana" : "świeża");
+    const gRows = groups.map((g) => tagRow(g.dir, zoneTfText(g.zones), gState(g), `${fPx(this.symbol, g.low)} – ${fPx(this.symbol, g.high)}`, `<span class="right num muted">${lastPx ? (gd(g) === 0 ? "w strefie" : (g.low > lastPx ? "+" : MINUS) + ((100 * gd(g)) / lastPx).toFixed(1) + "%") : ""}</span>`));
+    const lvRows = ov.pois.filter((p) => !p.kind.startsWith("zone_")).map((p) => tagRow(p.dir, poiTf(p.kind), p.state === "testing" ? "testowana" : "świeża", fPx(this.symbol, p.near)));
+    const pois = gRows.length + lvRows.length ? [...gRows, ...lvRows].slice(0, 10).join("") : empty("No fresh POI", "Brak świeżych stref tego interwału.", true);
+    const zf = this.allHtf ? `wszystkie interwały · <a href="#" id="zall">pokaż filtrowane</a>` : `filtr: ${esc(zoneFilterText(this.tf))} · <a href="#" id="zall">pokaż wszystkie</a>`;
     const hz = ((d.htf || {}).zones || []).filter((z) => z.status === "fresh");
     const dist = (z) => (lastPx == null ? 0 : z.low > lastPx ? z.low - lastPx : z.high < lastPx ? lastPx - z.high : 0);
     const hrows = hz.slice().sort((a, b2) => dist(a) - dist(b2)).slice(0, 8).map((z) => tagRow(z.dir, z.tf === "1d" ? "D" : "4H", "świeża", `${fPx(this.symbol, z.low)} – ${fPx(this.symbol, z.high)} · od ${fTime(z.created)}`, `<span class="right num muted">${lastPx ? (z.low > lastPx ? "+" : MINUS) + ((100 * dist(z)) / lastPx).toFixed(1) + "%" : ""}</span>`)).join("");
@@ -1433,7 +1441,8 @@ const ChartPage = {
     this.el.querySelector("#side").innerHTML = `
       <div class="card"><div class="card-head"><h3>Bias at the last close</h3></div><div class="rows">${checks || empty("Not enough data", "", true)}</div>${vals}</div>
       <div class="card"><div class="card-head"><h3>Open positions</h3><span class="spacer badge">${d.positions.length}</span></div><div class="rows">${pos}</div></div>
-      <div class="card"><div class="card-head"><h3>Fresh POIs</h3><span class="spacer muted" style="font-size:12px">nearest first</span></div><div class="rows">${pois}</div></div>${svpCard}${htfCard}${usedCard}`;
+      <div class="card"><div class="card-head"><h3>Fresh POIs</h3><span class="spacer muted zfilter" style="font-size:12px">${zf}</span></div><div class="rows">${pois}</div></div>${svpCard}${htfCard}${usedCard}`;
+    this.el.querySelector("#zall")?.addEventListener("click", (e) => { e.preventDefault(); this.el.querySelector("#allhtf")?.click(); });
     flash(this.el);
   },
   destroy() { clearInterval(this.tick); this.chart?.remove(); this.cvd?.remove(); this.mrg?.remove(); this.oiC?.remove(); this.rsiC?.remove(); this.chart = null; this.cvd = null; this.mrg = null; this.oiC = null; this.rsiC = null; this.cs = null;
@@ -1443,20 +1452,32 @@ const ChartPage = {
 
 // ------------------------------------------------------------------ positions page
 function rail(t) {
-  const d = t.direction, r = t.r_unit;
+  const d = t.direction, r = t.r_unit, e = t.eff;
   const R = (x) => (x == null ? null : (d * (x - t.entry)) / r);
   const tp1 = R(t.tp1), tp2 = t.exit2 !== "trail" ? R(t.tp2) : null, cur = R(t.last_px);
-  const hi = Math.max(tp1 || 1, tp2 || 0, cur || 0) * 1.08, lo = Math.min(-1, cur || 0) * 1.04;
+  // D-076: the stop in force now (trail / break-even) when it is no longer the initial stop
+  const eff = e && e.kind !== "initial" ? e.stop_r : null;
+  const hi = Math.max(tp1 || 1, tp2 || 0, cur || 0, eff || 0) * 1.08, lo = Math.min(-1, cur || 0) * 1.04;
   const pct = (x) => (100 * (x - lo)) / (hi - lo);
-  const mk = (x, col, lab) => (x == null ? "" : `<span class="mk" style="left:${pct(x)}%;background:${col}"><span>${lab}</span></span>`);
+  const mk = (x, col, lab, tip = "") => (x == null ? "" : `<span class="mk" style="left:${pct(x)}%;background:${col}"${tip ? ` title="${esc(tip)}"` : ""}><span>${lab}</span></span>`);
   const curCol = (cur || 0) >= 0 ? token("--green") : token("--red");
-  return `<div class="rail">${mk(-1, token("--red"), "stop")}${mk(0, token("--text-2"), "entry")}${mk(tp1, token("--green"), t.tp1_hit ? "TP1 ✓" : "TP1")}${mk(tp2, token("--green"), "TP2")}
+  const effTip = e ? `Stop teraz: ${e.name} ${fPx(t.symbol, e.stop_now)} (${sgn(e.stop_r, 2)}R od wejścia)` : "";
+  return `<div class="rail">${mk(-1, token("--red"), "stop", eff != null ? "Stop początkowy" : "")}${mk(0, token("--text-2"), "entry")}${mk(tp1, token("--green"), t.tp1_hit ? "TP1 ✓" : "TP1")}${mk(tp2, token("--green"), "TP2")}${mk(eff, token("--amber"), e && e.kind === "be" ? "BE" : "trail", effTip)}
     ${cur == null ? "" : `<span class="now" style="left:${pct(cur)}%;background:${curCol}" title="now"></span>`}</div>`;
+}
+
+// D-076: "zabezpiecza +0.84R" when the stop in force locks a profit, else "ryzyko −0.50R"
+// (net R of the whole trade, after costs, if that stop is hit now).
+function lockText(e) {
+  if (!e || e.locked_r == null) return "";
+  return e.locked_r > 0 ? `zabezpiecza <b class="pos">${fR(e.locked_r)}</b>` : `ryzyko <b class="neg">${fR(e.locked_r)}</b>`;
 }
 
 function positionCard(t) {
   const sym = t.symbol, f = (x) => fPx(sym, x);
-  const second = t.exit2 === "be" ? (t.tp2 != null ? f(t.tp2) : "24h time") + " · BE after TP1" : t.exit2 === "lvl" ? (t.tp2 != null ? f(t.tp2) : "stop/time") : "1.5 ATR trail";
+  const second = t.exit2 === "be" ? (t.tp2 != null ? f(t.tp2) : "time stop") + " · BE after TP1" : t.exit2 === "lvl" ? (t.tp2 != null ? f(t.tp2) : "stop/time") : "1.5 ATR trail";
+  const e = t.eff;
+  const effTip = e ? (e.kind === "trail" ? `Trail: najlepsza cena od TP1 ${f(e.best)} ${t.direction > 0 ? "−" : "+"} 1.5 × ATR(1h) ${f(e.trail_dist)} (ATR z chwili wejścia), liczony z zamkniętych świec 1m.` : e.kind === "be" ? "Po TP1 stop reszty na break-even (wejście + koszty)." : t.exit2 === "lvl" ? "Ten wariant trzyma stop początkowy do końca (bez BE i trailu)." : t.tp1_hit ? "Trail jeszcze za stopem początkowym." : "Do TP1 obowiązuje stop początkowy.") + " Wynik netto całej transakcji, gdyby stop zadziałał teraz." : "";
   return `<div class="card tile">
     <div class="tile-top"><div style="display:flex;flex-direction:column;gap:8px;min-width:0">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:16px">${short(sym)}</b>${side(t.direction)}${t.tp1_hit ? '<span class="badge win">TP1 HIT</span>' : ""}${t.detected_late ? '<span class="badge warn">LATE</span>' : ""}</div>
@@ -1466,7 +1487,8 @@ function positionCard(t) {
     <div class="kv">
       <div><span class="label">Entry</span><span class="v">${f(t.entry)}</span></div>
       <div><span class="label">Now</span><span class="v">${f(t.last_px)}</span></div>
-      <div><span class="label">Stop</span><span class="v neg">${f(t.stop)}</span></div>
+      ${e ? `<div title="${esc(effTip)}"><span class="label">Stop (teraz)</span><span class="v ${e.locked_r > 0 ? "pos" : "neg"}">${f(e.stop_now)} <span class="muted" style="font-size:12px">${esc(e.name)}</span></span><span class="kpi-sub num">${lockText(e)}</span></div>` : ""}
+      <div><span class="label">${e ? "Stop (początkowy)" : "Stop"}</span><span class="v neg">${f(t.stop)}</span></div>
       <div><span class="label">TP1 · ${t.tp1_r != null ? t.tp1_r.toFixed(2) + "R" : ""}</span><span class="v pos">${f(t.tp1)}</span></div>
       <div><span class="label">2nd half</span><span class="v">${second}</span></div>
     </div></div>`;
@@ -1706,6 +1728,34 @@ const Sheet = {
 };
 
 // ------------------------------------------------------------------ performance page
+// D-076: shadow exit comparison E0-E7 per variant (research only, shadow database). N = closed
+// simulated exits; open ones are counted apart and left out of every statistic.
+function exitCard(ex) {
+  const note = `<p class="muted note" style="margin:0 0 12px">Symulacja wyjść, nie zmienia reguł; ocena przy przeglądzie po 30 transakcjach. To samo wejście, stop i TP1, te same koszty; w obrębie świecy 1m najpierw stop. E0 = faktyczne wyjście wariantu.</p>`;
+  if (!ex || ex.error || !ex.variants) {
+    return `<div class="card"><div class="card-head"><h3>Porównanie wyjść (shadow)</h3></div>${note}${empty("", ex && ex.error ? "Tabela exit_shadow jeszcze nie istnieje (restart flowlevels-shadow)." : "Brak danych.", true)}</div>`;
+  }
+  const f2 = (x) => (x == null ? "–" : sgn(x, 2));
+  const tables = ex.variants.map((v) => {
+    const ms = v.methods, n0 = ms.E0.n, op = ms.E0.open;
+    if (!n0 && !op) return `<div class="exit-var"><div class="card-head">${vtag(v.variant, v.key, v.color)}<span class="spacer"></span><span class="exit-n">N = 0</span></div><p class="muted" style="margin:0">Brak transakcji w tym ledgerze.</p></div>`;
+    const ok = Object.entries(ms).filter(([, x]) => x.n && x.mean_r != null);
+    const best = ok.length ? ok.reduce((a, b) => (b[1].mean_r > a[1].mean_r ? b : a))[0] : null;
+    const rows = Object.entries(ms).map(([k, x]) => {
+      const tag = k === "E0" ? " · faktyczne" : k === v.own ? " · = E0" : "";
+      return `<tr${k === "E0" ? ' class="strong"' : ""} title="${esc(ex.names[k] || k)}"><td><b>${k}</b><span class="muted">${tag}</span>${k === best ? ' <span class="badge win" title="najwyższy średni R">max</span>' : ""}</td>
+        <td class="r num">${x.n}${x.open ? `<span class="muted"> +${x.open}</span>` : ""}</td><td class="r num">${fPct(x.win_rate)}</td>
+        <td class="r num ${cls(x.mean_r)}">${f2(x.mean_r)}</td><td class="r num ${cls(x.median_r)}">${f2(x.median_r)}</td>
+        <td class="r num ${cls(x.n ? x.total_r : null)}">${x.n ? f2(x.total_r) : "–"}</td><td class="r num">${x.n ? (x.max_dd_r ? MINUS + x.max_dd_r.toFixed(2) : "0.00") : "–"}</td></tr>`;
+    }).join("");
+    return `<div class="exit-var"><div class="card-head" style="margin-bottom:6px">${vtag(v.variant, v.key, v.color)}<span class="spacer"></span><span class="exit-n" title="zamknięte transakcje wariantu (E0)">N = ${n0}${op ? ` <span class="muted">+${op} otw.</span>` : ""}</span></div>
+      <div class="table-wrap"><table class="exit-t"><thead><tr><th>Metoda</th><th class="r">N</th><th class="r">Traf.</th><th class="r">Śr. R</th><th class="r">Med. R</th><th class="r">Suma R</th><th class="r">Max DD</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+  }).join("");
+  const legend = Object.entries(ex.names).map(([k, t]) => `<span><b>${k}</b> ${esc(t)}</span>`).join("");
+  return `<div class="card"><div class="card-head"><h3>Porównanie wyjść (shadow)</h3><span class="spacer muted" style="font-size:12px">${ex.updated_ts ? "przeliczone " + fTime(ex.updated_ts) + " UTC" : ""}</span></div>${note}
+    <div class="exit-legend muted">${legend}</div><div class="grid grid-2 exit-grid">${tables}</div></div>`;
+}
+
 const PerformancePage = {
   async mount(el) {
     this.el = el;
@@ -1713,8 +1763,8 @@ const PerformancePage = {
     await this.refresh();
   },
   async refresh() {
-    let d;
-    try { d = await api("/api/performance"); } catch (e) {
+    let d, ex = null;
+    try { [d, ex] = await Promise.all([api("/api/performance"), api("/api/exits").catch(() => null)]); } catch (e) {
       this.el.querySelector(".page").innerHTML = demoBanner() + errorCard(e, () => this.refresh());
       return;
     }
@@ -1765,6 +1815,7 @@ const PerformancePage = {
         <div class="card"><div class="card-head"><h3>Weekly (entry week, UTC)</h3></div>
           ${wk ? `<div class="table-wrap"><table><thead><tr><th>Week</th>${L.map((x) => `<th class="r">${esc(x.variant)}</th>`).join("")}</tr></thead><tbody>${wk}</tbody></table></div>` : empty("No closed trades yet", "Weekly rows appear after the first exit.", true)}</div>
       </div>
+      ${exitCard(ex)}
       <div class="card"><div class="card-head"><h3>Decision rules (fixed before the first paper trade)</h3></div>
         <div class="rows">
           <div class="row"><span class="badge">1</span><span class="grow text-2">No rule changes before a variant has ≥ ${th.freeze} closed trades; weekly reviews are for bugs and visual checks only.</span></div>
